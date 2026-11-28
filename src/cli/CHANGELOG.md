@@ -2,6 +2,11 @@
 
 All notable changes to the TealKit CLI package will be documented in this file.
 
+## 1.4.13
+
+- **Resilient Streaming & HTTP Inactivity Auto-Retry (`dart_mcp_core: ^1.5.17`)**:
+  - Rebuilt against `dart_mcp_core 1.5.17` with automatic retry on stalled HTTP/stream inactivity timeouts and transient gateway errors, truncated/incomplete SSE stream detection (preventing mid-stream drops from ending turns with partial fragments), and throttled reasoning/tool-call progress heartbeats.
+
 ## 1.4.11
 
 - **Bulletproof Session Auto-Save (`TealKitRpcEngine`)**:

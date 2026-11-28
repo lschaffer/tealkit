@@ -1815,7 +1815,7 @@ export class TealKitChatViewProvider implements vscode.WebviewViewProvider {
           </div>
           <div class="form-group">
             <label for="llm-input-timeout">Request Timeout (sec)</label>
-            <input type="number" id="llm-input-timeout" step="30" min="10" max="7200" placeholder="600" />
+            <input type="number" id="llm-input-timeout" step="30" min="10" max="7200" placeholder="180" />
           </div>
         </div>
         <div class="form-group checkbox-group">

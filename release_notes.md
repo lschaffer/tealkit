@@ -2,7 +2,7 @@
 
 This file tracks release changes by version.
 
-## v3.0.0+182 - Pure SQLite + `sqlite_vector` Engine (DuckDB Removed), Major Dependency Modernization, Assistant Wakelock/Foreground Service & Mobile SAF Export Fixes
+## v3.0.0+185 - Pure SQLite + `sqlite_vector` Engine (DuckDB Removed), Major Dependency Modernization, Assistant Wakelock/Foreground Service, Resilient Streaming & Mobile SAF Export Fixes
 
 ### ⚠️ Breaking / Major Changes
 - **Complete DuckDB Removal (Release 2 — Pure `sqlite3` + `sqlite_vector` + `FTS5`)**:
@@ -31,11 +31,11 @@ This file tracks release changes by version.
   - Uses `wakelock_plus` (`^1.8.0`) across Android, iOS, Windows, macOS, and Linux to prevent device sleep, paired on Android with a native `dataSync` Foreground Service (`AssistantForegroundService.kt`) and 60-minute capped `PARTIAL_WAKE_LOCK` so long-running Coding Agent and network requests survive app switching.
 - **Mobile SAF Save-As Export Fixes (Settings Vault & Document Export)**:
   - Fixed Android Settings Vault (Tresor) export (`PathNotFoundException` on `content://` URIs) in `SettingsVaultScreen` by using `FilePicker.saveFile(fileName: ..., bytes: ...)` (`ACTION_CREATE_DOCUMENT`) on mobile so `.tkv` backups save cleanly into `Downloads`, `Documents`, or Google Drive.
-  - Upgraded `flutter_ui_mcp_core` / `flutter_ui_mcp` (`^1.5.18`), `flutter_ui_mcp_embedded` (`^1.5.21`), and `llamadart` (`^0.21.0` in Full & Server builds) for consistent mobile Save-As PDF/Word/Markdown export and updated on-device LLM support.
-- **TealKit CLI (`v1.4.11`) & VS Code Extension (`v0.1.14`)**:
+  - Upgraded `dart_mcp_core` (`^1.5.17` with resilient HTTP/SSE inactivity auto-retry, truncated stream guard, and reasoning/tool-call progress heartbeats), `flutter_ui_mcp_core` / `flutter_ui_mcp` (`^1.5.21`), `flutter_ui_mcp_embedded` (`^1.5.24`), and `llamadart` (`^0.21.0` in Full & Server builds).
+- **TealKit CLI (`v1.4.13`) & VS Code Extension (`v0.1.17`)**:
   - Added built-in `generate_image` (AI Image Generator) and pure-Dart `github_*` API tools to TealKit CLI and the VS Code extension.
-  - **Bulletproof Session Auto-Save (`tealkit_cli` v1.4.11)**: Progressively checkpoints `.tealkit/sessions/tealkitcoder_<id>.json` every 5 tool calls, flushes broadcast events before unsubscribing, and guarantees writing the session file in `finally` even after mid-turn context overflows or cancellations.
-  - **Export Assistant Responses (`tealkit-vscode` v0.1.14)**: Added an **Export** button next to **Copy** on every assistant message to save raw Markdown as `.md` or `.txt` via VS Code's native Save dialog.
+  - **Bulletproof Session Auto-Save & Resilient Streaming (`tealkit_cli` v1.4.11–v1.4.13)**: Progressively checkpoints `.tealkit/sessions/tealkitcoder_<id>.json` every 5 tool calls, flushes broadcast events before unsubscribing, guarantees writing the session file in `finally`, and bundles `dart_mcp_core 1.5.17` with automatic retry on stalled HTTP/SSE streams and truncated stream detection.
+  - **VS Code Live Status, Stop Toggle, Stall Warning & Export (`tealkit-vscode` v0.1.14–v0.1.17)**: Added an **Export** button (`.md`/`.txt`) next to **Copy**, dynamic **`Ready` / `Working...` / `Approval Needed` / `Disconnected`** header badge, **`Send ↵` ↔ `⏹ Stop`** toggle, per-step & total elapsed timer with >90s provider-wait warning, and a one-click **`▶ Continue`** chip for truncated responses.
 
 ## v2.4.1+173 - Built-In AI Image Generator & GitHub API Tools, Mobile Server Coding Mode, LiteRT-LM Models, Android SAF Save-As & Server Runner Fixes
 

@@ -72,7 +72,7 @@ class LlmConfigManager {
     final globalTimeoutSeconds =
         (parsedGlobalTimeout != null && parsedGlobalTimeout > 0)
             ? parsedGlobalTimeout
-            : 600;
+            : 180;
 
     final profiles = <NamedLlmProfile>[];
 

@@ -92,7 +92,11 @@ class DocumentMcpServer extends InternalMcpServer {
         'default': 'before_first_run',
         'enum': ['now', 'before_first_run'],
       },
-      'maxDocuments': {'type': 'integer', 'description': 'Maximum number of documents to index (1–10000).', 'default': 1000},
+      'maxDocuments': {
+        'type': 'integer',
+        'description': 'Maximum number of documents to index (1–10000).',
+        'default': 1000,
+      },
     },
     'required': ['rootPath'],
   };
@@ -129,14 +133,28 @@ class DocumentMcpServer extends InternalMcpServer {
     if (rawPath.trim().isEmpty) {
       rawPath = DataSourcesSettingsService.instance.documentRootPaths;
     }
-    _rootPaths = rawPath.split(';').map((e) => e.trim()).where((e) => e.isNotEmpty).take(_maxFolders).toList();
+    _rootPaths = rawPath
+        .split(';')
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .take(_maxFolders)
+        .toList();
     // Use caller-supplied file types; fall back to the allowed set.
     final rawTypes = initParams['fileTypes'] as String? ?? '';
-    final requestedTypes = rawTypes.split(',').map((e) => e.trim().toLowerCase()).where((e) => e.isNotEmpty).toList();
+    final requestedTypes = rawTypes
+        .split(',')
+        .map((e) => e.trim().toLowerCase())
+        .where((e) => e.isNotEmpty)
+        .toList();
     _fileTypes = requestedTypes.isNotEmpty ? requestedTypes : _allowedFileTypes;
-    _indexingStrategy = initParams['indexingStrategy'] as String? ?? 'before_first_run';
+    _indexingStrategy =
+        initParams['indexingStrategy'] as String? ?? 'before_first_run';
     final maxDocsRaw = initParams['maxDocuments'];
-    _maxDocuments = (maxDocsRaw is int ? maxDocsRaw : int.tryParse(maxDocsRaw?.toString() ?? '') ?? _maxFiles).clamp(1, _maxFiles);
+    _maxDocuments =
+        (maxDocsRaw is int
+                ? maxDocsRaw
+                : int.tryParse(maxDocsRaw?.toString() ?? '') ?? _maxFiles)
+            .clamp(1, _maxFiles);
 
     log.info(
       '[Document MCP] Initializing with rootPaths=${_rootPaths.join("; ")}, '
@@ -153,7 +171,9 @@ class DocumentMcpServer extends InternalMcpServer {
     final isRemote = (prefs.getString('server_mode') ?? 'local') == 'remote';
     if (isRemote) {
       _indexed = true;
-      log.info('[Document MCP] Server mode: skipping local indexing; queries will use server DuckDB.');
+      log.info(
+        '[Document MCP] Server mode: skipping local indexing; queries will use server DuckDB.',
+      );
       return;
     }
 
@@ -163,7 +183,9 @@ class DocumentMcpServer extends InternalMcpServer {
     if (_indexingStrategy == 'before_first_run') {
       _indexed = await _hasExistingIndexForConfiguredRoots();
       if (_indexed) {
-        log.info('[Document MCP] Reusing existing index for configured root paths (no auto-reindex needed)');
+        log.info(
+          '[Document MCP] Reusing existing index for configured root paths (no auto-reindex needed)',
+        );
       }
     }
 
@@ -201,8 +223,17 @@ class DocumentMcpServer extends InternalMcpServer {
       inputSchema: {
         'type': 'object',
         'properties': {
-          'fileType': {'type': 'string', 'description': 'Filter by file extension (e.g. "docx", "pdf"). Omit for all types.'},
-          'limit': {'type': 'integer', 'description': 'Maximum number of documents to return (default: 100).', 'default': 100},
+          'fileType': {
+            'type': 'string',
+            'description':
+                'Filter by file extension (e.g. "docx", "pdf"). Omit for all types.',
+          },
+          'limit': {
+            'type': 'integer',
+            'description':
+                'Maximum number of documents to return (default: 100).',
+            'default': 100,
+          },
         },
         'required': [],
       },
@@ -216,9 +247,21 @@ class DocumentMcpServer extends InternalMcpServer {
       inputSchema: {
         'type': 'object',
         'properties': {
-          'query': {'type': 'string', 'description': 'Search query text. Supports multiple words (all must match).'},
-          'fileType': {'type': 'string', 'description': 'Filter by file extension (e.g. "docx"). Omit for all.'},
-          'limit': {'type': 'integer', 'description': 'Maximum number of results (default: 20).', 'default': 20},
+          'query': {
+            'type': 'string',
+            'description':
+                'Search query text. Supports multiple words (all must match).',
+          },
+          'fileType': {
+            'type': 'string',
+            'description':
+                'Filter by file extension (e.g. "docx"). Omit for all.',
+          },
+          'limit': {
+            'type': 'integer',
+            'description': 'Maximum number of results (default: 20).',
+            'default': 20,
+          },
           'searchMode': {
             'type': 'string',
             'enum': ['keyword', 'semantic', 'hybrid'],
@@ -235,7 +278,11 @@ class DocumentMcpServer extends InternalMcpServer {
       inputSchema: {
         'type': 'object',
         'properties': {
-          'filePath': {'type': 'string', 'description': 'Full path to the document, or just the file name to search for.'},
+          'filePath': {
+            'type': 'string',
+            'description':
+                'Full path to the document, or just the file name to search for.',
+          },
         },
         'required': ['filePath'],
       },
@@ -249,7 +296,8 @@ class DocumentMcpServer extends InternalMcpServer {
     ),
     const McpToolDescriptor(
       name: 'purge_stale_index',
-      description: 'Delete indexed document rows that no longer belong to currently configured root paths.',
+      description:
+          'Delete indexed document rows that no longer belong to currently configured root paths.',
       inputSchema: {'type': 'object', 'properties': {}, 'required': []},
     ),
   ];
@@ -290,7 +338,10 @@ class DocumentMcpServer extends InternalMcpServer {
   }
 
   @override
-  Future<Map<String, dynamic>> executeTool(String toolName, Map<String, dynamic> arguments) async {
+  Future<Map<String, dynamic>> executeTool(
+    String toolName,
+    Map<String, dynamic> arguments,
+  ) async {
     log.info('[Document MCP] executeTool: $toolName');
 
     final prefs = await SharedPreferences.getInstance();
@@ -301,7 +352,10 @@ class DocumentMcpServer extends InternalMcpServer {
     await _syncGlobalSettingsIfNeeded(isRemote);
 
     // Lazy indexing only applies in local mode.
-    if (!isRemote && !_indexed && _indexingStrategy == 'before_first_run' && toolName != 'reindex') {
+    if (!isRemote &&
+        !_indexed &&
+        _indexingStrategy == 'before_first_run' &&
+        toolName != 'reindex') {
       await _indexDocuments();
     }
 
@@ -327,7 +381,9 @@ class DocumentMcpServer extends InternalMcpServer {
 
   Future<void> _ensureTable() async {
     await SqliteService().init();
-    log.info('[Document MCP] document_index table ensured (SQLite + sqlite_vector)');
+    log.info(
+      '[Document MCP] document_index table ensured (SQLite + sqlite_vector)',
+    );
   }
 
   Future<bool> _hasExistingIndexForConfiguredRoots() async {
@@ -338,7 +394,9 @@ class DocumentMcpServer extends InternalMcpServer {
         SELECT COUNT(*) FROM document_index
         WHERE ${_rootPathInClause()}
       ''');
-      final count = rows.isNotEmpty ? int.tryParse(rows.first.first.toString()) ?? 0 : 0;
+      final count = rows.isNotEmpty
+          ? int.tryParse(rows.first.first.toString()) ?? 0
+          : 0;
       return count > 0;
     } catch (e) {
       log.warning('[Document MCP] Failed checking existing index state: $e');
@@ -381,16 +439,21 @@ class DocumentMcpServer extends InternalMcpServer {
     if (!ds.isLoaded) {
       await ds.load();
     }
-    final maxIndexBytes = (ds.duckDbIndexSizeLimitGb * 1024 * 1024 * 1024).round();
+    final maxIndexBytes = (ds.duckDbIndexSizeLimitGb * 1024 * 1024 * 1024)
+        .round();
     final stopwatch = Stopwatch()..start();
 
     // Remove stale rows for removed roots, then fully refresh current roots.
     final escapedRoots = _rootPaths.map((rp) => "'${_esc(rp)}'").join(', ');
-    await db.execute('DELETE FROM document_index WHERE root_path NOT IN ($escapedRoots)');
+    await db.execute(
+      'DELETE FROM document_index WHERE root_path NOT IN ($escapedRoots)',
+    );
 
     // Clear existing index for all active root paths.
     for (final rp in _rootPaths) {
-      await db.execute("DELETE FROM document_index WHERE root_path = '${_esc(rp)}'");
+      await db.execute(
+        "DELETE FROM document_index WHERE root_path = '${_esc(rp)}'",
+      );
     }
 
     int indexed = 0;
@@ -410,7 +473,11 @@ class DocumentMcpServer extends InternalMcpServer {
       if (SafBridge.isSafUri(rp)) {
         // Android SAF folder — list via method channel
         try {
-          final safFiles = await SafBridge.listFiles(rp, extensions: _fileTypes, maxFiles: _maxDocuments);
+          final safFiles = await SafBridge.listFiles(
+            rp,
+            extensions: _fileTypes,
+            maxFiles: _maxDocuments,
+          );
           for (final sf in safFiles) {
             if (allFiles.length >= _maxDocuments) break;
             allFiles.add((rp: rp, path: null, safFile: sf));
@@ -427,7 +494,10 @@ class DocumentMcpServer extends InternalMcpServer {
           return {'error': 'Root path does not exist: $rp'};
         }
         try {
-          await for (final entity in dir.list(recursive: true, followLinks: false)) {
+          await for (final entity in dir.list(
+            recursive: true,
+            followLinks: false,
+          )) {
             if (allFiles.length >= _maxDocuments) break;
             if (entity is File) {
               final ext = _getExtension(entity.path);
@@ -444,7 +514,9 @@ class DocumentMcpServer extends InternalMcpServer {
     }
 
     final totalEligible = allFiles.length.clamp(0, _maxDocuments);
-    log.info('[Document MCP] Found $totalEligible eligible files (types: ${_fileTypes.join(",")})');
+    log.info(
+      '[Document MCP] Found $totalEligible eligible files (types: ${_fileTypes.join(",")})',
+    );
     onIndexProgress?.call(0, totalEligible, '');
 
     for (final entry in allFiles.take(_maxDocuments)) {
@@ -465,7 +537,9 @@ class DocumentMcpServer extends InternalMcpServer {
           filePath = sf.uri;
           fileName = sf.name;
           fileSize = sf.size;
-          lastModified = DateTime.fromMillisecondsSinceEpoch(sf.lastModified).toIso8601String();
+          lastModified = DateTime.fromMillisecondsSinceEpoch(
+            sf.lastModified,
+          ).toIso8601String();
           if (totalFileBytes + fileSize > maxIndexBytes) {
             sizeLimitReached = true;
             skipped++;
@@ -507,7 +581,9 @@ class DocumentMcpServer extends InternalMcpServer {
         totalContentChars += contentLen;
         totalFileBytes += fileSize;
         onIndexProgress?.call(indexed, totalEligible, fileName);
-        log.info('[Document MCP] [$indexed/$_maxDocuments] Indexed: $fileName (${_formatFileSize(fileSize)})');
+        log.info(
+          '[Document MCP] [$indexed/$_maxDocuments] Indexed: $fileName (${_formatFileSize(fileSize)})',
+        );
         await Future<void>.delayed(Duration.zero);
       } catch (e) {
         log.warning('[Document MCP] Failed to index entry: $e');
@@ -574,7 +650,9 @@ class DocumentMcpServer extends InternalMcpServer {
           return null;
       }
     } catch (e) {
-      log.warning('[Document MCP] SAF text extraction failed for ${sf.name}: $e');
+      log.warning(
+        '[Document MCP] SAF text extraction failed for ${sf.name}: $e',
+      );
       return null;
     }
   }
@@ -636,7 +714,10 @@ class DocumentMcpServer extends InternalMcpServer {
         for (final para in paraRegex.allMatches(content)) {
           final paraContent = para.group(1) ?? '';
           final textRegex = RegExp(r'<w:t[^>]*>(.*?)</w:t>', dotAll: true);
-          final texts = textRegex.allMatches(paraContent).map((m) => m.group(1) ?? '').join('');
+          final texts = textRegex
+              .allMatches(paraContent)
+              .map((m) => m.group(1) ?? '')
+              .join('');
           if (texts.isNotEmpty) {
             paragraphs.add(texts);
           }
@@ -674,7 +755,10 @@ class DocumentMcpServer extends InternalMcpServer {
         final data = file.content as List<int>;
         final content = utf8.decode(data);
         // Inline string values (<is><t>text</t></is>)
-        final inlineRegex = RegExp(r'<is>\s*<t[^>]*>(.*?)</t>\s*</is>', dotAll: true);
+        final inlineRegex = RegExp(
+          r'<is>\s*<t[^>]*>(.*?)</t>\s*</is>',
+          dotAll: true,
+        );
         for (final match in inlineRegex.allMatches(content)) {
           final text = match.group(1) ?? '';
           if (text.isNotEmpty) allText.add(text);
@@ -725,7 +809,9 @@ class DocumentMcpServer extends InternalMcpServer {
       final text = buffer.toString().trim();
       return text.isEmpty ? null : text;
     } catch (e) {
-      log.warning('[Document MCP] PDF text extraction failed for $filePath: $e');
+      log.warning(
+        '[Document MCP] PDF text extraction failed for $filePath: $e',
+      );
       return null;
     } finally {
       document?.dispose();
@@ -753,7 +839,9 @@ class DocumentMcpServer extends InternalMcpServer {
       final text = buffer.toString().trim();
       return text.isEmpty ? null : text;
     } catch (e) {
-      log.warning('[Document MCP] PDF bytes extraction failed for $fileName: $e');
+      log.warning(
+        '[Document MCP] PDF bytes extraction failed for $fileName: $e',
+      );
       return null;
     } finally {
       document?.dispose();
@@ -771,11 +859,16 @@ class DocumentMcpServer extends InternalMcpServer {
       if (client == null) return {'error': 'Server not configured.'};
       final fileType = (args['fileType'] as String?)?.trim();
       final limit = (args['limit'] as int?) ?? 100;
-      return client.listDocumentIndexEntries(fileType: fileType?.isEmpty == true ? null : fileType, limit: limit);
+      return client.listDocumentIndexEntries(
+        fileType: fileType?.isEmpty == true ? null : fileType,
+        limit: limit,
+      );
     }
 
     if (_rootPaths.isEmpty) {
-      return {'error': 'No root path configured. Initialize with a rootPath first.'};
+      return {
+        'error': 'No root path configured. Initialize with a rootPath first.',
+      };
     }
 
     final fileType = args['fileType'] as String?;
@@ -796,7 +889,9 @@ class DocumentMcpServer extends InternalMcpServer {
       LIMIT $limit
     ''');
 
-    final countRows = await db.query('SELECT COUNT(*) FROM document_index $where');
+    final countRows = await db.query(
+      'SELECT COUNT(*) FROM document_index $where',
+    );
     final totalCount = _toInt(countRows.first[0]);
 
     return {
@@ -805,29 +900,27 @@ class DocumentMcpServer extends InternalMcpServer {
       'returned': rows.length,
       'formattingHint':
           'IMPORTANT: When showing files to the user, always render each filename using its exact markdownLink ([fileName](downloadUrl)) without backticks so the user can click to open/download it.',
-      'documents': rows
-          .map(
-            (r) {
-              final fp = r[0]?.toString() ?? '';
-              final fn = r[1]?.toString() ?? 'document';
-              final url = fp.isNotEmpty ? Uri.file(fp).toString() : null;
-              return {
-                'filePath': r[0],
-                'fileName': r[1],
-                'fileType': r[2],
-                'fileSize': r[3],
-                'lastModified': r[4],
-                'contentLength': r[5],
-                if (url != null) 'downloadUrl': url,
-                if (url != null) 'markdownLink': '[$fn]($url)',
-              };
-            },
-          )
-          .toList(),
+      'documents': rows.map((r) {
+        final fp = r[0]?.toString() ?? '';
+        final fn = r[1]?.toString() ?? 'document';
+        final url = fp.isNotEmpty ? Uri.file(fp).toString() : null;
+        return {
+          'filePath': r[0],
+          'fileName': r[1],
+          'fileType': r[2],
+          'fileSize': r[3],
+          'lastModified': r[4],
+          'contentLength': r[5],
+          'downloadUrl': ?url,
+          if (url != null) 'markdownLink': '[$fn]($url)',
+        };
+      }).toList(),
     };
   }
 
-  Future<Map<String, dynamic>> _searchDocuments(Map<String, dynamic> args) async {
+  Future<Map<String, dynamic>> _searchDocuments(
+    Map<String, dynamic> args,
+  ) async {
     final query = args['query'] as String?;
     if (query == null || query.trim().isEmpty) {
       return {'error': 'Search query is required'};
@@ -839,7 +932,8 @@ class DocumentMcpServer extends InternalMcpServer {
       if (client == null) return {'error': 'Server not configured.'};
       final fileType = (args['fileType'] as String?)?.trim();
       final limit = (args['limit'] as int?) ?? 20;
-      final searchMode = (args['searchMode'] as String? ?? 'hybrid').toLowerCase();
+      final searchMode = (args['searchMode'] as String? ?? 'hybrid')
+          .toLowerCase();
       return client.searchDocumentIndex(
         query: query,
         fileType: fileType?.isEmpty == true ? null : fileType,
@@ -854,10 +948,15 @@ class DocumentMcpServer extends InternalMcpServer {
 
     final fileType = args['fileType'] as String?;
     final limit = (args['limit'] as int?) ?? 20;
-    final searchMode = (args['searchMode'] as String? ?? 'hybrid').toLowerCase();
+    final searchMode = (args['searchMode'] as String? ?? 'hybrid')
+        .toLowerCase();
     final db = DuckDbService();
 
-    final words = query.toLowerCase().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+    final words = query
+        .toLowerCase()
+        .split(RegExp(r'\s+'))
+        .where((w) => w.isNotEmpty)
+        .toList();
     final queryEmbedding = SemanticEmbedding.buildEmbedding(query);
 
     final baseScope = StringBuffer('WHERE ${_rootPathInClause()}');
@@ -898,7 +997,10 @@ class DocumentMcpServer extends InternalMcpServer {
     if (words.isNotEmpty) {
       final likeConditions = words
           .take(3)
-          .map((w) => "(LOWER(content_text) LIKE '%${_esc(w)}%' OR LOWER(file_name) LIKE '%${_esc(w)}%')")
+          .map(
+            (w) =>
+                "(LOWER(content_text) LIKE '%${_esc(w)}%' OR LOWER(file_name) LIKE '%${_esc(w)}%')",
+          )
           .join(' OR ');
       conditions.write(' AND ($likeConditions)');
     }
@@ -923,7 +1025,9 @@ class DocumentMcpServer extends InternalMcpServer {
     if (rows.isEmpty) {
       int totalDocs = 0;
       try {
-        final countRows = await db.query('SELECT COUNT(*) FROM document_index WHERE ${_rootPathInClause()}');
+        final countRows = await db.query(
+          'SELECT COUNT(*) FROM document_index WHERE ${_rootPathInClause()}',
+        );
         if (countRows.isNotEmpty) {
           totalDocs = int.tryParse(countRows.first.first.toString()) ?? 0;
         }
@@ -950,40 +1054,46 @@ class DocumentMcpServer extends InternalMcpServer {
 
     // ── Offload scoring + FTS5 RRF fusion to a separate isolate ──
     final scored = await Isolate.run(
-      () => _scoreRows(rows, words, query, queryEmbedding, searchMode, ftsRanks),
+      () =>
+          _scoreRows(rows, words, query, queryEmbedding, searchMode, ftsRanks),
     );
 
-    scored.sort((a, b) => (b['relevanceScore'] as num).compareTo(a['relevanceScore'] as num));
+    scored.sort(
+      (a, b) =>
+          (b['relevanceScore'] as num).compareTo(a['relevanceScore'] as num),
+    );
 
     final limited = scored.take(limit).toList();
-    final fileLines = limited.asMap().entries.map((e) {
-      final fp = e.value['filePath']?.toString() ?? '';
-      final fn = e.value['fileName']?.toString() ?? '';
-      final url = fp.isNotEmpty ? Uri.file(fp).toString() : '';
-      return url.isNotEmpty ? '${e.key + 1}. [$fn]($url)  →  $fp' : '${e.key + 1}. $fn  →  $fp';
-    }).join('\n');
+    final fileLines = limited
+        .asMap()
+        .entries
+        .map((e) {
+          final fp = e.value['filePath']?.toString() ?? '';
+          final fn = e.value['fileName']?.toString() ?? '';
+          final url = fp.isNotEmpty ? Uri.file(fp).toString() : '';
+          return url.isNotEmpty
+              ? '${e.key + 1}. [$fn]($url)  →  $fp'
+              : '${e.key + 1}. $fn  →  $fp';
+        })
+        .join('\n');
     return {
       'summary':
           'Found ${limited.length} file(s) matching "$query":\n$fileLines\n\nUse get_document_content with the filePath to read the full content. Render filenames using markdownLink ([fileName](downloadUrl)) without backticks.',
       'formattingHint':
           'IMPORTANT: When showing files to the user, always render each filename using its exact markdownLink ([fileName](downloadUrl)) without backticks so the user can click to open/download it.',
       'totalResults': limited.length,
-      'results': limited
-          .map(
-            (r) {
-              final fp = r['filePath']?.toString() ?? '';
-              final fn = r['fileName']?.toString() ?? 'document';
-              final url = fp.isNotEmpty ? Uri.file(fp).toString() : null;
-              return {
-                'fileName': r['fileName'],
-                'filePath': r['filePath'],
-                'fileType': r['fileType'],
-                if (url != null) 'downloadUrl': url,
-                if (url != null) 'markdownLink': '[$fn]($url)',
-              };
-            },
-          )
-          .toList(),
+      'results': limited.map((r) {
+        final fp = r['filePath']?.toString() ?? '';
+        final fn = r['fileName']?.toString() ?? 'document';
+        final url = fp.isNotEmpty ? Uri.file(fp).toString() : null;
+        return {
+          'fileName': r['fileName'],
+          'filePath': r['filePath'],
+          'fileType': r['fileType'],
+          'downloadUrl': ?url,
+          if (url != null) 'markdownLink': '[$fn]($url)',
+        };
+      }).toList(),
     };
   }
 
@@ -1003,15 +1113,25 @@ class DocumentMcpServer extends InternalMcpServer {
 
       final filePath = row[0]?.toString() ?? '';
       final matchCount = _countMatches(content, words);
-      final keywordScore = SemanticEmbedding.keywordOverlapScore(query, content);
+      final keywordScore = SemanticEmbedding.keywordOverlapScore(
+        query,
+        content,
+      );
       final docEmbedding = SemanticEmbedding.fromJson(row[5]?.toString());
-      final semanticScore = SemanticEmbedding.cosineSimilarity(queryEmbedding, docEmbedding);
+      final semanticScore = SemanticEmbedding.cosineSimilarity(
+        queryEmbedding,
+        docEmbedding,
+      );
       final ftsBoost = (ftsRanks[filePath] ?? 0.0) * 6.0;
 
       final relevanceScore = switch (searchMode) {
         'keyword' => keywordScore + (matchCount * 0.02) + ftsBoost,
         'semantic' => semanticScore,
-        _ => (0.60 * semanticScore) + (0.28 * keywordScore) + (0.05 * matchCount) + ftsBoost,
+        _ =>
+          (0.60 * semanticScore) +
+              (0.28 * keywordScore) +
+              (0.05 * matchCount) +
+              ftsBoost,
       };
 
       if (searchMode == 'keyword' && matchCount == 0 && ftsBoost == 0) continue;
@@ -1033,7 +1153,9 @@ class DocumentMcpServer extends InternalMcpServer {
     return results;
   }
 
-  Future<Map<String, dynamic>> _getDocumentContent(Map<String, dynamic> args) async {
+  Future<Map<String, dynamic>> _getDocumentContent(
+    Map<String, dynamic> args,
+  ) async {
     final filePath = args['filePath'] as String?;
     if (filePath == null || filePath.trim().isEmpty) {
       return {'error': 'File path is required'};
@@ -1091,7 +1213,14 @@ class DocumentMcpServer extends InternalMcpServer {
     }
 
     final row = rows.first;
-    return {'filePath': row[0], 'fileName': row[1], 'fileType': row[2], 'content': row[3], 'fileSize': row[4], 'lastModified': row[5]};
+    return {
+      'filePath': row[0],
+      'fileName': row[1],
+      'fileType': row[2],
+      'content': row[3],
+      'fileSize': row[4],
+      'lastModified': row[5],
+    };
   }
 
   Future<Map<String, dynamic>> _reindex() async {
@@ -1101,7 +1230,8 @@ class DocumentMcpServer extends InternalMcpServer {
       if (client == null) return {'error': 'Server not configured.'};
       try {
         final ds = await client.getDataSourcesSettings();
-        final docIdx = (ds['document_index'] as Map?)?.cast<String, dynamic>() ?? const {};
+        final docIdx =
+            (ds['document_index'] as Map?)?.cast<String, dynamic>() ?? const {};
         final rootPaths = (docIdx['root_paths'] as String? ?? '').trim();
         final fileTypes = (docIdx['file_types'] as String? ?? '').trim();
         if (rootPaths.isEmpty) {
@@ -1111,7 +1241,11 @@ class DocumentMcpServer extends InternalMcpServer {
           rootPaths: rootPaths,
           fileTypes: fileTypes.isNotEmpty ? fileTypes : 'pdf,md,docx',
         );
-        return {'status': 'started_on_server', 'rootPaths': rootPaths.split(';'), ...res};
+        return {
+          'status': 'started_on_server',
+          'rootPaths': rootPaths.split(';'),
+          ...res,
+        };
       } catch (e) {
         return {'error': 'Failed to start server reindex: $e'};
       }
@@ -1129,7 +1263,9 @@ class DocumentMcpServer extends InternalMcpServer {
 
     final db = DuckDbService();
     final rpClause = _rootPathInClause();
-    final countRows = await db.query('SELECT COUNT(*) FROM document_index WHERE $rpClause');
+    final countRows = await db.query(
+      'SELECT COUNT(*) FROM document_index WHERE $rpClause',
+    );
     final count = _toInt(countRows.first[0]);
 
     // Calculate DB storage size for these root paths
@@ -1170,12 +1306,18 @@ class DocumentMcpServer extends InternalMcpServer {
     final escapedRoots = _rootPaths.map((rp) => "'${_esc(rp)}'").join(', ');
 
     final beforeRows = await db.query('SELECT COUNT(*) FROM document_index');
-    final beforeCount = beforeRows.isNotEmpty ? int.tryParse(beforeRows.first.first.toString()) ?? 0 : 0;
+    final beforeCount = beforeRows.isNotEmpty
+        ? int.tryParse(beforeRows.first.first.toString()) ?? 0
+        : 0;
 
-    await db.execute('DELETE FROM document_index WHERE root_path NOT IN ($escapedRoots)');
+    await db.execute(
+      'DELETE FROM document_index WHERE root_path NOT IN ($escapedRoots)',
+    );
 
     final afterRows = await db.query('SELECT COUNT(*) FROM document_index');
-    final afterCount = afterRows.isNotEmpty ? int.tryParse(afterRows.first.first.toString()) ?? 0 : 0;
+    final afterCount = afterRows.isNotEmpty
+        ? int.tryParse(afterRows.first.first.toString()) ?? 0
+        : 0;
     return {
       'ok': true,
       'scope': 'document',
@@ -1195,7 +1337,10 @@ class DocumentMcpServer extends InternalMcpServer {
     final url = (prefs.getString('server_url') ?? '').trim();
     if (url.isEmpty) return null;
     final key = prefs.getString('server_api_key');
-    return ServerApiClient(serverUrl: url, apiKey: key?.isNotEmpty == true ? key : null);
+    return ServerApiClient(
+      serverUrl: url,
+      apiKey: key?.isNotEmpty == true ? key : null,
+    );
   }
 
   String _getExtension(String path) {
@@ -1213,7 +1358,11 @@ class DocumentMcpServer extends InternalMcpServer {
   String _esc(String s) => s.replaceAll("'", "''");
 
   /// Build a text excerpt around the first occurrence of search terms.
-  static String _buildExcerpt(String content, List<String> words, int maxLength) {
+  static String _buildExcerpt(
+    String content,
+    List<String> words,
+    int maxLength,
+  ) {
     if (content.isEmpty) return '';
 
     final lower = content.toLowerCase();

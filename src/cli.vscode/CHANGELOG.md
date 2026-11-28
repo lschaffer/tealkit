@@ -2,6 +2,34 @@
 
 All notable changes to the TealKit Coder extension will be documented in this file.
 
+## 0.1.17
+
+### Resilient Streaming & HTTP Inactivity Auto-Retry (`tealkit_cli` 1.4.13, `dart_mcp_core` 1.5.17)
+
+- **Bundled `tealkit_cli` 1.4.13 (`dart_mcp_core` 1.5.17)**:
+  - Rebuilt bundled `tealkit.exe` with resilient HTTP/SSE inactivity auto-retry, abrupt/truncated stream detection (so mid-stream provider drops retry cleanly instead of finishing with 1–3 word fragments), and throttled reasoning/tool-call progress heartbeats.
+
+## 0.1.16
+
+### Packaging Fix (`yaml` Runtime Dependency)
+
+- Fixed `Error: Cannot find module 'yaml'` on activation by bundling production `node_modules` (`yaml`) in the VSIX package.
+
+## 0.1.15
+
+### Live Agent Status Indicator, Send/Stop Toggle, Stall Detection & Bundled `tealkit_cli` 1.4.12 (`dart_mcp_core` 1.5.17)
+
+- **Clear Running / Approval / Ready / Disconnected State**:
+  - Top-right status badge now dynamically reflects **`Ready`**, **`Working...`** (pulsing amber), **`Approval Needed`** (orange), and **`Disconnected`** (red on `process_closed`, stopping any stale spinner and offering a one-click **Restart Agent** button).
+  - The **`Send ↵`** button transforms into a red **`⏹ Stop`** button while a turn is active so it is immediately obvious whether the agent is running or waiting for input.
+- **Per-Step Elapsed Timer & Provider Stall Warning**:
+  - Activity bar updates live on streaming chunks, completed tools, context compression (`Context compressed — resuming agent...`), and tool approval prompts, displaying both **step elapsed** and **total turn elapsed** time.
+  - Highlights with a warning (`⚠️ ... — waiting on LLM provider`) if no RPC event arrives for >90s during an active step.
+- **One-Click `▶ Continue` Chip**:
+  - Automatically adds a **`▶ Continue`** button next to `Copy` / `Export` when a response ends with a very short or unterminated fragment (e.g. mid-stream provider drop).
+- **Bundled `tealkit_cli` 1.4.12 (`dart_mcp_core` 1.5.17)**:
+  - Rebuilt bundled `tealkit.exe` against the updated `dart_mcp_core 1.5.17` package.
+
 ## 0.1.14
 
 ### Reliable Session Auto-Save (`tealkit_cli` 1.4.11) & Markdown/Text Response Export

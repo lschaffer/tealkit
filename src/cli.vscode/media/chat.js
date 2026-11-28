@@ -588,7 +588,14 @@
   }
 
   // --- Chat Event Listeners ---
-  sendBtn.addEventListener('click', submitPrompt);
+  sendBtn.addEventListener('click', () => {
+    if (isGenerating && !promptInput.value.trim() && stagedAttachments.length === 0) {
+      vscode.postMessage({ type: 'cancel' });
+      setActivity(false);
+      return;
+    }
+    submitPrompt();
+  });
 
   function addStagedAttachments(newItems) {
     if (!Array.isArray(newItems) || newItems.length === 0) return;
@@ -1107,26 +1114,108 @@
   }
 
   let activityTimer = null;
-  let activityStart = 0;
+  let turnStartTime = 0;
+  let stepStartTime = 0;
   let baseActivityText = '';
+  let waitingForApproval = false;
+  let lastTurnToolCount = 0;
+  let lastChunkUiUpdate = 0;
 
-  function setActivity(active, text) {
+  function formatDurationSec(totalSec) {
+    const s = Math.max(0, Math.floor(totalSec));
+    if (s < 60) return `${s}s`;
+    const mins = Math.floor(s / 60);
+    const rem = s % 60;
+    return `${mins}m ${rem}s`;
+  }
+
+  function updateStatusBadge(state, label) {
+    if (!statusBadge) return;
+    if (state === 'working') {
+      statusBadge.textContent = label || 'Working...';
+      statusBadge.className = 'badge working';
+    } else if (state === 'approval') {
+      statusBadge.textContent = label || 'Approval Needed';
+      statusBadge.className = 'badge approval';
+    } else if (state === 'error') {
+      statusBadge.textContent = label || 'Disconnected';
+      statusBadge.className = 'badge error';
+    } else {
+      statusBadge.textContent = label || 'Ready';
+      statusBadge.className = 'badge ready';
+    }
+  }
+
+  function updateSendButtonState(running) {
+    if (!sendBtn) return;
+    if (running) {
+      sendBtn.textContent = '⏹ Stop';
+      sendBtn.classList.add('stop-mode');
+      sendBtn.title = 'Stop current agent run';
+    } else {
+      sendBtn.textContent = 'Send ↵';
+      sendBtn.classList.remove('stop-mode');
+      sendBtn.title = 'Send prompt (Ctrl+Enter)';
+    }
+  }
+
+  function renderActivityLine() {
+    if (!isGenerating) return;
+    const now = Date.now();
+    const totalSec = Math.floor((now - turnStartTime) / 1000);
+    const stepSec = Math.floor((now - stepStartTime) / 1000);
+    activityBar.classList.remove('waiting-approval', 'stalled');
+    if (waitingForApproval) {
+      activityBar.classList.add('waiting-approval');
+      activityText.innerText = `⏸ ${baseActivityText} (${formatDurationSec(stepSec)})`;
+    } else if (stepSec >= 90) {
+      activityBar.classList.add('stalled');
+      activityText.innerText = `⚠️ ${baseActivityText} — waiting on LLM provider (step ${formatDurationSec(stepSec)} • total ${formatDurationSec(totalSec)})`;
+    } else if (totalSec > stepSec + 2) {
+      activityText.innerText = `${baseActivityText} (step ${formatDurationSec(stepSec)} • total ${formatDurationSec(totalSec)})`;
+    } else {
+      activityText.innerText = `${baseActivityText} (${formatDurationSec(totalSec)})`;
+    }
+  }
+
+  function updateActivityStep(text, opts = {}) {
+    if (!isGenerating) return;
+    baseActivityText = text || baseActivityText || 'Agent thinking...';
+    stepStartTime = Date.now();
+    if (typeof opts.waitingApproval === 'boolean') {
+      waitingForApproval = opts.waitingApproval;
+      updateStatusBadge(waitingForApproval ? 'approval' : 'working');
+    }
+    renderActivityLine();
+  }
+
+  function setActivity(active, text, opts = {}) {
+    const wasGenerating = isGenerating;
     isGenerating = active;
+    waitingForApproval = active && !!opts.waitingApproval;
     if (activityTimer) {
       clearInterval(activityTimer);
       activityTimer = null;
     }
+    updateSendButtonState(active);
     if (active) {
       activityBar.classList.remove('hidden');
       baseActivityText = text || 'Agent thinking...';
-      activityStart = Date.now();
-      activityText.innerText = baseActivityText;
-      activityTimer = setInterval(() => {
-        const elapsed = Math.floor((Date.now() - activityStart) / 1000);
-        activityText.innerText = `${baseActivityText} (${elapsed}s)`;
-      }, 1000);
+      const now = Date.now();
+      if (!wasGenerating || opts.resetTurn) {
+        turnStartTime = now;
+        lastTurnToolCount = 0;
+      }
+      stepStartTime = now;
+      updateStatusBadge(waitingForApproval ? 'approval' : 'working');
+      renderActivityLine();
+      activityTimer = setInterval(renderActivityLine, 1000);
     } else {
       activityBar.classList.add('hidden');
+      activityBar.classList.remove('waiting-approval', 'stalled');
+      if (!opts.keepBadge) {
+        updateStatusBadge('ready');
+      }
     }
   }
 
@@ -2469,8 +2558,9 @@ system_prompt: |
     switch (ev.event) {
       case 'ready':
       case 'status':
-        statusBadge.textContent = 'Ready';
-        statusBadge.className = 'badge ready';
+        if (!isGenerating) {
+          updateStatusBadge('ready');
+        }
         if (ev.toolsCount !== undefined && toolsBadge) {
           toolsBadge.textContent = `${ev.toolsCount} tools`;
         }
@@ -2578,6 +2668,9 @@ system_prompt: |
       case 'context_compressed': {
         const bubble = getOrCreateAssistantBubble();
         bubble.innerHTML += `<div style="font-size: 11px; color: #a5b4fc; margin: 4px 0;">⚡ [Context Compressed] ${ev.originalTokens} → ${ev.compressedTokens} tokens (${ev.compressedTurnCount} turns archived into Episodic Memory)</div>`;
+        if (isGenerating) {
+          updateActivityStep('Context compressed — resuming agent...', { waitingApproval: false });
+        }
         scrollToBottom();
         break;
       }
@@ -2661,13 +2754,13 @@ system_prompt: |
 
       case 'log':
         if (ev.message && isGenerating) {
-          baseActivityText = String(ev.message).split(/\r?\n/)[0].slice(0, 120);
-          activityText.innerText = baseActivityText;
+          const line = String(ev.message).split(/\r?\n/)[0].slice(0, 120);
+          updateActivityStep(line, { waitingApproval: false });
         }
         break;
 
       case 'start':
-        setActivity(true, 'Agent thinking...');
+        setActivity(true, 'Agent thinking...', { resetTurn: true });
         currentAssistantBubble = null;
         activeTurnTodoCard = null;
         break;
@@ -2677,16 +2770,30 @@ system_prompt: |
         currentAssistantBubble = null;
         break;
 
-      case 'chunk':
+      case 'chunk': {
         const bubble = getOrCreateAssistantBubble();
         bubble.dataset.rawMarkdown = (bubble.dataset.rawMarkdown || '') + (ev.text || '');
         bubble.innerHTML += formatSimpleMarkdown(ev.text || '');
+        if (isGenerating) {
+          const now = Date.now();
+          if (now - lastChunkUiUpdate > 600 || baseActivityText !== 'Streaming response...') {
+            lastChunkUiUpdate = now;
+            updateActivityStep('Streaming response...', { waitingApproval: false });
+          } else {
+            stepStartTime = now;
+          }
+        }
         scrollToBottom();
         break;
+      }
 
       case 'tool_result':
+        lastTurnToolCount++;
         renderToolCard(ev);
         currentAssistantBubble = null;
+        if (isGenerating) {
+          updateActivityStep(`Tool ${ev.tool || 'call'} completed — agent thinking...`, { waitingApproval: false });
+        }
         break;
 
       case 'diff':
@@ -2704,7 +2811,28 @@ system_prompt: |
 
       case 'permission_request':
         renderPermissionCard(ev);
+        setActivity(true, `Waiting for approval: ${ev.tool || ev.toolName || 'tool'}`, { waitingApproval: true });
         break;
+
+      case 'process_closed': {
+        const wasBusy = isGenerating;
+        setActivity(false, '', { keepBadge: true });
+        updateStatusBadge('error', 'Disconnected');
+        if (wasBusy) {
+          const errBubble = getOrCreateAssistantBubble();
+          errBubble.innerHTML += `
+            <div class="error-card">
+              <div><strong>⚠️ Agent process disconnected</strong> (exit code ${escapeHtml(String(ev.code ?? 'unknown'))}). Send a prompt or click Restart to resume.</div>
+              <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;">
+                <button class="error-action-btn" onclick="vscodeRestartAgent()">🔄 Restart Agent</button>
+              </div>
+            </div>
+          `;
+          currentAssistantBubble = null;
+          scrollToBottom();
+        }
+        break;
+      }
 
       case 'error': {
         setActivity(false);
@@ -2764,7 +2892,8 @@ system_prompt: |
         resetSessionUsage();
         break;
 
-      case 'done':
+      case 'done': {
+        const hadTools = lastTurnToolCount > 0;
         setActivity(false);
         if (ev.usage) {
           sessionUsage.prompt = Number(ev.usage.promptTokens || sessionUsage.prompt);
@@ -2780,11 +2909,34 @@ system_prompt: |
         }
         if (ev.response && (!currentAssistantBubble || !currentAssistantBubble.innerText.trim())) {
           const bubble = getOrCreateAssistantBubble();
+          bubble.dataset.rawMarkdown = ev.response;
           bubble.innerHTML = formatSimpleMarkdown(ev.response);
+        }
+        if (currentAssistantBubble) {
+          const rawFinal = (currentAssistantBubble.dataset.rawMarkdown || currentAssistantBubble.innerText || '').trim();
+          const looksTruncated =
+            rawFinal.length > 0 &&
+            ((rawFinal.length <= 60 && !/[.!?`\]"')]$/.test(rawFinal)) ||
+              (hadTools && rawFinal.length <= 25));
+          if (looksTruncated) {
+            const footer = currentAssistantBubble.parentElement?.querySelector('.msg-footer');
+            if (footer && !footer.querySelector('.msg-continue-btn')) {
+              const contBtn = document.createElement('button');
+              contBtn.className = 'msg-copy-btn msg-continue-btn';
+              contBtn.title = 'Response appears truncated — click to continue';
+              contBtn.innerHTML = '<span>▶ Continue</span>';
+              contBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                window.sendQuickPrompt('continue');
+              });
+              footer.appendChild(contBtn);
+            }
+          }
         }
         currentAssistantBubble = null;
         scrollToBottom();
         break;
+      }
     }
   });
 
@@ -2961,11 +3113,18 @@ system_prompt: |
       });
     }
 
+    function resumeAfterApproval(actionLabel) {
+      if (isGenerating && document.querySelectorAll('.approval-card').length === 0) {
+        updateActivityStep(actionLabel, { waitingApproval: false });
+      }
+    }
+
     const approveBtn = document.getElementById(`approve-${reqId}`);
     if (approveBtn) {
       approveBtn.addEventListener('click', () => {
         vscode.postMessage({ type: 'permission_response', id: reqId, approved: true });
         card.remove();
+        resumeAfterApproval(`Approved ${toolName} — executing...`);
       });
     }
 
@@ -2979,6 +3138,7 @@ system_prompt: |
           if (otherApprove) otherApprove.click();
         });
         card.remove();
+        resumeAfterApproval(`Always allowed ${toolName} — executing...`);
       });
     }
 
@@ -2987,6 +3147,7 @@ system_prompt: |
       rejectBtn.addEventListener('click', () => {
         vscode.postMessage({ type: 'permission_response', id: reqId, approved: false });
         card.remove();
+        resumeAfterApproval(`Rejected ${toolName} — resuming agent...`);
       });
     }
   }
