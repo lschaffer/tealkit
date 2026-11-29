@@ -37,6 +37,9 @@ TealKit is designed as a hybrid ecosystem: a Flutter-based client app that runs 
 
 > 📺 **Interactive Video Promo Panel**: Explore all latest demo videos and watch interactive previews directly on [tealkit.dev](https://tealkit.dev).
 
+* **AI Coding From Mobile: Porting Hypura (macOS) to Linux & Windows (Vulkan) with TealKit + Hetzner AI (Part 1)**
+  https://youtu.be/LOJvz0ypmnE
+
 * **Tealkit CLI Coding Agent in Visual Studio — Modernize .NET WinForms (Part 1)**
   https://youtu.be/9-V3Goqh1v4
 

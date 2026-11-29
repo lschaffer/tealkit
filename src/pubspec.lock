@@ -270,7 +270,7 @@ packages:
       path: "../mcp_playground/dart_mcp_core"
       relative: true
     source: path
-    version: "1.5.17"
+    version: "1.5.18"
   dartssh2:
     dependency: "direct main"
     description:
@@ -676,21 +676,21 @@ packages:
       path: "../mcp_playground/flutter_ui_mcp"
       relative: true
     source: path
-    version: "1.5.21"
+    version: "1.5.22"
   flutter_ui_mcp_core:
     dependency: "direct main"
     description:
       path: "../mcp_playground/flutter_ui_mcp_core"
       relative: true
     source: path
-    version: "1.5.21"
+    version: "1.5.22"
   flutter_ui_mcp_embedded:
     dependency: "direct main"
     description:
       path: "../mcp_playground/flutter_ui_mcp_embedded"
       relative: true
     source: path
-    version: "1.5.24"
+    version: "1.5.25"
   flutter_web_auth_2:
     dependency: "direct main"
     description:
