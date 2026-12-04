@@ -117,7 +117,8 @@ dependencies:
     #path: ./third_party/dartssh2
 
   # Embedded (on-device) LLM via llama.cpp
-  llamadart: ^0.25.0
+  llamadart:
+    path: third_party/llamadart_stub
 
   # Background scheduling
   workmanager: ^0.10.10
@@ -149,7 +150,8 @@ dev_dependencies:
 dependency_overrides:
   android_alarm_manager_plus:
     path: third_party/android_alarm_manager_plus
-  llamadart: ^0.25.0
+  llamadart:
+    path: third_party/llamadart_stub
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec

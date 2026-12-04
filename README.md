@@ -125,9 +125,15 @@ The central AI Playground — test prompts, switch between LLM 1 / LLM 2 and emb
 ![Desktop Playground](https://lschaffer.github.io/tealkit/images/repo/desktop_playground.png)
 
 ### 💻 Coding Assistant (`/code`, `/plan`, `/ask`, `/rag`)
-Inspect repositories, analyze project architecture, run workspace tools, and plan code changes directly in the desktop Assistant with live Agent Inspector telemetry and token tracking.
+Inspect repositories, analyze project architecture, run workspace tools, and plan or implement code changes directly in the desktop Assistant with live Agent Inspector telemetry, cost/token tracking, and Human-in-the-Loop tool approvals.
 
-![Desktop Coding Assistant](https://lschaffer.github.io/tealkit/images/repo/desktop_coder/desktop_coder_plan2.png)
+![Desktop Coding Assistant — Architecture & Planning](https://lschaffer.github.io/tealkit/images/repo/desktop_coder/desktop_coder_plan2.png)
+
+| Coding Implementation (`/code`) | |
+|---|---|
+| **Toolchain Audit & Implementation Plan** — Inspecting host build requirements, detecting missing dependencies, and proposing next steps | ![Desktop Coding Assistant — Toolchain Audit](https://lschaffer.github.io/tealkit/images/repo/desktop_coder/desktop_coder_impl1.png) |
+| **Autonomous Setup & Build Verification** — Installing/verifying toolchains, fetching submodules, applying fixes, and smoke-testing builds across 250+ tool calls | ![Desktop Coding Assistant — Build Verification](https://lschaffer.github.io/tealkit/images/repo/desktop_coder/desktop_coder_impl2.png) |
+| **Human-in-the-Loop File Edits** — Interactive `Accept` / `Deny` / `Always Allow` approval for `fs_replace_text` with full arguments and live Agent Inspector logs | ![Desktop Coding Assistant — Human-in-the-Loop Approval](https://lschaffer.github.io/tealkit/images/repo/desktop_coder/desktop_coder_impl3.png) |
 
 ### ✏️ Workflow Editor
 
