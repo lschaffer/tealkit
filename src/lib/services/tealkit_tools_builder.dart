@@ -6,6 +6,7 @@ import '../mcp/internal_mcp_registry.dart';
 import '../mcp/internal_server_local_tool.dart';
 import '../mcp/remote_coding_tool.dart';
 import '../services/app_logger.dart';
+import '../services/coding_settings_service.dart';
 import '../services/data_sources_settings_service.dart';
 
 /// Helper that builds and aggregates all local Dart tools available in TealKit:
@@ -69,6 +70,7 @@ class TealKitToolsBuilder {
       try {
         final codingTools = CodingTools.createAll(
           workingDirectory: workspaceDirectory ?? Directory.current.path,
+          shell: CodingSettingsService.instance.terminalShell,
         );
         for (final t in codingTools) {
           addTool(t);

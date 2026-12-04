@@ -18,6 +18,7 @@ export interface LlmProfileItem {
   repeatPenalty?: number;
   contextSize?: number;
   timeoutSeconds?: number;
+  reasoningEffort?: string;
   isSlm?: boolean;
   thinking?: boolean;
   useStreaming?: boolean;
@@ -90,6 +91,7 @@ export interface CliGenericConfig {
   compressionThreshold: number;
   maxToolIterations: number;
   progressiveTools: string;
+  terminalShell: string;
   compactTools: boolean;
   maxTurns: number;
   maxSizeMb: number;
@@ -222,6 +224,9 @@ export class TealKitYamlConfigManager {
           timeoutSeconds: (item.timeout_seconds ?? item.timeoutSeconds ?? doc.timeout_seconds ?? doc.timeoutSeconds) !== undefined
             ? Number(item.timeout_seconds ?? item.timeoutSeconds ?? doc.timeout_seconds ?? doc.timeoutSeconds)
             : undefined,
+          reasoningEffort: (item.reasoning_effort ?? item.reasoningEffort ?? doc.reasoning_effort ?? doc.reasoningEffort)
+            ? String(item.reasoning_effort ?? item.reasoningEffort ?? doc.reasoning_effort ?? doc.reasoningEffort).trim()
+            : undefined,
           isSlm: item.is_slm !== undefined ? !!item.is_slm : undefined,
           thinking: item.thinking !== undefined ? !!item.thinking : undefined,
           useStreaming: item.use_streaming !== undefined ? !!item.use_streaming : undefined,
@@ -293,6 +298,7 @@ export class TealKitYamlConfigManager {
     if (profile.repeatPenalty !== undefined) newEntry.repeat_penalty = profile.repeatPenalty;
     if (profile.contextSize !== undefined) newEntry.context_size = profile.contextSize;
     if (profile.timeoutSeconds !== undefined) newEntry.timeout_seconds = profile.timeoutSeconds;
+    if (profile.reasoningEffort) newEntry.reasoning_effort = profile.reasoningEffort;
     if (profile.isSlm !== undefined) newEntry.is_slm = profile.isSlm;
     if (profile.thinking !== undefined) newEntry.thinking = profile.thinking;
     if (profile.useStreaming !== undefined) newEntry.use_streaming = profile.useStreaming;
@@ -308,6 +314,10 @@ export class TealKitYamlConfigManager {
       if (profile.timeoutSeconds === undefined) {
         delete merged.timeout_seconds;
         delete merged.timeoutSeconds;
+      }
+      if (!profile.reasoningEffort) {
+        delete merged.reasoning_effort;
+        delete merged.reasoningEffort;
       }
       doc.llms[existingIdx] = merged;
       // Remove any duplicate entry with the same new name at a different index
@@ -795,6 +805,9 @@ export class TealKitYamlConfigManager {
     let compressionThreshold = 4000;
     let maxToolIterations = 100;
     let progressiveTools = 'auto';
+    let terminalShell = process.platform === 'win32'
+      ? 'powershell'
+      : (process.platform === 'darwin' ? 'zsh' : 'bash');
     let compactTools = true;
     let maxTurns = 500;
     let maxSizeMb = 10;
@@ -852,6 +865,9 @@ export class TealKitYamlConfigManager {
         if (doc.agent) {
           if (typeof doc.agent.planning === 'boolean') planning = doc.agent.planning;
           if (typeof doc.agent.compression_threshold === 'number') compressionThreshold = doc.agent.compression_threshold;
+          if (typeof doc.agent.terminal_shell === 'string' && doc.agent.terminal_shell.trim()) {
+            terminalShell = doc.agent.terminal_shell.trim();
+          }
           if (typeof doc.agent.max_tool_iterations === 'number') {
             maxToolIterations = doc.agent.max_tool_iterations;
           } else {
@@ -929,6 +945,7 @@ export class TealKitYamlConfigManager {
       compressionThreshold,
       maxToolIterations,
       progressiveTools,
+      terminalShell,
       compactTools,
       maxTurns,
       maxSizeMb,
@@ -962,6 +979,9 @@ export class TealKitYamlConfigManager {
     if (typeof cfg.compressionThreshold === 'number') doc.agent.compression_threshold = cfg.compressionThreshold;
     if (typeof cfg.maxToolIterations === 'number') doc.agent.max_tool_iterations = cfg.maxToolIterations;
     if (typeof cfg.progressiveTools === 'string') doc.agent.progressive_tools = cfg.progressiveTools;
+    if (typeof cfg.terminalShell === 'string' && cfg.terminalShell.trim()) {
+      doc.agent.terminal_shell = cfg.terminalShell.trim();
+    }
 
     if (typeof cfg.compactTools === 'boolean') doc.compact_tools = cfg.compactTools;
 

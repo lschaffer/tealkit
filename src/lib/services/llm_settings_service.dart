@@ -652,6 +652,8 @@ class LlmSettingsService extends ChangeNotifier {
   double? _topP;
   double? _repeatPenalty;
   int? _seed;
+  int _timeoutSeconds = 180;
+  String? _reasoningEffort;
   bool _thinking = false;
   bool _useNativeToolCall = true;
   bool _useSafeToolCall = false;
@@ -705,6 +707,8 @@ class LlmSettingsService extends ChangeNotifier {
   double? get topP => _topP;
   double? get repeatPenalty => _repeatPenalty;
   int? get seed => _seed;
+  int get timeoutSeconds => _timeoutSeconds;
+  String? get reasoningEffort => _reasoningEffort;
 
   /// Whether the model is allowed to produce thinking/reasoning output.
   /// Default false — thinking is suppressed.
@@ -925,6 +929,15 @@ class LlmSettingsService extends ChangeNotifier {
     _repeatPenalty =
         (remote['repeat_penalty'] as num?)?.toDouble() ?? _repeatPenalty;
     _seed = (remote['seed'] as int?) ?? _seed;
+    final remoteTimeout = (remote['timeout_seconds'] as num?)?.toInt();
+    if (remoteTimeout != null && remoteTimeout > 0) {
+      _timeoutSeconds = remoteTimeout;
+    }
+    if (remote.containsKey('reasoning_effort')) {
+      final rawEffort = (remote['reasoning_effort'] as String?)?.trim();
+      _reasoningEffort =
+          (rawEffort != null && rawEffort.isNotEmpty) ? rawEffort : null;
+    }
 
     if (resolvedProvider != LlmProvider.none) {
       _modelsByProvider[resolvedProvider.configKey] = resolvedModel;
@@ -1037,6 +1050,8 @@ class LlmSettingsService extends ChangeNotifier {
     _topP = profile.topP;
     _repeatPenalty = profile.repeatPenalty;
     _seed = profile.seed;
+    _timeoutSeconds = profile.timeoutSeconds;
+    _reasoningEffort = profile.reasoningEffort;
     if (profile.provider != LlmProvider.none) {
       _modelsByProvider[profile.provider.configKey] = profile.model;
       _apiKeysByProvider[profile.provider.configKey] = profile.apiKey;

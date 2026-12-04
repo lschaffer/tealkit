@@ -1588,6 +1588,10 @@ export class TealKitChatViewProvider implements vscode.WebviewViewProvider {
               </select>
             </div>
           </div>
+          <div class="form-group">
+            <label for="cfg-terminal-shell">Default Terminal Shell (<code>agent.terminal_shell</code>)</label>
+            <input type="text" id="cfg-terminal-shell" placeholder="powershell, pwsh, cmd, git-bash, bash, zsh, sh, or custom path" />
+          </div>
           <div class="form-group-checkbox">
             <label>
               <input type="checkbox" id="cfg-planning" checked />
@@ -1825,6 +1829,19 @@ export class TealKitChatViewProvider implements vscode.WebviewViewProvider {
         <div class="form-group checkbox-group">
           <input type="checkbox" id="llm-input-thinking" />
           <label for="llm-input-thinking">Thinking / Reasoning Mode</label>
+        </div>
+        <div class="form-group">
+          <label for="llm-input-reasoning-effort">Reasoning Effort</label>
+          <select id="llm-input-reasoning-effort">
+            <option value="">Default (Auto)</option>
+            <option value="none">none</option>
+            <option value="minimal">minimal</option>
+            <option value="low">low</option>
+            <option value="medium">medium</option>
+            <option value="high">high</option>
+            <option value="xhigh">xhigh</option>
+            <option value="max">max</option>
+          </select>
         </div>
         <div class="form-group checkbox-group">
           <input type="checkbox" id="llm-input-streaming" />

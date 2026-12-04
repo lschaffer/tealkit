@@ -1686,6 +1686,23 @@ class LDe extends L {
       'Zufalls-Seed für reproduzierbare Ausgaben. Leer lassen für zufällig.';
 
   @override
+  String get requestTimeoutSec => 'Anfrage-Timeout (Sek.)';
+
+  @override
+  String get requestTimeoutSecHint =>
+      'HTTP-/Stream-Inaktivitäts-Timeout in Sekunden (z. B. 120–600)';
+
+  @override
+  String get reasoningEffort => 'Reasoning-Aufwand';
+
+  @override
+  String get reasoningEffortHint =>
+      'Steuert das Denk-/Reasoning-Budget des Modells (Standard = Anbieter-Standard)';
+
+  @override
+  String get reasoningEffortDefault => 'Standard (Auto)';
+
+  @override
   String get llm2EditableSettings =>
       'LLM 2 Einstellungen (für diese Aufgabe änderbar)';
 

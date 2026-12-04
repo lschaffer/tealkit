@@ -57,6 +57,7 @@ class _PlaygroundScreenState extends ConsumerState<PlaygroundScreen> {
     'fs_write_file',
     'fs_replace_text',
     'fs_find',
+    'fs_grep',
     'fs_list_dir',
     'fs_create_dir',
     'fs_move',
@@ -826,14 +827,14 @@ class _PlaygroundScreenState extends ConsumerState<PlaygroundScreen> {
         _controller.toggleToolEnabled(t, false);
       }
       // Enable read-only tools and web search
-      for (final t in ['fs_read_file', 'fs_find', 'fs_list_dir', 'web_search', 'fetch_web']) {
+      for (final t in ['fs_read_file', 'fs_find', 'fs_grep', 'fs_list_dir', 'web_search', 'fetch_web']) {
         _controller.toggleToolEnabled(t, true);
       }
 
       _controller.systemPrompt =
           'You are an expert Codebase Explainer & Researcher operating in workspace: "$_workspaceDirectory".\n'
           'YOUR ROLE: Answer questions about code logic, architectural design, data flows, and dependencies.\n'
-          'Use read-only inspection tools (fs_read_file, fs_find, fs_list_dir, web_search, fetch_web) to provide precise, referenced answers.\n'
+          'Use read-only inspection tools (fs_read_file, fs_find, fs_grep, fs_list_dir, web_search, fetch_web) to provide precise, referenced answers.\n'
           'NOTE: File modifications and terminal commands are disabled in /ask mode.';
       return;
     }
@@ -1959,6 +1960,10 @@ class _PlaygroundScreenState extends ConsumerState<PlaygroundScreen> {
           repeatPenalty:
               (llm.extraParams['repeat_penalty'] as num?)?.toDouble(),
           seed: (llm.extraParams['seed'] as num?)?.toInt(),
+          timeoutSeconds:
+              (llm.extraParams['timeout_seconds'] as num?)?.toInt() ?? 180,
+          reasoningEffort:
+              (llm.extraParams['reasoning_effort'] as String?)?.trim(),
         );
         controller.customLlmConfig = cfg;
         await controller.updateLlmConfig(cfg);
@@ -2413,6 +2418,10 @@ class _PlaygroundScreenState extends ConsumerState<PlaygroundScreen> {
             if (activeLlm.repeatPenalty != null)
               'repeat_penalty': activeLlm.repeatPenalty,
             if (activeLlm.seed != null) 'seed': activeLlm.seed,
+            'timeout_seconds': activeLlm.timeoutSeconds,
+            if (activeLlm.reasoningEffort != null &&
+                activeLlm.reasoningEffort!.trim().isNotEmpty)
+              'reasoning_effort': activeLlm.reasoningEffort!.trim(),
           },
         );
       }

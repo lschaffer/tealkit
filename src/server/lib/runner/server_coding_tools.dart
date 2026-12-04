@@ -108,6 +108,8 @@ class ServerCodingTools {
           return await _listDir(root, ws, arguments);
         case 'fs_find':
           return await _findFiles(root, ws, arguments);
+        case 'fs_grep':
+          return await _grepFiles(root, ws, arguments);
         case 'fs_create_dir':
           return await _createDir(root, ws, arguments);
         case 'fs_move':
@@ -243,6 +245,101 @@ class ServerCodingTools {
       'isError': false,
       'content': matches.isEmpty ? 'No matching files found.' : matches.join('\n'),
     };
+  }
+
+  static Future<Map<String, dynamic>> _grepFiles(
+    String root,
+    String ws,
+    Map<String, dynamic> args,
+  ) async {
+    final pattern = (args['pattern'] as String? ?? '').trim();
+    if (pattern.isEmpty) {
+      return {'isError': true, 'content': 'Parameter "pattern" is required.'};
+    }
+    final subDir = (args['directory'] ?? args['path']) as String?;
+    final filePattern = (args['filePattern'] ?? args['file_pattern']) as String?;
+    final isRegex = args['isRegex'] == true || args['is_regex'] == true;
+    final caseSensitive =
+        args['caseSensitive'] == true || args['case_sensitive'] == true;
+    final maxResults =
+        ((args['maxResults'] ?? args['max_results']) as num?)?.toInt().clamp(1, 500) ?? 50;
+    final targetDir = resolveJailedPath(root, ws, subDir);
+    final dir = Directory(targetDir);
+    if (!await dir.exists()) {
+      return {'isError': true, 'content': 'Directory does not exist: ${subDir ?? "."}'};
+    }
+
+    RegExp matcher;
+    try {
+      matcher = RegExp(
+        isRegex ? pattern : RegExp.escape(pattern),
+        caseSensitive: caseSensitive,
+      );
+    } catch (e) {
+      return {'isError': true, 'content': 'Invalid regex pattern: $e'};
+    }
+
+    RegExp? fileRegex;
+    if (filePattern != null && filePattern.trim().isNotEmpty) {
+      final escaped = RegExp.escape(filePattern.trim())
+          .replaceAll(r'\*', '.*')
+          .replaceAll(r'\?', '.');
+      fileRegex = RegExp('^$escaped\$', caseSensitive: false);
+    }
+
+    const skipDirs = {
+      '.git',
+      '.dart_tool',
+      'node_modules',
+      'build',
+      'bin',
+      'obj',
+      '.idea',
+      '.vscode',
+    };
+    final matches = <String>[];
+    var truncated = false;
+
+    Future<void> walk(Directory current) async {
+      if (truncated) return;
+      await for (final entity in current.list(followLinks: false)) {
+        if (truncated) return;
+        final base = p.basename(entity.path);
+        if (entity is Directory) {
+          if (skipDirs.contains(base)) continue;
+          await walk(entity);
+        } else if (entity is File) {
+          if (fileRegex != null && !fileRegex.hasMatch(base)) continue;
+          try {
+            final stat = await entity.stat();
+            if (stat.size > 2 * 1024 * 1024) continue;
+            final bytes = await entity.readAsBytes();
+            if (bytes.take(512).contains(0)) continue; // skip binary
+            final text = utf8.decode(bytes, allowMalformed: true);
+            final lines = const LineSplitter().convert(text);
+            final rel = p.relative(entity.path, from: ws).replaceAll('\\', '/');
+            for (var i = 0; i < lines.length; i++) {
+              if (matcher.hasMatch(lines[i])) {
+                matches.add('$rel:${i + 1}: ${lines[i]}');
+                if (matches.length >= maxResults) {
+                  truncated = true;
+                  return;
+                }
+              }
+            }
+          } catch (_) {}
+        }
+      }
+    }
+
+    await walk(dir);
+    if (matches.isEmpty) {
+      return {'isError': false, 'content': 'No matches found for "$pattern".'};
+    }
+    final header = truncated
+        ? 'Found ${matches.length}+ matches (truncated at $maxResults):'
+        : 'Found ${matches.length} matches:';
+    return {'isError': false, 'content': '$header\n${matches.join('\n')}'};
   }
 
   static Future<Map<String, dynamic>> _createDir(

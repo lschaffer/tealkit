@@ -92,6 +92,8 @@ class _TealKitAssistantSettingsDialogState
   final _topPCtrl = TextEditingController();
   final _repeatPenaltyCtrl = TextEditingController();
   final _seedCtrl = TextEditingController();
+  final _timeoutSecondsCtrl = TextEditingController(text: '180');
+  final _reasoningEffortCtrl = TextEditingController();
 
   bool _isSlm = false;
   bool _isMultiModal = true;
@@ -301,6 +303,8 @@ class _TealKitAssistantSettingsDialogState
     _topPCtrl.dispose();
     _repeatPenaltyCtrl.dispose();
     _seedCtrl.dispose();
+    _timeoutSecondsCtrl.dispose();
+    _reasoningEffortCtrl.dispose();
     super.dispose();
   }
 
@@ -370,6 +374,8 @@ class _TealKitAssistantSettingsDialogState
       _topPCtrl.text = activeConfig.topP?.toString() ?? '';
       _repeatPenaltyCtrl.text = activeConfig.repeatPenalty?.toString() ?? '';
       _seedCtrl.text = activeConfig.seed?.toString() ?? '';
+      _timeoutSecondsCtrl.text = activeConfig.timeoutSeconds.toString();
+      _reasoningEffortCtrl.text = activeConfig.reasoningEffort ?? '';
       _isSlm = activeConfig.isSlm;
       _isMultiModal = activeConfig.isMultiModal;
       _thinking = activeConfig.thinking;
@@ -410,6 +416,8 @@ class _TealKitAssistantSettingsDialogState
       topP: profile.topP,
       repeatPenalty: profile.repeatPenalty,
       seed: profile.seed,
+      timeoutSeconds: profile.timeoutSeconds,
+      reasoningEffort: profile.reasoningEffort,
     );
   }
 
@@ -569,6 +577,11 @@ class _TealKitAssistantSettingsDialogState
       topK: int.tryParse(_topKCtrl.text.trim()),
       repeatPenalty: double.tryParse(_repeatPenaltyCtrl.text.trim()),
       seed: int.tryParse(_seedCtrl.text.trim()),
+      timeoutSeconds:
+          (int.tryParse(_timeoutSecondsCtrl.text.trim()) ?? 180).clamp(10, 7200),
+      reasoningEffort: _reasoningEffortCtrl.text.trim().isNotEmpty
+          ? _reasoningEffortCtrl.text.trim()
+          : null,
       isSlm: _isSlm,
       isMultiModal: _isMultiModal,
       thinking: _thinking,
@@ -822,6 +835,8 @@ class _TealKitAssistantSettingsDialogState
                                 topPCtrl: _topPCtrl,
                                 repeatPenaltyCtrl: _repeatPenaltyCtrl,
                                 seedCtrl: _seedCtrl,
+                                timeoutSecondsCtrl: _timeoutSecondsCtrl,
+                                reasoningEffortCtrl: _reasoningEffortCtrl,
                                 thinking: _thinking,
                                 onThinkingChanged: (val) =>
                                     setState(() => _thinking = val),

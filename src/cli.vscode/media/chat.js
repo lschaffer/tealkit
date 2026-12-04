@@ -66,6 +66,7 @@
   const llmInputTimeout = document.getElementById('llm-input-timeout');
   const llmInputIsSlm = document.getElementById('llm-input-isslm');
   const llmInputThinking = document.getElementById('llm-input-thinking');
+  const llmInputReasoningEffort = document.getElementById('llm-input-reasoning-effort');
   const llmInputStreaming = document.getElementById('llm-input-streaming');
   const toggleApiKeyVisibility = document.getElementById('toggle-apikey-visibility');
   const llmBtnLoadModels = document.getElementById('llm-btn-load-models');
@@ -183,6 +184,7 @@
   const cfgAutoSave = document.getElementById('cfg-auto-save');
 
   const cfgCompressionThreshold = document.getElementById('cfg-compression-threshold');
+  const cfgTerminalShell = document.getElementById('cfg-terminal-shell');
   const cfgSubmitKey = document.getElementById('cfg-submit-key');
   const cfgPlanning = document.getElementById('cfg-planning');
   const cfgCompactTools = document.getElementById('cfg-compact-tools');
@@ -453,6 +455,7 @@
       compressionThreshold: parseInt(cfgCompressionThreshold?.value || '4000', 10),
       maxToolIterations: parseInt(cfgMaxToolIterations?.value || '100', 10),
       progressiveTools: cfgProgressiveTools?.value || 'auto',
+      terminalShell: (cfgTerminalShell?.value || '').trim(),
       compactTools: !!cfgCompactTools?.checked,
       maxTurns: parseInt(cfgMaxTurns?.value || '500', 10),
       maxSizeMb: parseInt(cfgMaxSizeMb?.value || '10', 10),
@@ -497,6 +500,7 @@
     if (cfgCompressionThreshold && typeof data.compressionThreshold === 'number') cfgCompressionThreshold.value = data.compressionThreshold;
     if (cfgMaxToolIterations && typeof data.maxToolIterations === 'number') cfgMaxToolIterations.value = data.maxToolIterations;
     if (cfgProgressiveTools && data.progressiveTools) cfgProgressiveTools.value = data.progressiveTools;
+    if (cfgTerminalShell && typeof data.terminalShell === 'string') cfgTerminalShell.value = data.terminalShell;
     if (cfgCompactTools && typeof data.compactTools === 'boolean') cfgCompactTools.checked = data.compactTools;
 
     if (cfgMaxTurns && typeof data.maxTurns === 'number') cfgMaxTurns.value = data.maxTurns;
@@ -1420,6 +1424,7 @@
     if (llmInputTimeout) llmInputTimeout.value = '';
     if (llmInputIsSlm) llmInputIsSlm.checked = false;
     if (llmInputThinking) llmInputThinking.checked = false;
+    if (llmInputReasoningEffort) llmInputReasoningEffort.value = '';
     if (llmInputStreaming) llmInputStreaming.checked = false;
     clearLlmFeedback();
     llmModal.classList.remove('hidden');
@@ -1495,6 +1500,7 @@
     const timeoutVal = llmInputTimeout && llmInputTimeout.value ? parseInt(llmInputTimeout.value, 10) : undefined;
     const isSlmVal = llmInputIsSlm ? !!llmInputIsSlm.checked : undefined;
     const thinkingVal = llmInputThinking ? !!llmInputThinking.checked : undefined;
+    const reasoningEffortVal = llmInputReasoningEffort && llmInputReasoningEffort.value ? llmInputReasoningEffort.value.trim() : undefined;
     const streamingVal = llmInputStreaming ? !!llmInputStreaming.checked : undefined;
 
     vscode.postMessage({
@@ -1514,6 +1520,7 @@
         topK: topKVal,
         repeatPenalty: repeatVal,
         timeoutSeconds: timeoutVal,
+        reasoningEffort: reasoningEffortVal,
         isSlm: isSlmVal,
         thinking: thinkingVal,
         useStreaming: streamingVal,
@@ -1584,7 +1591,7 @@
           <div class="card-row"><span class="card-label">Model:</span><span class="card-val">${escapeHtml(p.model)}</span></div>
           ${p.baseUrl ? `<div class="card-row"><span class="card-label">Base URL:</span><span class="card-val">${escapeHtml(p.baseUrl)}</span></div>` : ''}
           <div class="card-row"><span class="card-label">API Key:</span><span class="card-val">${escapeHtml(keyDisplay)}</span></div>
-          <div class="card-row"><span class="card-label">Specs:</span><span class="card-val">${p.ctxAndPricing ? `<strong>[${escapeHtml(p.ctxAndPricing)}]</strong> ` : ''}(temp: ${p.temperature ?? 0.2}, max_tokens: ${p.maxTokens ?? 8192}${p.contextSize ? `, ctx: ${p.contextSize}` : ''}${p.timeoutSeconds ? `, timeout: ${p.timeoutSeconds}s` : ''}${p.isSlm ? ', SLM' : ''}${p.thinking ? ', Thinking' : ''}${p.useStreaming ? ', Stream' : ''})</span></div>
+          <div class="card-row"><span class="card-label">Specs:</span><span class="card-val">${p.ctxAndPricing ? `<strong>[${escapeHtml(p.ctxAndPricing)}]</strong> ` : ''}(temp: ${p.temperature ?? 0.2}, max_tokens: ${p.maxTokens ?? 8192}${p.contextSize ? `, ctx: ${p.contextSize}` : ''}${p.timeoutSeconds ? `, timeout: ${p.timeoutSeconds}s` : ''}${p.reasoningEffort ? `, effort: ${escapeHtml(p.reasoningEffort)}` : ''}${p.isSlm ? ', SLM' : ''}${p.thinking ? ', Thinking' : ''}${p.useStreaming ? ', Stream' : ''})</span></div>
         </div>
         <div class="card-actions">
           ${!isDef ? `<button class="card-action-btn set-default-btn" data-name="${escapeHtml(p.name)}">Set Default</button>` : ''}
@@ -1621,6 +1628,7 @@
         if (llmInputTimeout) llmInputTimeout.value = p.timeoutSeconds !== undefined ? p.timeoutSeconds : '';
         if (llmInputIsSlm) llmInputIsSlm.checked = !!p.isSlm;
         if (llmInputThinking) llmInputThinking.checked = !!p.thinking;
+        if (llmInputReasoningEffort) llmInputReasoningEffort.value = p.reasoningEffort || '';
         if (llmInputStreaming) llmInputStreaming.checked = !!p.useStreaming;
         clearLlmFeedback();
         llmModal.classList.remove('hidden');
@@ -1646,6 +1654,7 @@
         if (llmInputTimeout) llmInputTimeout.value = p.timeoutSeconds !== undefined ? p.timeoutSeconds : '';
         if (llmInputIsSlm) llmInputIsSlm.checked = !!p.isSlm;
         if (llmInputThinking) llmInputThinking.checked = !!p.thinking;
+        if (llmInputReasoningEffort) llmInputReasoningEffort.value = p.reasoningEffort || '';
         if (llmInputStreaming) llmInputStreaming.checked = !!p.useStreaming;
         clearLlmFeedback();
         llmModal.classList.remove('hidden');

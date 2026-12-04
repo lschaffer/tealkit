@@ -2,6 +2,19 @@
 
 All notable changes to the TealKit CLI package will be documented in this file.
 
+## 1.4.15
+
+- **Pure-Dart `fs_grep`, Configurable Terminal Shell & Mid-Stream Stall Auto-Retry (`dart_mcp_core: ^1.5.20`)**:
+  - Added built-in pure-Dart **`fs_grep`** content-search tool (`ToolRiskLevel.read`) to `CodingTools` and sub-agents (`code_scout`, `c_analyzer`) — works identically on Windows, Linux, and macOS without requiring `grep` or shell pipes.
+  - Added configurable **`agent.terminal_shell`** (`CliConfig.terminalShell`, defaulting to **`powershell`** on Windows, **`zsh`** on macOS, **`bash`** on Linux) forwarded live to `TerminalExecTool` on startup and `reload_config`.
+  - Upgraded to `dart_mcp_core: ^1.5.20` with 45s mid-stream inter-chunk stall timeout & auto-retry (ignoring empty SSE keep-alives) and strict Jinja role-alternation sanitization for local `llama.cpp` models (Devstral / Mistral / Qwen).
+
+## 1.4.14
+
+- **`reasoning_effort` Support & `dart_mcp_core: ^1.5.18`**:
+  - Added `reasoning_effort` (`none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`) global and per-profile parsing in `LlmConfigManager` (`llm.yaml`) alongside `timeout_seconds`.
+  - Upgraded to `dart_mcp_core: ^1.5.18`.
+
 ## 1.4.13
 
 - **Resilient Streaming & HTTP Inactivity Auto-Retry (`dart_mcp_core: ^1.5.17`)**:

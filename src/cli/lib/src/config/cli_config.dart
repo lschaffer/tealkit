@@ -62,7 +62,7 @@ Synthesize your findings concisely with direct links, code snippets, and citatio
       systemPrompt: '''You are a specialized codebase exploration and symbol search agent.
 Your objective is to quickly locate symbols, caller hierarchies, interface implementations, and architectural structure without modifying any code.
 Return concise, structured findings with exact file paths and line numbers.''',
-      tools: ['fs_find', 'fs_read_file', 'fs_list_dir'],
+      tools: ['fs_find', 'fs_grep', 'fs_read_file', 'fs_list_dir'],
       maxTurns: 8,
     ),
     SubAgentDefinition(
@@ -73,7 +73,7 @@ Return concise, structured findings with exact file paths and line numbers.''',
 Analyze source files and header files for compiler warnings, buffer overflows,
 pointer safety, signed/unsigned mismatches, and missing NULL checks.
 Be concise: return only file paths, line numbers, and actionable fixes.''',
-      tools: ['fs_read_file', 'fs_find', 'fs_list_dir'],
+      tools: ['fs_read_file', 'fs_find', 'fs_grep', 'fs_list_dir'],
       maxTurns: 8,
     ),
   ];
@@ -106,6 +106,9 @@ class CliConfig {
   /// In 'auto' mode, it is automatically enabled if total tools > 25 or using embedded/SLM models.
   String progressiveTools;
 
+  /// Default shell used by `terminal_exec` ('powershell', 'pwsh', 'cmd', 'git-bash', 'bash', 'zsh', 'sh', or custom path).
+  String terminalShell;
+
   /// Session persistence settings.
   int maxTurns;
   int maxSizeMb;
@@ -126,12 +129,16 @@ class CliConfig {
     this.maxToolIterations = 100,
     this.compactTools = false,
     this.progressiveTools = 'auto',
+    String? terminalShell,
     this.maxTurns = 500,
     this.maxSizeMb = 10,
     this.autoSaveSession = true,
     RagConfig? rag,
     List<SubAgentDefinition>? subagents,
-  })  : rag = rag ?? RagConfig(),
+  })  : terminalShell = (terminalShell != null && terminalShell.trim().isNotEmpty)
+            ? terminalShell.trim()
+            : TerminalExecTool.defaultShellForPlatform(),
+        rag = rag ?? RagConfig(),
         subagents = subagents ?? [];
 
   /// Returns whether progressive tool discovery should be active given the available tool count and model provider.
@@ -189,6 +196,15 @@ class CliConfig {
           ? (agentSection['progressive_tools'] as String? ?? 'auto').trim().toLowerCase()
           : (doc['progressive_tools'] as String? ?? 'auto').trim().toLowerCase();
 
+      final rawShell = (agentSection != null && agentSection.containsKey('terminal_shell')
+              ? agentSection['terminal_shell']
+              : doc['terminal_shell'])
+          ?.toString()
+          .trim();
+      final terminalShell = (rawShell != null && rawShell.isNotEmpty)
+          ? rawShell
+          : TerminalExecTool.defaultShellForPlatform();
+
       final compact = doc['compact_tools'] == true;
       final sessionSection = doc['session'] is Map ? doc['session'] as Map : null;
       final maxSessionTurns = sessionSection != null && sessionSection['max_turns'] != null
@@ -241,6 +257,7 @@ class CliConfig {
         maxToolIterations: maxToolIter,
         compactTools: compact,
         progressiveTools: progressive,
+        terminalShell: terminalShell,
         maxTurns: maxSessionTurns,
         maxSizeMb: maxSessionSizeMb,
         autoSaveSession: sessionAutoSave,
@@ -267,6 +284,7 @@ class CliConfig {
     yamlBuffer.writeln('  compression_threshold: $contextCompressionThreshold');
     yamlBuffer.writeln('  max_tool_iterations: $maxToolIterations');
     yamlBuffer.writeln('  progressive_tools: "$progressiveTools"');
+    yamlBuffer.writeln('  terminal_shell: "$terminalShell"');
     yamlBuffer.writeln('');
     yamlBuffer.writeln('compact_tools: $compactTools');
     yamlBuffer.writeln('');

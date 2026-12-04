@@ -105,6 +105,8 @@ class _LlmSettingsDialogState extends State<LlmSettingsDialog>
   final TextEditingController _topPCtrl = TextEditingController();
   final TextEditingController _repeatPenaltyCtrl = TextEditingController();
   final TextEditingController _seedCtrl = TextEditingController();
+  final TextEditingController _timeoutSecondsCtrl = TextEditingController(text: '180');
+  String? _reasoningEffort;
   bool _isSlm = false;
   bool _isMultiModal = true;
   bool _thinking = false;
@@ -182,6 +184,7 @@ class _LlmSettingsDialogState extends State<LlmSettingsDialog>
     _topPCtrl.dispose();
     _repeatPenaltyCtrl.dispose();
     _seedCtrl.dispose();
+    _timeoutSecondsCtrl.dispose();
     super.dispose();
   }
 
@@ -201,6 +204,8 @@ class _LlmSettingsDialogState extends State<LlmSettingsDialog>
       _topPCtrl.text = profile.topP?.toString() ?? '';
       _repeatPenaltyCtrl.text = profile.repeatPenalty?.toString() ?? '';
       _seedCtrl.text = profile.seed?.toString() ?? '';
+      _timeoutSecondsCtrl.text = profile.timeoutSeconds.toString();
+      _reasoningEffort = profile.reasoningEffort;
       _isSlm = profile.isSlm;
       _isMultiModal = profile.isMultiModal;
       _thinking = profile.thinking;
@@ -227,6 +232,8 @@ class _LlmSettingsDialogState extends State<LlmSettingsDialog>
       _topPCtrl.clear();
       _repeatPenaltyCtrl.clear();
       _seedCtrl.clear();
+      _timeoutSecondsCtrl.text = '180';
+      _reasoningEffort = null;
       _isSlm = false;
       _isMultiModal = true;
       _thinking = false;
@@ -329,6 +336,9 @@ class _LlmSettingsDialogState extends State<LlmSettingsDialog>
       topP: double.tryParse(_topPCtrl.text.trim()),
       repeatPenalty: double.tryParse(_repeatPenaltyCtrl.text.trim()),
       seed: int.tryParse(_seedCtrl.text.trim()),
+      timeoutSeconds:
+          (int.tryParse(_timeoutSecondsCtrl.text.trim()) ?? 180).clamp(10, 7200),
+      reasoningEffort: _reasoningEffort,
     );
 
     await widget.service.saveProfile(updated);
@@ -377,6 +387,8 @@ class _LlmSettingsDialogState extends State<LlmSettingsDialog>
         'top_p': active?.topP,
         'repeat_penalty': active?.repeatPenalty,
         'seed': active?.seed,
+        'timeout_seconds': active?.timeoutSeconds ?? 180,
+        'reasoning_effort': active?.reasoningEffort,
         'provider2': coding?.provider.configKey ?? '',
         'model2': coding?.model ?? '',
         'api_key2': coding?.apiKey ?? '',
@@ -783,6 +795,9 @@ class _LlmSettingsDialogState extends State<LlmSettingsDialog>
           seedController: _seedCtrl,
           maxToolOutputSizeController: _maxToolOutputSizeCtrl,
           tokenWarningThresholdController: _tokenWarningThresholdCtrl,
+          timeoutSecondsController: _timeoutSecondsCtrl,
+          reasoningEffort: _reasoningEffort,
+          onReasoningEffortChanged: (v) => setState(() => _reasoningEffort = v),
           isSlm: _isSlm,
           isMultiModal: _isMultiModal,
           thinking: _thinking,

@@ -127,7 +127,7 @@ packages:
       path: "../../mcp_playground/dart_mcp_core"
       relative: true
     source: path
-    version: "1.5.18"
+    version: "1.5.20"
   dartssh2:
     dependency: "direct main"
     description:
@@ -180,10 +180,10 @@ packages:
     dependency: transitive
     description:
       name: googleai_dart
-      sha256: "0f706604df04bb316c9cd68f06acef33d3e2be4e17a9fe53f6458415e2e9d1de"
+      sha256: "3127b8723486f9dff681c27ccffb8f2b6a1dd08c8af480875a3e5f81a0479e4b"
       url: "https://pub.dev"
     source: hosted
-    version: "13.1.0"
+    version: "14.0.0"
   hooks:
     dependency: transitive
     description:

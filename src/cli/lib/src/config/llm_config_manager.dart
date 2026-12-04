@@ -73,6 +73,12 @@ class LlmConfigManager {
         (parsedGlobalTimeout != null && parsedGlobalTimeout > 0)
             ? parsedGlobalTimeout
             : 180;
+    final rawGlobalReasoningEffort =
+        (yaml['reasoning_effort'] ?? yaml['reasoningEffort'])?.toString().trim();
+    final globalReasoningEffort =
+        (rawGlobalReasoningEffort != null && rawGlobalReasoningEffort.isNotEmpty)
+            ? rawGlobalReasoningEffort
+            : null;
 
     final profiles = <NamedLlmProfile>[];
 
@@ -111,6 +117,12 @@ class LlmConfigManager {
             (parsedItemTimeout != null && parsedItemTimeout > 0)
                 ? parsedItemTimeout
                 : globalTimeoutSeconds;
+        final rawItemReasoningEffort =
+            (item['reasoning_effort'] ?? item['reasoningEffort'])?.toString().trim();
+        final itemReasoningEffort =
+            (rawItemReasoningEffort != null && rawItemReasoningEffort.isNotEmpty)
+                ? rawItemReasoningEffort
+                : globalReasoningEffort;
 
         final config = LlmConfig(
           provider: provider,
@@ -129,6 +141,7 @@ class LlmConfigManager {
           useNativeToolCall: (item['use_native_tool_call'] as bool?) ?? globalUseNativeToolCall,
           isSlm: (item['is_slm'] as bool?) ?? (provider == LlmProvider.ollama || provider == LlmProvider.embedded),
           timeoutSeconds: itemTimeoutSeconds,
+          reasoningEffort: itemReasoningEffort,
         );
 
         final matchesExplicitDefault = defaultName != null &&
@@ -189,6 +202,7 @@ class LlmConfigManager {
         useNativeToolCall: globalUseNativeToolCall,
         isSlm: yaml['is_slm'] as bool? ?? (provider == LlmProvider.ollama),
         timeoutSeconds: globalTimeoutSeconds,
+        reasoningEffort: globalReasoningEffort,
       );
 
       profiles.add(

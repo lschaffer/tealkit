@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:dart_mcp_core/dart_mcp_core.dart';
+import '../../services/coding_settings_service.dart';
 import '../internal_mcp_server.dart';
 
 /// Internal MCP Server that exposes desktop coding tools from `dart_mcp_core`
@@ -13,7 +14,10 @@ class CodingToolsMcpServer extends InternalMcpServer {
   }
 
   void _refreshTools() {
-    _tools = CodingTools.createAll(workingDirectory: _workspaceDirectory);
+    _tools = CodingTools.createAll(
+      workingDirectory: _workspaceDirectory,
+      shell: CodingSettingsService.instance.terminalShell,
+    );
   }
 
   @override

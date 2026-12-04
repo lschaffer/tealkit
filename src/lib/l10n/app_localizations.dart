@@ -3139,6 +3139,36 @@ abstract class L {
   /// **'Random seed for reproducible outputs. Leave empty for random.'**
   String get seedTooltip;
 
+  /// No description provided for @requestTimeoutSec.
+  ///
+  /// In en, this message translates to:
+  /// **'Request Timeout (sec)'**
+  String get requestTimeoutSec;
+
+  /// No description provided for @requestTimeoutSecHint.
+  ///
+  /// In en, this message translates to:
+  /// **'HTTP / stream inactivity timeout in seconds (e.g. 120–600)'**
+  String get requestTimeoutSecHint;
+
+  /// No description provided for @reasoningEffort.
+  ///
+  /// In en, this message translates to:
+  /// **'Reasoning Effort'**
+  String get reasoningEffort;
+
+  /// No description provided for @reasoningEffortHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Controls how much reasoning budget the model uses (Default = provider default)'**
+  String get reasoningEffortHint;
+
+  /// No description provided for @reasoningEffortDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'Default (Auto)'**
+  String get reasoningEffortDefault;
+
   /// No description provided for @llm2EditableSettings.
   ///
   /// In en, this message translates to:

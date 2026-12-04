@@ -2,6 +2,24 @@
 
 All notable changes to the TealKit Coder extension will be documented in this file.
 
+## 0.1.19
+
+### Configurable Terminal Shell, Built-In `fs_grep` & Mid-Stream Stall Recovery (`tealkit_cli` 1.4.15, `dart_mcp_core` 1.5.20)
+
+- **Settings — Default Terminal Shell (`agent.terminal_shell`)**:
+  - Added an editable **Default Terminal Shell** input in the **Settings** tab (persisted to `config.yaml` and hot-reloaded into `terminal_exec`; defaults to `powershell` on Windows, `zsh` on macOS, `bash` on Linux, supporting `pwsh`, `cmd`, `git-bash`, `sh`, or custom paths).
+- **Bundled `tealkit_cli` 1.4.15 (`dart_mcp_core` 1.5.20)**:
+  - Includes the pure-Dart **`fs_grep`** content-search tool, 45s mid-stream inter-chunk stall auto-retry, and strict Jinja role-alternation sanitization for local `llama.cpp` models.
+
+## 0.1.18
+
+### Reasoning Effort Setting & Bundled `tealkit_cli` 1.4.14 (`dart_mcp_core` 1.5.18)
+
+- **LLM Profile Editor — Reasoning Effort**:
+  - Added a **Reasoning Effort** dropdown (`Default (Auto)`, `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`) in the LLM Profile modal next to **Thinking / Reasoning Mode**, persisted as `reasoning_effort` in `llm.yaml` and shown on profile cards.
+- **Bundled `tealkit_cli` 1.4.14 (`dart_mcp_core` 1.5.18)**:
+  - Rebuilt bundled `tealkit.exe` with `dart_mcp_core 1.5.18` and full `reasoning_effort` + `timeout_seconds` support.
+
 ## 0.1.17
 
 ### Resilient Streaming & HTTP Inactivity Auto-Retry (`tealkit_cli` 1.4.13, `dart_mcp_core` 1.5.17)

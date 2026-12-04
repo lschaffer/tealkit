@@ -270,7 +270,7 @@ packages:
       path: "../mcp_playground/dart_mcp_core"
       relative: true
     source: path
-    version: "1.5.18"
+    version: "1.5.20"
   dartssh2:
     dependency: "direct main"
     description:
@@ -676,21 +676,21 @@ packages:
       path: "../mcp_playground/flutter_ui_mcp"
       relative: true
     source: path
-    version: "1.5.22"
+    version: "1.5.24"
   flutter_ui_mcp_core:
     dependency: "direct main"
     description:
       path: "../mcp_playground/flutter_ui_mcp_core"
       relative: true
     source: path
-    version: "1.5.22"
+    version: "1.5.24"
   flutter_ui_mcp_embedded:
     dependency: "direct main"
     description:
       path: "../mcp_playground/flutter_ui_mcp_embedded"
       relative: true
     source: path
-    version: "1.5.25"
+    version: "1.5.27"
   flutter_web_auth_2:
     dependency: "direct main"
     description:
@@ -916,10 +916,10 @@ packages:
     dependency: "direct main"
     description:
       name: googleai_dart
-      sha256: "0f706604df04bb316c9cd68f06acef33d3e2be4e17a9fe53f6458415e2e9d1de"
+      sha256: "3127b8723486f9dff681c27ccffb8f2b6a1dd08c8af480875a3e5f81a0479e4b"
       url: "https://pub.dev"
     source: hosted
-    version: "13.1.0"
+    version: "14.0.0"
   group_button:
     dependency: transitive
     description:
@@ -1179,10 +1179,10 @@ packages:
     dependency: "direct main"
     description:
       name: llamadart
-      sha256: "8ea2b63a55524a06fb373c1b486eeda3ea4f22c85ebe13f9523024b7d5b3dc74"
+      sha256: b7203281f4f53ef21e9fb028fa87dfc98aee5e228f762d414b20a385b3478781
       url: "https://pub.dev"
     source: hosted
-    version: "0.21.0"
+    version: "0.25.0"
   logging:
     dependency: "direct main"
     description:
@@ -1227,10 +1227,10 @@ packages:
     dependency: "direct main"
     description:
       name: material_ui
-      sha256: a6b19012df437a356cbc01f8ea22a105e07194c47c9a6009da0032a0ce35c4ab
+      sha256: "222670e8b0340f8dd873b21e7a5fcc7fd1872402faa3b21848cd6d96366a3c88"
       url: "https://pub.dev"
     source: hosted
-    version: "1.11.1"
+    version: "1.12.0"
   meta:
     dependency: transitive
     description:

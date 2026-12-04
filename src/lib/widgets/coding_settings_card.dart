@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:dart_mcp_core/dart_mcp_core.dart' show TerminalExecTool;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -53,6 +54,7 @@ class _CodingSettingsCardState extends ConsumerState<CodingSettingsCard> {
   late final TextEditingController _turnLimitCtrl;
   late final TextEditingController _maxSessionSizeCtrl;
   late final TextEditingController _compressionThresholdCtrl;
+  late final TextEditingController _terminalShellCtrl;
 
   bool _expanded = true;
   bool _saving = false;
@@ -78,6 +80,9 @@ class _CodingSettingsCardState extends ConsumerState<CodingSettingsCard> {
     _compressionThresholdCtrl = TextEditingController(
       text: _settings.compressionThreshold.toString(),
     );
+    _terminalShellCtrl = TextEditingController(
+      text: _settings.terminalShell,
+    );
     _settings.addListener(_syncControllersFromService);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _maybeSyncFromServer();
@@ -92,6 +97,7 @@ class _CodingSettingsCardState extends ConsumerState<CodingSettingsCard> {
     _turnLimitCtrl.dispose();
     _maxSessionSizeCtrl.dispose();
     _compressionThresholdCtrl.dispose();
+    _terminalShellCtrl.dispose();
     super.dispose();
   }
 
@@ -114,6 +120,7 @@ class _CodingSettingsCardState extends ConsumerState<CodingSettingsCard> {
       _compressionThresholdCtrl,
       _settings.compressionThreshold.toString(),
     );
+    _setTextIfDifferent(_terminalShellCtrl, _settings.terminalShell);
     setState(() {});
   }
 
@@ -150,6 +157,7 @@ class _CodingSettingsCardState extends ConsumerState<CodingSettingsCard> {
     final compressionThreshold =
         int.tryParse(_compressionThresholdCtrl.text.trim()) ??
         _settings.compressionThreshold;
+    final terminalShell = _terminalShellCtrl.text.trim();
 
     await _applyUpdate(
       maxToolIterations: maxToolIter,
@@ -157,6 +165,7 @@ class _CodingSettingsCardState extends ConsumerState<CodingSettingsCard> {
       turnLimit: turnLimit,
       maxSessionSizeMb: maxSessionSize,
       compressionThreshold: compressionThreshold,
+      terminalShell: terminalShell,
       showFeedback: true,
     );
   }
@@ -168,6 +177,7 @@ class _CodingSettingsCardState extends ConsumerState<CodingSettingsCard> {
       turnLimit: 0,
       maxSessionSizeMb: 10,
       compressionThreshold: 16000,
+      terminalShell: CodingSettingsService.defaultShell,
       progressiveMcpDiscovery: false,
       enableEpisodicMemory: true,
       enableSubAgents: true,
@@ -185,6 +195,7 @@ class _CodingSettingsCardState extends ConsumerState<CodingSettingsCard> {
     int? turnLimit,
     int? maxSessionSizeMb,
     int? compressionThreshold,
+    String? terminalShell,
     bool? progressiveMcpDiscovery,
     bool? enableEpisodicMemory,
     bool? enableSubAgents,
@@ -209,6 +220,7 @@ class _CodingSettingsCardState extends ConsumerState<CodingSettingsCard> {
       turnLimit: turnLimit,
       maxSessionSizeMb: maxSessionSizeMb,
       compressionThreshold: compressionThreshold,
+      terminalShell: terminalShell,
       progressiveMcpDiscovery: progressiveMcpDiscovery,
       enableEpisodicMemory: enableEpisodicMemory,
       enableSubAgents: enableSubAgents,
@@ -313,6 +325,26 @@ class _CodingSettingsCardState extends ConsumerState<CodingSettingsCard> {
                 ? 'Ab wie vielen Tokens Kontext komprimiert wird (4.000–200.000)'
                 : 'Token count before compressing context (4,000–200,000)',
           );
+          final shellPresets = TerminalExecTool.shellPresetsForPlatform(
+            operatingSystem: kIsWeb ? 'linux' : Platform.operatingSystem,
+          );
+          final terminalShellField = TextField(
+            controller: _terminalShellCtrl,
+            onSubmitted: (_) => _saveNumericFields(),
+            decoration: InputDecoration(
+              labelText: isDe
+                  ? 'Standard-Terminal-Shell (terminal_exec)'
+                  : 'Default Terminal Shell (terminal_exec)',
+              hintText: CodingSettingsService.defaultShell,
+              helperText: isDe
+                  ? 'Presets: ${shellPresets.join(', ')} oder benutzerdefinierter Pfad'
+                  : 'Presets: ${shellPresets.join(', ')} or custom executable path',
+              helperMaxLines: 2,
+              isDense: true,
+              border: const OutlineInputBorder(),
+              prefixIcon: const Icon(Icons.terminal_rounded, size: 18),
+            ),
+          );
 
           return Padding(
             padding: const EdgeInsets.all(14),
@@ -397,6 +429,10 @@ class _CodingSettingsCardState extends ConsumerState<CodingSettingsCard> {
                     maxSizeField,
                     const SizedBox(height: 12),
                     compressionField,
+                    if (showToolApprovals) ...[
+                      const SizedBox(height: 12),
+                      terminalShellField,
+                    ],
                   ] else ...[
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -416,7 +452,17 @@ class _CodingSettingsCardState extends ConsumerState<CodingSettingsCard> {
                       ],
                     ),
                     const SizedBox(height: 12),
-                    compressionField,
+                    if (showToolApprovals)
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(child: compressionField),
+                          const SizedBox(width: 12),
+                          Expanded(child: terminalShellField),
+                        ],
+                      )
+                    else
+                      compressionField,
                   ],
 
                   const SizedBox(height: 10),

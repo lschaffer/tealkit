@@ -2,7 +2,7 @@
 
 This file tracks release changes by version.
 
-## v3.0.0+185 - Pure SQLite + `sqlite_vector` Engine (DuckDB Removed), Major Dependency Modernization, Assistant Wakelock/Foreground Service, Resilient Streaming & Mobile SAF Export Fixes
+## v3.0.0+187 - Pure SQLite + `sqlite_vector` Engine (DuckDB Removed), Major Dependency Modernization, Assistant Wakelock/Foreground Service, Resilient Streaming, Request Timeout & Reasoning Effort
 
 ### ⚠️ Breaking / Major Changes
 - **Complete DuckDB Removal (Release 2 — Pure `sqlite3` + `sqlite_vector` + `FTS5`)**:
@@ -31,11 +31,17 @@ This file tracks release changes by version.
   - Uses `wakelock_plus` (`^1.8.0`) across Android, iOS, Windows, macOS, and Linux to prevent device sleep, paired on Android with a native `dataSync` Foreground Service (`AssistantForegroundService.kt`) and 60-minute capped `PARTIAL_WAKE_LOCK` so long-running Coding Agent and network requests survive app switching.
 - **Mobile SAF Save-As Export Fixes (Settings Vault & Document Export)**:
   - Fixed Android Settings Vault (Tresor) export (`PathNotFoundException` on `content://` URIs) in `SettingsVaultScreen` by using `FilePicker.saveFile(fileName: ..., bytes: ...)` (`ACTION_CREATE_DOCUMENT`) on mobile so `.tkv` backups save cleanly into `Downloads`, `Documents`, or Google Drive.
-  - Upgraded `dart_mcp_core` (`^1.5.17` with resilient HTTP/SSE inactivity auto-retry, truncated stream guard, and reasoning/tool-call progress heartbeats), `flutter_ui_mcp_core` / `flutter_ui_mcp` (`^1.5.21`), `flutter_ui_mcp_embedded` (`^1.5.24`), and `llamadart` (`^0.21.0` in Full & Server builds).
-- **TealKit CLI (`v1.4.13`) & VS Code Extension (`v0.1.17`)**:
+  - Upgraded `dart_mcp_core` (`^1.5.20` with built-in pure-Dart `fs_grep`, configurable `TerminalExecTool` shell defaulting to PowerShell on Windows, 45s mid-stream inter-chunk stall auto-retry, truncated stream guard, strict Jinja role-alternation sanitizer for local `llama.cpp`, and `reasoning_effort` support), `flutter_ui_mcp_core` / `flutter_ui_mcp` (`^1.5.24` with native GFM Markdown tables in Word `.docx` & PDF exports and `PlaygroundController.terminalShell`), `flutter_ui_mcp_embedded`, and `llamadart` (`^0.21.0` in Full & Server builds).
+- **Built-In `fs_grep` & Configurable Default Terminal Shell (App, Server, CLI & VS Code)**:
+  - Added editable **Default Terminal Shell (`terminal_exec`)** field to **Global Settings** and **Assistant Settings** (`CodingSettingsCard` / `CodingSettingsService`, EN/DE, defaulting to `powershell` on Windows, `zsh` on macOS, `bash` on Linux; supports `pwsh`, `cmd`, `git-bash`, `sh`, or custom paths) and to `cli.vscode` Settings (`agent.terminal_shell` in `config.yaml`).
+  - Wired pure-Dart **`fs_grep`** across Desktop/Local Coding Mode (`PlaygroundScreen`, `CodingTools`), Server Mode (`ServerCodingTools`), TealKit CLI (`v1.4.15`), and `cli.vscode` (`v0.1.19`).
+- **Advanced LLM Parameters — Request Timeout & Reasoning Effort (App, CLI & VS Code)**:
+  - Added **Request Timeout (sec)** (`timeout_seconds`, default `180s`) and **Reasoning Effort** (`reasoning_effort`: `Default (Auto)`, `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`) to **Global LLM Settings** (`LlmSettingsFormWidget` / `LlmSettingsDialog`), **Assistant Settings** (`TealKitAssistantSettingsDialog` / `LlmAdvancedSettingsForm`), `NamedLlmProfile`, `LlmSettingsService`, and `TealKitDatabaseStorageDelegate` with full EN/DE localization.
+  - Wired `reasoning_effort` (alongside existing `timeout_seconds`) into TealKit CLI (`LlmConfigManager`) and the `cli.vscode` LLM profile editor (`llm.yaml`).
+- **TealKit CLI (`v1.4.14`) & VS Code Extension (`v0.1.18`)**:
   - Added built-in `generate_image` (AI Image Generator) and pure-Dart `github_*` API tools to TealKit CLI and the VS Code extension.
-  - **Bulletproof Session Auto-Save & Resilient Streaming (`tealkit_cli` v1.4.11–v1.4.13)**: Progressively checkpoints `.tealkit/sessions/tealkitcoder_<id>.json` every 5 tool calls, flushes broadcast events before unsubscribing, guarantees writing the session file in `finally`, and bundles `dart_mcp_core 1.5.17` with automatic retry on stalled HTTP/SSE streams and truncated stream detection.
-  - **VS Code Live Status, Stop Toggle, Stall Warning & Export (`tealkit-vscode` v0.1.14–v0.1.17)**: Added an **Export** button (`.md`/`.txt`) next to **Copy**, dynamic **`Ready` / `Working...` / `Approval Needed` / `Disconnected`** header badge, **`Send ↵` ↔ `⏹ Stop`** toggle, per-step & total elapsed timer with >90s provider-wait warning, and a one-click **`▶ Continue`** chip for truncated responses.
+  - **Bulletproof Session Auto-Save & Resilient Streaming (`tealkit_cli` v1.4.11–v1.4.14)**: Progressively checkpoints `.tealkit/sessions/tealkitcoder_<id>.json` every 5 tool calls, flushes broadcast events before unsubscribing, guarantees writing the session file in `finally`, and bundles `dart_mcp_core 1.5.18` with automatic retry on stalled HTTP/SSE streams, truncated stream detection, and `reasoning_effort` support.
+  - **VS Code Live Status, Stop Toggle, Stall Warning, Reasoning Effort & Export (`tealkit-vscode` v0.1.14–v0.1.18)**: Added an **Export** button (`.md`/`.txt`) next to **Copy**, dynamic **`Ready` / `Working...` / `Approval Needed` / `Disconnected`** header badge, **`Send ↵` ↔ `⏹ Stop`** toggle, per-step & total elapsed timer with >90s provider-wait warning, a one-click **`▶ Continue`** chip for truncated responses, and **Reasoning Effort** in LLM Profile settings.
 
 ## v2.4.1+173 - Built-In AI Image Generator & GitHub API Tools, Mobile Server Coding Mode, LiteRT-LM Models, Android SAF Save-As & Server Runner Fixes
 

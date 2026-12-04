@@ -1673,6 +1673,23 @@ class LEn extends L {
       'Random seed for reproducible outputs. Leave empty for random.';
 
   @override
+  String get requestTimeoutSec => 'Request Timeout (sec)';
+
+  @override
+  String get requestTimeoutSecHint =>
+      'HTTP / stream inactivity timeout in seconds (e.g. 120–600)';
+
+  @override
+  String get reasoningEffort => 'Reasoning Effort';
+
+  @override
+  String get reasoningEffortHint =>
+      'Controls how much reasoning budget the model uses (Default = provider default)';
+
+  @override
+  String get reasoningEffortDefault => 'Default (Auto)';
+
+  @override
   String get llm2EditableSettings => 'LLM 2 settings (editable for this task)';
 
   @override

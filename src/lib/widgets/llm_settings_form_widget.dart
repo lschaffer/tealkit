@@ -25,6 +25,9 @@ class LlmSettingsFormWidget extends StatefulWidget {
   final TextEditingController? maxToolOutputSizeController;
   final TextEditingController? nameController;
   final TextEditingController? tokenWarningThresholdController;
+  final TextEditingController? timeoutSecondsController;
+  final String? reasoningEffort;
+  final ValueChanged<String?>? onReasoningEffortChanged;
 
   final bool isSlm;
   final bool isMultiModal;
@@ -70,6 +73,9 @@ class LlmSettingsFormWidget extends StatefulWidget {
     this.seedController,
     this.maxToolOutputSizeController,
     this.tokenWarningThresholdController,
+    this.timeoutSecondsController,
+    this.reasoningEffort,
+    this.onReasoningEffortChanged,
     required this.isSlm,
     required this.isMultiModal,
     required this.thinking,
@@ -965,6 +971,20 @@ class _LlmSettingsFormWidgetState extends State<LlmSettingsFormWidget> {
                         border: OutlineInputBorder(),
                       ),
                     ),
+                    if (widget.timeoutSecondsController != null) ...[
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: widget.timeoutSecondsController,
+                        decoration: InputDecoration(
+                          labelText: l.requestTimeoutSec,
+                          hintText: '180',
+                          helperText: l.requestTimeoutSecHint,
+                          border: const OutlineInputBorder(),
+                          prefixIcon: const Icon(Icons.timer_outlined),
+                        ),
+                        keyboardType: TextInputType.number,
+                      ),
+                    ],
                     if (widget.maxToolOutputSizeController != null) ...[
                       const SizedBox(height: 12),
                       TextFormField(
@@ -1005,6 +1025,64 @@ class _LlmSettingsFormWidgetState extends State<LlmSettingsFormWidget> {
                         repeatPenaltyController:
                             widget.repeatPenaltyController!,
                         seedController: widget.seedController!,
+                      ),
+                    ],
+                    if (widget.onReasoningEffortChanged != null) ...[
+                      const SizedBox(height: 16),
+                      DropdownButtonFormField<String?>(
+                        initialValue: const [
+                          'none',
+                          'minimal',
+                          'low',
+                          'medium',
+                          'high',
+                          'xhigh',
+                          'max',
+                        ].contains(widget.reasoningEffort)
+                            ? widget.reasoningEffort
+                            : null,
+                        decoration: InputDecoration(
+                          labelText: l.reasoningEffort,
+                          helperText: l.reasoningEffortHint,
+                          helperMaxLines: 2,
+                          border: const OutlineInputBorder(),
+                          prefixIcon: const Icon(Icons.psychology_outlined),
+                        ),
+                        items: [
+                          DropdownMenuItem<String?>(
+                            value: null,
+                            child: Text(l.reasoningEffortDefault),
+                          ),
+                          const DropdownMenuItem<String?>(
+                            value: 'none',
+                            child: Text('none'),
+                          ),
+                          const DropdownMenuItem<String?>(
+                            value: 'minimal',
+                            child: Text('minimal'),
+                          ),
+                          const DropdownMenuItem<String?>(
+                            value: 'low',
+                            child: Text('low'),
+                          ),
+                          const DropdownMenuItem<String?>(
+                            value: 'medium',
+                            child: Text('medium'),
+                          ),
+                          const DropdownMenuItem<String?>(
+                            value: 'high',
+                            child: Text('high'),
+                          ),
+                          const DropdownMenuItem<String?>(
+                            value: 'xhigh',
+                            child: Text('xhigh'),
+                          ),
+                          const DropdownMenuItem<String?>(
+                            value: 'max',
+                            child: Text('max'),
+                          ),
+                        ],
+                        onChanged: widget.onReasoningEffortChanged,
                       ),
                     ],
                   ],

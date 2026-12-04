@@ -156,6 +156,7 @@ class TealKitRpcEngine {
       'fs_read_file',
       'fs_list_dir',
       'fs_find',
+      'fs_grep',
       'get_current_time',
       'get_timezone_info',
       'calculate',
@@ -279,7 +280,10 @@ class TealKitRpcEngine {
     // 2. Initialize native tools bound to the workspace directory
     final builtinTools = BuiltinMcpServers.createAll();
     final allDartTools = [
-      ...CodingTools.createAll(workingDirectory: workspaceDir),
+      ...CodingTools.createAll(
+        workingDirectory: workspaceDir,
+        shell: cliConfig.terminalShell,
+      ),
       ...builtinTools,
     ];
     final dartTools = List<McpLocalTool>.from(allDartTools);
@@ -407,6 +411,11 @@ class TealKitRpcEngine {
             try {
               cliConfig = CliConfig.load();
               permissions = ToolPermissionSettings.load();
+              for (final t in dartTools) {
+                if (t is TerminalExecTool) {
+                  t.shell = cliConfig.terminalShell;
+                }
+              }
               if (currentMode == CodingMode.rag &&
                   !_isRagConfigured(cliConfig)) {
                 currentMode = CodingMode.code;
@@ -417,6 +426,7 @@ class TealKitRpcEngine {
                 'maxToolIterations': cliConfig.maxToolIterations,
                 'enablePlanning': cliConfig.enablePlanning,
                 'compactTools': cliConfig.compactTools,
+                'terminalShell': cliConfig.terminalShell,
                 'ragConfigured': _isRagConfigured(cliConfig),
                 'mode': currentMode.name,
               });

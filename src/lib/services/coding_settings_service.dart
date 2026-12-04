@@ -1,3 +1,7 @@
+import 'dart:io';
+
+import 'package:dart_mcp_core/dart_mcp_core.dart' show TerminalExecTool;
+import 'package:flutter/foundation.dart';
 import 'package:flutter_ui_mcp_core/flutter_ui_mcp_core.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tealkit_api/tealkit_api.dart';
@@ -26,6 +30,11 @@ class CodingSettingsService extends ChangeNotifier {
   static const _kAutoApproveWrite = 'coding_pref_auto_approve_write';
   static const _kAutoApproveExecute = 'coding_pref_auto_approve_execute';
   static const _kAutoApproveNetwork = 'coding_pref_auto_approve_network';
+  static const _kTerminalShell = 'coding_pref_terminal_shell';
+
+  static String get defaultShell => TerminalExecTool.defaultShellForPlatform(
+        operatingSystem: kIsWeb ? 'linux' : Platform.operatingSystem,
+      );
 
   bool _loaded = false;
   bool _syncedFromServer = false;
@@ -59,6 +68,7 @@ class CodingSettingsService extends ChangeNotifier {
   bool _autoApproveWrite = false;
   bool _autoApproveExecute = false;
   bool _autoApproveNetwork = true;
+  String _terminalShell = defaultShell;
 
   bool get isLoaded => _loaded;
   bool get isSyncedFromServer => _syncedFromServer;
@@ -74,6 +84,7 @@ class CodingSettingsService extends ChangeNotifier {
   bool get autoApproveWrite => _autoApproveWrite;
   bool get autoApproveExecute => _autoApproveExecute;
   bool get autoApproveNetwork => _autoApproveNetwork;
+  String get terminalShell => _terminalShell;
 
   Map<String, dynamic> toJson() => {
         'max_tool_iterations': _maxToolIterations,
@@ -88,6 +99,7 @@ class CodingSettingsService extends ChangeNotifier {
         'auto_approve_write': _autoApproveWrite,
         'auto_approve_execute': _autoApproveExecute,
         'auto_approve_network': _autoApproveNetwork,
+        'terminal_shell': _terminalShell,
       };
 
   Future<void> load() async {
@@ -110,6 +122,10 @@ class CodingSettingsService extends ChangeNotifier {
       _autoApproveWrite = prefs.getBool(_kAutoApproveWrite) ?? false;
       _autoApproveExecute = prefs.getBool(_kAutoApproveExecute) ?? false;
       _autoApproveNetwork = prefs.getBool(_kAutoApproveNetwork) ?? true;
+      final savedShell = prefs.getString(_kTerminalShell)?.trim();
+      _terminalShell = (savedShell != null && savedShell.isNotEmpty)
+          ? savedShell
+          : defaultShell;
       _loaded = true;
       notifyListeners();
     } catch (e) {
@@ -132,6 +148,7 @@ class CodingSettingsService extends ChangeNotifier {
       await prefs.setBool(_kAutoApproveWrite, _autoApproveWrite);
       await prefs.setBool(_kAutoApproveExecute, _autoApproveExecute);
       await prefs.setBool(_kAutoApproveNetwork, _autoApproveNetwork);
+      await prefs.setString(_kTerminalShell, _terminalShell);
     } catch (e) {
       log.warning('[CodingSettings] Failed to save locally: $e');
     }
@@ -171,6 +188,7 @@ class CodingSettingsService extends ChangeNotifier {
     bool? autoApproveWrite,
     bool? autoApproveExecute,
     bool? autoApproveNetwork,
+    String? terminalShell,
     ServerApiClient? serverClient,
   }) async {
     if (maxToolIterations != null) {
@@ -201,6 +219,10 @@ class CodingSettingsService extends ChangeNotifier {
     if (autoApproveWrite != null) _autoApproveWrite = autoApproveWrite;
     if (autoApproveExecute != null) _autoApproveExecute = autoApproveExecute;
     if (autoApproveNetwork != null) _autoApproveNetwork = autoApproveNetwork;
+    if (terminalShell != null) {
+      final trimmed = terminalShell.trim();
+      _terminalShell = trimmed.isNotEmpty ? trimmed : defaultShell;
+    }
 
     _loaded = true;
     await _persistLocal();
@@ -281,10 +303,17 @@ class CodingSettingsService extends ChangeNotifier {
     if (data['auto_approve_network'] is bool) {
       _autoApproveNetwork = data['auto_approve_network'] as bool;
     }
+    if (data['terminal_shell'] is String) {
+      final s = (data['terminal_shell'] as String).trim();
+      if (s.isNotEmpty) _terminalShell = s;
+    }
   }
 
   /// Applies all coding settings directly onto a live [PlaygroundController].
   void applyToController(PlaygroundController controller) {
+    if (controller.terminalShell != _terminalShell) {
+      controller.updateTerminalShell(_terminalShell);
+    }
     if (controller.maxToolIterations != _maxToolIterations) {
       controller.maxToolIterations = _maxToolIterations;
     }

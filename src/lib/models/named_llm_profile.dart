@@ -24,6 +24,8 @@ class NamedLlmProfile {
   final double? topP;
   final double? repeatPenalty;
   final int? seed;
+  final int timeoutSeconds;
+  final String? reasoningEffort;
 
   const NamedLlmProfile({
     required this.id,
@@ -45,6 +47,8 @@ class NamedLlmProfile {
     this.topP,
     this.repeatPenalty,
     this.seed,
+    this.timeoutSeconds = 180,
+    this.reasoningEffort,
   });
 
   bool get isConfigured => provider != LlmProvider.none && model.trim().isNotEmpty;
@@ -69,6 +73,9 @@ class NamedLlmProfile {
     double? topP,
     double? repeatPenalty,
     int? seed,
+    int? timeoutSeconds,
+    String? reasoningEffort,
+    bool clearReasoningEffort = false,
   }) {
     return NamedLlmProfile(
       id: id ?? this.id,
@@ -90,6 +97,10 @@ class NamedLlmProfile {
       topP: topP ?? this.topP,
       repeatPenalty: repeatPenalty ?? this.repeatPenalty,
       seed: seed ?? this.seed,
+      timeoutSeconds: timeoutSeconds ?? this.timeoutSeconds,
+      reasoningEffort: clearReasoningEffort
+          ? null
+          : (reasoningEffort ?? this.reasoningEffort),
     );
   }
 
@@ -121,6 +132,9 @@ class NamedLlmProfile {
     if (topP != null) 'top_p': topP,
     if (repeatPenalty != null) 'repeat_penalty': repeatPenalty,
     if (seed != null) 'seed': seed,
+    'timeout_seconds': timeoutSeconds,
+    if (reasoningEffort != null && reasoningEffort!.trim().isNotEmpty)
+      'reasoning_effort': reasoningEffort!.trim(),
   };
 
   factory NamedLlmProfile.fromJson(Map<String, dynamic> json) {
@@ -130,6 +144,11 @@ class NamedLlmProfile {
         : 'llm_${DateTime.now().millisecondsSinceEpoch}';
     final rawName = (json['name'] as String?)?.trim() ?? '';
     final name = rawName.isNotEmpty ? rawName : id;
+    final rawEffort =
+        ((json['reasoning_effort'] ?? json['reasoningEffort']) as String?)
+            ?.trim();
+    final rawTimeout =
+        (json['timeout_seconds'] ?? json['timeoutSeconds']) as num?;
 
     return NamedLlmProfile(
       id: id,
@@ -151,6 +170,12 @@ class NamedLlmProfile {
       topP: (json['top_p'] as num?)?.toDouble(),
       repeatPenalty: (json['repeat_penalty'] as num?)?.toDouble(),
       seed: json['seed'] as int?,
+      timeoutSeconds: (rawTimeout != null && rawTimeout.toInt() > 0)
+          ? rawTimeout.toInt()
+          : 180,
+      reasoningEffort: (rawEffort != null && rawEffort.isNotEmpty)
+          ? rawEffort
+          : null,
     );
   }
 }
