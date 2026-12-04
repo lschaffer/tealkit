@@ -2,6 +2,13 @@
 
 All notable changes to the TealKit CLI package will be documented in this file.
 
+## 1.4.16
+
+- **Session Retention, Safe Reload Tail Limit & Context Compression Fixes (`dart_mcp_core: ^1.5.21`)**:
+  - Added configurable **`session.max_files`** (`1–100`, default `10`) with automatic pruning of the oldest `.json` session files on auto-save.
+  - Added configurable **`session.max_reload_messages`** (`10–500`, default `100`) with turn-aligned tail trimming (`SessionManager.trimForReload`) on session restore and `load_session` (respecting both message count and `compression_threshold` token budget).
+  - Upgraded to `dart_mcp_core: ^1.5.21` with capped `RetrieveMemoryTool` output (preventing exponential context blowups / HTTP 413), single-turn `ContextCompressor` split fix (eliminating `0 turns archived` spam), and bounded `EpisodicMemoryStore` retention.
+
 ## 1.4.15
 
 - **Pure-Dart `fs_grep`, Configurable Terminal Shell & Mid-Stream Stall Auto-Retry (`dart_mcp_core: ^1.5.20`)**:

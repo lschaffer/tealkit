@@ -313,13 +313,20 @@ class TealKitRpcEngine {
       try {
         final loaded = await SessionManager.loadSession(initialSessionToLoad);
         if (loaded.messages.isNotEmpty) {
-          history.addAll(loaded.messages);
+          final trimmed = SessionManager.trimForReload(
+            loaded.messages,
+            maxMessages: cliConfig.maxReloadMessages,
+            maxTokens: cliConfig.contextCompressionThreshold,
+          );
+          history.addAll(trimmed);
           _activeSessionId = loaded.id;
           _activeSessionCreatedAt = loaded.createdAt;
           _activeSessionTitle = loaded.title;
           _activeSessionFilePath = initialSessionToLoad;
           _log(
-            'Restored session from $initialSessionToLoad (${history.length} messages)',
+            trimmed.length < loaded.messages.length
+                ? 'Restored last ${trimmed.length} of ${loaded.messages.length} messages from $initialSessionToLoad'
+                : 'Restored session from $initialSessionToLoad (${history.length} messages)',
           );
         }
       } catch (e) {
@@ -1113,8 +1120,13 @@ class TealKitRpcEngine {
             if (targetPath != null && File(targetPath).existsSync()) {
               try {
                 final loaded = await SessionManager.loadSession(targetPath);
+                final trimmed = SessionManager.trimForReload(
+                  loaded.messages,
+                  maxMessages: cliConfig.maxReloadMessages,
+                  maxTokens: cliConfig.contextCompressionThreshold,
+                );
                 history.clear();
-                history.addAll(loaded.messages);
+                history.addAll(trimmed);
                 _activeSessionId = loaded.id;
                 _activeSessionCreatedAt = loaded.createdAt;
                 _activeSessionTitle = loaded.title;
@@ -1974,6 +1986,7 @@ class TealKitRpcEngine {
                       history: snapshot,
                       activeLlmName: activeLlmName,
                       activeLlmConfig: activeLlmConfig,
+                      maxSessionFiles: cliConfig.maxSessionFiles,
                     ).catchError((_) {}),
                   );
                 }
@@ -2260,6 +2273,7 @@ class TealKitRpcEngine {
             history: history,
             activeLlmName: activeLlmName,
             activeLlmConfig: activeLlmConfig,
+            maxSessionFiles: cliConfig.maxSessionFiles,
           );
         } catch (e) {
           _log('Session auto-save warning: $e');
@@ -2307,6 +2321,7 @@ class TealKitRpcEngine {
     required List<ChatMessage> history,
     required String activeLlmName,
     required LlmConfig activeLlmConfig,
+    int maxSessionFiles = 10,
   }) async {
     if (history.isEmpty) return;
 
@@ -2363,6 +2378,11 @@ class TealKitRpcEngine {
     );
 
     await SessionManager.saveSession(sessionData, targetPath);
+    SessionManager.pruneOldSessionFiles(
+      File(targetPath).parent.path,
+      maxFiles: maxSessionFiles,
+      activeFilePath: targetPath,
+    );
     _sendEvent('session_saved', {
       'sessionId': _activeSessionId,
       'title': _activeSessionTitle,

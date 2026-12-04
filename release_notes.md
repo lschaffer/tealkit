@@ -2,6 +2,23 @@
 
 This file tracks release changes by version.
 
+## v3.0.2+192 - Project-Scoped Coding Sessions, Session Retention & Safe Reload Limits, GPU/Rebuild Optimization & Memory Compression Fixes
+
+### Highlights & Fixes
+- **Coding Mode Project-Folder Session Priority (`SessionService`, `PlaygroundScreen`)**:
+  - In **Coding Mode** on desktop, sessions now strictly prioritize `<project>/.tealkit/sessions` over any global Auto-Save directory when saving, loading, or continuing the last session.
+  - Prevents cross-folder overwrites when switching between **Assistant Mode** (global `~/.tealkit/sessions`) and **Coding Mode** (project folder) or switching workspaces, and opens the Load Session file picker directly inside the active project's sessions folder.
+- **Session File Retention (`Max Session Files`) & Safe Reload Tail Limit (`Max Reload Messages`)**:
+  - Added **Max Session Files (`1–100`, default `10`)** across **Global Settings**, **Assistant Settings** (`CodingSettingsCard` / `CodingSettingsService`), **TealKit CLI (`v1.4.16`, `session.max_files`)**, and **`cli.vscode` (`v0.1.20`)** — automatically deleting the oldest `.json` session files when the limit is exceeded while preserving the active session.
+  - Added **Max Reload Messages (`10–500`, default `100`)** (`session.max_reload_messages`) with automatic tail trimming (`trimForReload`) enforcing both the message count cap and `Compression Threshold` token budget, aligned cleanly on a `ChatRole.user` turn boundary so tool-call pairs are never split on reload/continue.
+- **Core Engine & Desktop UI Performance (`dart_mcp_core: ^1.5.21`, `flutter_ui_mcp_core` / `flutter_ui_mcp`)**:
+  - **Context Compression & Episodic Memory Safety (`dart_mcp_core 1.5.21`)**: Capped `RetrieveMemoryTool` output and excluded nested `retrieve_memory` results from archives (preventing exponential context blowups / HTTP 413), fixed single-turn `ContextCompressor` splitting to eliminate `0 turns archived` spam, and added retention limits for episodic memory archives.
+  - **Desktop GPU & Long-Session UI Optimization (`flutter_ui_mcp*`)**: Isolated 60 FPS spinners/typing indicators, chat list, and `AgentInspector` with `RepaintBoundary` (eliminating 70–90% idle integrated GPU load while thinking), switched chat rendering to lazy `ListView.builder`, and throttled streaming notifications.
+- **TealKit CLI (`v1.4.16`) & VS Code Extension (`v0.1.20`)**:
+  - Shipped `tealkit_cli` `1.4.16` (`tealkit_cli_setup.zip`) and `tealkit-vscode` `0.1.20` (`tealkit-vscode-0.1.20.vsix`) bundling `dart_mcp_core 1.5.21` and the new **Max Session Files** & **Max Reload Messages** settings.
+
+---
+
 ## v3.0.0+187 - Pure SQLite + `sqlite_vector` Engine (DuckDB Removed), Major Dependency Modernization, Assistant Wakelock/Foreground Service, Resilient Streaming, Request Timeout & Reasoning Effort
 
 ### ⚠️ Breaking / Major Changes

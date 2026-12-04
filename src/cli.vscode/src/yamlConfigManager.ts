@@ -95,6 +95,8 @@ export interface CliGenericConfig {
   compactTools: boolean;
   maxTurns: number;
   maxSizeMb: number;
+  maxSessionFiles: number;
+  maxReloadMessages: number;
   autoSave: boolean;
   permissions: CliPermissionsConfig;
   rag: CliRagConfig;
@@ -811,6 +813,8 @@ export class TealKitYamlConfigManager {
     let compactTools = true;
     let maxTurns = 500;
     let maxSizeMb = 10;
+    let maxSessionFiles = 10;
+    let maxReloadMessages = 100;
     let autoSave = true;
 
     const permissions: CliPermissionsConfig = {
@@ -880,6 +884,12 @@ export class TealKitYamlConfigManager {
         if (doc.session) {
           if (typeof doc.session.max_turns === 'number') maxTurns = doc.session.max_turns;
           if (typeof doc.session.max_size_mb === 'number') maxSizeMb = doc.session.max_size_mb;
+          if (typeof doc.session.max_files === 'number') {
+            maxSessionFiles = Math.min(100, Math.max(1, Math.round(doc.session.max_files)));
+          }
+          if (typeof doc.session.max_reload_messages === 'number') {
+            maxReloadMessages = Math.min(500, Math.max(10, Math.round(doc.session.max_reload_messages)));
+          }
           if (typeof doc.session.auto_save === 'boolean') autoSave = doc.session.auto_save;
         }
         if (doc.permissions && typeof doc.permissions === 'object') {
@@ -949,6 +959,8 @@ export class TealKitYamlConfigManager {
       compactTools,
       maxTurns,
       maxSizeMb,
+      maxSessionFiles,
+      maxReloadMessages,
       autoSave,
       permissions,
       rag,
@@ -987,6 +999,12 @@ export class TealKitYamlConfigManager {
 
     if (typeof cfg.maxSizeMb === 'number') doc.session.max_size_mb = cfg.maxSizeMb;
     if (typeof cfg.maxTurns === 'number') doc.session.max_turns = cfg.maxTurns;
+    if (typeof cfg.maxSessionFiles === 'number') {
+      doc.session.max_files = Math.min(100, Math.max(1, Math.round(cfg.maxSessionFiles)));
+    }
+    if (typeof cfg.maxReloadMessages === 'number') {
+      doc.session.max_reload_messages = Math.min(500, Math.max(10, Math.round(cfg.maxReloadMessages)));
+    }
     if (typeof cfg.autoSave === 'boolean') doc.session.auto_save = cfg.autoSave;
     if (!doc.session.file_pattern) doc.session.file_pattern = 'tealkitcoder_session_{timestamp}.json';
 

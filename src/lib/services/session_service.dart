@@ -80,6 +80,8 @@ class SessionService extends ChangeNotifier {
   static const String _keyPromptContinue = 'session_prompt_continue_last';
   static const String _keyMaxSessionSizeMb = 'session_max_size_mb';
   static const String _keyMaxSessionTurns = 'session_max_turns';
+  static const String _keyMaxSessionFiles = 'session_max_files';
+  static const String _keyMaxReloadMessages = 'session_max_reload_messages';
 
   bool _initialized = false;
   bool _autoSaveEnabled = true;
@@ -88,6 +90,8 @@ class SessionService extends ChangeNotifier {
   bool _promptContinueLastSession = true;
   int _maxSessionSizeMb = 10;
   int _maxSessionTurns = 200;
+  int _maxSessionFiles = 10;
+  int _maxReloadMessages = 100;
 
   String? _activeSessionFilePath;
   String? _appDocumentsSessionsDir;
@@ -103,6 +107,8 @@ class SessionService extends ChangeNotifier {
   bool get promptContinueLastSession => _promptContinueLastSession;
   int get maxSessionSizeMb => _maxSessionSizeMb;
   int get maxSessionTurns => _maxSessionTurns;
+  int get maxSessionFiles => _maxSessionFiles;
+  int get maxReloadMessages => _maxReloadMessages;
   String? get activeSessionFilePath => _activeSessionFilePath;
 
   Future<void> init() async {
@@ -115,6 +121,8 @@ class SessionService extends ChangeNotifier {
       _promptContinueLastSession = prefs.getBool(_keyPromptContinue) ?? true;
       _maxSessionSizeMb = prefs.getInt(_keyMaxSessionSizeMb) ?? 10;
       _maxSessionTurns = prefs.getInt(_keyMaxSessionTurns) ?? 200;
+      _maxSessionFiles = (prefs.getInt(_keyMaxSessionFiles) ?? 10).clamp(1, 100);
+      _maxReloadMessages = (prefs.getInt(_keyMaxReloadMessages) ?? 100).clamp(10, 500);
       if (!kIsWeb) {
         try {
           final docs = await getApplicationDocumentsDirectory();
@@ -135,6 +143,8 @@ class SessionService extends ChangeNotifier {
     required bool promptContinueLastSession,
     required int maxSessionSizeMb,
     required int maxSessionTurns,
+    int? maxSessionFiles,
+    int? maxReloadMessages,
   }) async {
     _autoSaveEnabled = autoSaveEnabled;
     _autoSaveDir = autoSaveDir.trim();
@@ -142,6 +152,12 @@ class SessionService extends ChangeNotifier {
     _promptContinueLastSession = promptContinueLastSession;
     _maxSessionSizeMb = maxSessionSizeMb;
     _maxSessionTurns = maxSessionTurns;
+    if (maxSessionFiles != null) {
+      _maxSessionFiles = maxSessionFiles.clamp(1, 100);
+    }
+    if (maxReloadMessages != null) {
+      _maxReloadMessages = maxReloadMessages.clamp(10, 500);
+    }
 
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -151,6 +167,8 @@ class SessionService extends ChangeNotifier {
       await prefs.setBool(_keyPromptContinue, _promptContinueLastSession);
       await prefs.setInt(_keyMaxSessionSizeMb, _maxSessionSizeMb);
       await prefs.setInt(_keyMaxSessionTurns, _maxSessionTurns);
+      await prefs.setInt(_keyMaxSessionFiles, _maxSessionFiles);
+      await prefs.setInt(_keyMaxReloadMessages, _maxReloadMessages);
     } catch (_) {}
     notifyListeners();
   }
@@ -197,16 +215,77 @@ class SessionService extends ChangeNotifier {
     return session;
   }
 
+  /// Trims [messages] to a safe tail window for reloading into live UI & LLM context.
+  ///
+  /// Enforces both [maxMessages] (defaults to [_maxReloadMessages], 10–500) and
+  /// an optional [maxTokens] budget (~4 chars/token), then aligns the cut point
+  /// on a clean `ChatRole.user` turn boundary so tool-call / tool-result pairs
+  /// are never split.
+  List<ChatMessage> trimForReload(
+    List<ChatMessage> messages, {
+    int? maxMessages,
+    int? maxTokens,
+  }) {
+    if (messages.isEmpty) return const [];
+    final msgLimit = (maxMessages ?? _maxReloadMessages).clamp(10, 500);
+    var startIdx = messages.length > msgLimit ? messages.length - msgLimit : 0;
+
+    if (maxTokens != null && maxTokens > 0) {
+      int estimateMsgTokens(ChatMessage m) {
+        var chars = m.content.length;
+        if (m.toolName != null) chars += m.toolName!.length + 10;
+        if (m.toolResult != null) chars += m.toolResult!.text.length;
+        return (chars / 4).ceil();
+      }
+
+      var totalTokens = 0;
+      for (var i = startIdx; i < messages.length; i++) {
+        totalTokens += estimateMsgTokens(messages[i]);
+      }
+      while (totalTokens > maxTokens && startIdx < messages.length - 1) {
+        totalTokens -= estimateMsgTokens(messages[startIdx]);
+        startIdx++;
+      }
+    }
+
+    if (startIdx == 0) return List<ChatMessage>.from(messages);
+
+    // Align forward to the first ChatRole.user message so we never start with
+    // an orphan tool result or mid-chain assistant toolCall.
+    var aligned = startIdx;
+    while (aligned < messages.length && messages[aligned].role != ChatRole.user) {
+      aligned++;
+    }
+    if (aligned < messages.length) {
+      return messages.sublist(aligned);
+    }
+
+    // Fallback: no user message after startIdx — walk backward to the nearest
+    // preceding user message so the active turn stays intact.
+    aligned = startIdx;
+    while (aligned > 0 && messages[aligned].role != ChatRole.user) {
+      aligned--;
+    }
+    return messages.sublist(aligned);
+  }
+
   /// Resolves effective sessions directory for saving.
+  ///
+  /// Priority 1 (Coding Mode on desktop): when [workspaceDirectory] is provided,
+  /// always store sessions inside `<workspaceDirectory>/.tealkit/sessions`.
+  /// Otherwise (Assistant Mode), use the global Auto-Save Directory setting or
+  /// the default `~/.tealkit/sessions` directory.
   String resolveSessionsDirectory({String? workspaceDirectory}) {
+    if (!_isMobilePlatform &&
+        workspaceDirectory != null &&
+        workspaceDirectory.isNotEmpty) {
+      return p.join(workspaceDirectory, '.tealkit', 'sessions');
+    }
     if (_autoSaveDir.isNotEmpty && Directory(_autoSaveDir).existsSync()) {
       return _autoSaveDir;
     }
     if (_isMobilePlatform && _appDocumentsSessionsDir != null) {
       return _appDocumentsSessionsDir!;
-    }
-    if (workspaceDirectory != null && workspaceDirectory.isNotEmpty) {
-      return p.join(workspaceDirectory, '.tealkit', 'sessions');
     }
     final home = Platform.environment['USERPROFILE'] ??
         Platform.environment['HOME'] ??
@@ -231,25 +310,32 @@ class SessionService extends ChangeNotifier {
   }
 
   /// Searches for the most recently modified session file.
+  ///
+  /// In Coding Mode (when [workspaceDirectory] is provided on desktop),
+  /// restricts the search strictly to the project folder's sessions directory
+  /// so continuing a coding session never loads an unrelated global session.
+  /// In Assistant Mode (no [workspaceDirectory]), searches global session dirs.
   File? findLastSessionFile({String? workspaceDirectory}) {
     final candidateDirs = <String>{};
-    if (_autoSaveDir.isNotEmpty) {
-      candidateDirs.add(_autoSaveDir);
-    }
-    if (_appDocumentsSessionsDir != null && _appDocumentsSessionsDir!.isNotEmpty) {
-      candidateDirs.add(_appDocumentsSessionsDir!);
-    }
-    if (!_isMobilePlatform) {
-      if (workspaceDirectory != null && workspaceDirectory.isNotEmpty) {
-        candidateDirs.add(p.join(workspaceDirectory, '.tealkit', 'sessions'));
-        candidateDirs.add(p.join(workspaceDirectory, 'sessions'));
+    if (!_isMobilePlatform &&
+        workspaceDirectory != null &&
+        workspaceDirectory.isNotEmpty) {
+      candidateDirs.add(p.join(workspaceDirectory, '.tealkit', 'sessions'));
+      candidateDirs.add(p.join(workspaceDirectory, 'sessions'));
+    } else {
+      if (_autoSaveDir.isNotEmpty) {
+        candidateDirs.add(_autoSaveDir);
       }
-      candidateDirs.add(p.join(Directory.current.path, '.tealkit', 'sessions'));
-      candidateDirs.add(p.join(Directory.current.path, 'sessions'));
-
-      final home = Platform.environment['USERPROFILE'] ?? Platform.environment['HOME'] ?? '';
-      if (home.isNotEmpty) {
-        candidateDirs.add(p.join(home, '.tealkit', 'sessions'));
+      if (_appDocumentsSessionsDir != null && _appDocumentsSessionsDir!.isNotEmpty) {
+        candidateDirs.add(_appDocumentsSessionsDir!);
+      }
+      if (!_isMobilePlatform) {
+        final home = Platform.environment['USERPROFILE'] ?? Platform.environment['HOME'] ?? '';
+        if (home.isNotEmpty) {
+          candidateDirs.add(p.join(home, '.tealkit', 'sessions'));
+        }
+        candidateDirs.add(p.join(Directory.current.path, '.tealkit', 'sessions'));
+        candidateDirs.add(p.join(Directory.current.path, 'sessions'));
       }
     }
 
@@ -308,7 +394,13 @@ class SessionService extends ChangeNotifier {
       bool needsRotation = false;
       if (_activeSessionFilePath != null) {
         final existingFile = File(_activeSessionFilePath!);
-        if (existingFile.existsSync()) {
+        // If mode or workspace changed (e.g. Assistant -> Coding Mode or another project),
+        // do not overwrite the old file in a different directory — start a new file in dirPath.
+        final activeDir = p.normalize(existingFile.parent.path);
+        final targetDir = p.normalize(dirPath);
+        if (!p.equals(activeDir, targetDir)) {
+          needsRotation = true;
+        } else if (existingFile.existsSync()) {
           final maxBytes = _maxSessionSizeMb * 1024 * 1024;
           if (existingFile.lengthSync() >= maxBytes) {
             needsRotation = true;
@@ -338,6 +430,7 @@ class SessionService extends ChangeNotifier {
       );
 
       await saveSession(session, _activeSessionFilePath!);
+      _pruneOldSessionFiles(dirPath);
     } catch (e) {
       log.warning('[SessionService] autoSaveSession failed: $e');
     } finally {
@@ -351,6 +444,46 @@ class SessionService extends ChangeNotifier {
           workspaceDirectory: workspaceDirectory,
         );
       }
+    }
+  }
+
+  /// Keeps at most [_maxSessionFiles] (1–100) `.json` session files in [dirPath],
+  /// deleting the oldest files once the limit is exceeded.
+  void _pruneOldSessionFiles(String dirPath) {
+    final limit = _maxSessionFiles.clamp(1, 100);
+    try {
+      final dir = Directory(dirPath);
+      if (!dir.existsSync()) return;
+      final sessionFiles = dir
+          .listSync()
+          .whereType<File>()
+          .where((f) => p.extension(f.path).toLowerCase() == '.json')
+          .toList();
+      if (sessionFiles.length <= limit) return;
+
+      sessionFiles.sort((a, b) {
+        try {
+          return b.lastModifiedSync().compareTo(a.lastModifiedSync());
+        } catch (_) {
+          return 0;
+        }
+      });
+
+      final activeNorm = _activeSessionFilePath != null
+          ? p.normalize(_activeSessionFilePath!)
+          : null;
+      for (final file in sessionFiles.skip(limit)) {
+        if (activeNorm != null && p.equals(p.normalize(file.path), activeNorm)) {
+          continue;
+        }
+        try {
+          file.deleteSync();
+        } catch (e) {
+          log.warning('[SessionService] Failed to prune old session ${file.path}: $e');
+        }
+      }
+    } catch (e) {
+      log.warning('[SessionService] _pruneOldSessionFiles failed: $e');
     }
   }
 }

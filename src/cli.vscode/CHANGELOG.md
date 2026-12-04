@@ -2,6 +2,16 @@
 
 All notable changes to the TealKit Coder extension will be documented in this file.
 
+## 0.1.20
+
+### Session Retention, Safe Reload Limits & Memory Compression Fixes (`tealkit_cli` 1.4.16, `dart_mcp_core` 1.5.21)
+
+- **Settings — Max Session Files & Max Reload Messages**:
+  - Added **Max Session Files (`1–100`, default `10`)** and **Max Reload Messages (`10–500`, default `100`)** under *Execution & Session Limits*, persisted to `config.yaml` (`session.max_files` and `session.max_reload_messages`).
+- **Bundled `tealkit_cli` 1.4.16 (`dart_mcp_core` 1.5.21)**:
+  - Automatically prunes the oldest session files once `max_files` is exceeded and trims reloaded sessions cleanly to a safe user-turn tail window.
+  - Fixes the `RetrieveMemoryTool` exponential context explosion (HTTP 413), eliminates `0 turns archived` compression loops, and caps episodic memory archive retention.
+
 ## 0.1.19
 
 ### Configurable Terminal Shell, Built-In `fs_grep` & Mid-Stream Stall Recovery (`tealkit_cli` 1.4.15, `dart_mcp_core` 1.5.20)

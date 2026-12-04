@@ -13,13 +13,12 @@ WORKDIR /app
 COPY server/pubspec.yaml server/pubspec.lock ./
 COPY server/ ./
 COPY third_party/dart_duckdb/ /app/third_party/dart_duckdb/
-COPY third_party/dartssh2/ /app/third_party/dartssh2/
 COPY api/ /app/api/
 
 # Write a minimal pubspec_overrides.yaml that redirects all path deps to
 # their in-container locations. The root pubspec_overrides.yaml also has
 # llamadart (Flutter-only) which doesn't exist here and would break pub get.
-RUN printf 'dependency_overrides:\n  tealkit_api:\n    path: api\n  dart_duckdb:\n    path: third_party/dart_duckdb\n  dartssh2:\n    path: third_party/dartssh2\n' \
+RUN printf 'dependency_overrides:\n  tealkit_api:\n    path: api\n  dart_duckdb:\n    path: third_party/dart_duckdb\n' \
     > /app/pubspec_overrides.yaml
 
 RUN dart pub get --no-precompile

@@ -547,10 +547,16 @@ class _PlaygroundScreenState extends ConsumerState<PlaygroundScreen> {
   }
 
   Future<void> _loadSessionDialog() async {
+    final sessionService = SessionService.instance;
+    await sessionService.init();
+    final defaultDir = sessionService.resolveSessionsDirectory(
+      workspaceDirectory: _isCodingMode ? _workspaceDirectory : null,
+    );
     final useCustom = !kIsWeb &&
         (Platform.isWindows || Platform.isMacOS || Platform.isLinux);
     final result = await FilePicker.pickFiles(
       dialogTitle: 'Select Saved Session (.json, .md)',
+      initialDirectory: Directory(defaultDir).existsSync() ? defaultDir : null,
       type: useCustom ? FileType.custom : FileType.any,
       allowedExtensions: useCustom ? ['json', 'md'] : null,
     );
@@ -559,12 +565,19 @@ class _PlaygroundScreenState extends ConsumerState<PlaygroundScreen> {
     if (filePath == null) return;
 
     try {
-      final session = await SessionService.instance.loadSession(filePath);
-      _controller.loadMessages(session.messages, clearExisting: true);
+      final session = await sessionService.loadSession(filePath);
+      final trimmed = sessionService.trimForReload(
+        session.messages,
+        maxTokens: CodingSettingsService.instance.compressionThreshold,
+      );
+      _controller.loadMessages(trimmed, clearExisting: true);
       if (mounted) {
+        final msg = trimmed.length < session.messages.length
+            ? 'Restored last ${trimmed.length} of ${session.messages.length} messages (older turns trimmed)'
+            : 'Restored session (${trimmed.length} messages loaded)';
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Restored session (${session.messages.length} messages loaded)'),
+            content: Text(msg),
             backgroundColor: AppTheme.success,
           ),
         );
@@ -595,11 +608,18 @@ class _PlaygroundScreenState extends ConsumerState<PlaygroundScreen> {
 
     try {
       final session = await sessionService.loadSession(lastFile.path);
-      _controller.loadMessages(session.messages, clearExisting: true);
+      final trimmed = sessionService.trimForReload(
+        session.messages,
+        maxTokens: CodingSettingsService.instance.compressionThreshold,
+      );
+      _controller.loadMessages(trimmed, clearExisting: true);
       if (mounted) {
+        final msg = trimmed.length < session.messages.length
+            ? 'Continued ${p.basename(lastFile.path)}: last ${trimmed.length} of ${session.messages.length} messages (older turns trimmed)'
+            : 'Continued session from ${p.basename(lastFile.path)} (${trimmed.length} messages)';
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Continued session from ${p.basename(lastFile.path)} (${session.messages.length} messages)'),
+            content: Text(msg),
             backgroundColor: AppTheme.success,
           ),
         );

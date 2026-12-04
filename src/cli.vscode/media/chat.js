@@ -179,6 +179,8 @@
 
   const cfgMaxTurns = document.getElementById('cfg-max-turns');
   const cfgMaxSizeMb = document.getElementById('cfg-max-size-mb');
+  const cfgMaxSessionFiles = document.getElementById('cfg-max-session-files');
+  const cfgMaxReloadMessages = document.getElementById('cfg-max-reload-messages');
   const cfgMaxToolIterations = document.getElementById('cfg-max-tool-iterations');
   const cfgProgressiveTools = document.getElementById('cfg-progressive-tools');
   const cfgAutoSave = document.getElementById('cfg-auto-save');
@@ -459,6 +461,8 @@
       compactTools: !!cfgCompactTools?.checked,
       maxTurns: parseInt(cfgMaxTurns?.value || '500', 10),
       maxSizeMb: parseInt(cfgMaxSizeMb?.value || '10', 10),
+      maxSessionFiles: Math.min(100, Math.max(1, parseInt(cfgMaxSessionFiles?.value || '10', 10) || 10)),
+      maxReloadMessages: Math.min(500, Math.max(10, parseInt(cfgMaxReloadMessages?.value || '100', 10) || 100)),
       autoSave: !!cfgAutoSave?.checked,
       permissions: {
         autoApproveRead: !!cfgPermRead?.checked,
@@ -505,6 +509,8 @@
 
     if (cfgMaxTurns && typeof data.maxTurns === 'number') cfgMaxTurns.value = data.maxTurns;
     if (cfgMaxSizeMb && typeof data.maxSizeMb === 'number') cfgMaxSizeMb.value = data.maxSizeMb;
+    if (cfgMaxSessionFiles && typeof data.maxSessionFiles === 'number') cfgMaxSessionFiles.value = data.maxSessionFiles;
+    if (cfgMaxReloadMessages && typeof data.maxReloadMessages === 'number') cfgMaxReloadMessages.value = data.maxReloadMessages;
     if (cfgAutoSave && typeof data.autoSave === 'boolean') cfgAutoSave.checked = data.autoSave;
 
     if (data.permissions) {

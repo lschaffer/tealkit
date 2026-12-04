@@ -21,6 +21,8 @@ class CodingSettingsService extends ChangeNotifier {
   static const _kMaxSessionTurns = 'coding_pref_max_session_turns';
   static const _kTurnLimit = 'coding_pref_turn_limit';
   static const _kMaxSessionSizeMb = 'coding_pref_max_session_size_mb';
+  static const _kMaxSessionFiles = 'coding_pref_max_session_files';
+  static const _kMaxReloadMessages = 'coding_pref_max_reload_messages';
   static const _kCompressionThreshold = 'coding_pref_compression_threshold';
   static const _kProgressiveMcpDiscovery =
       'coding_pref_progressive_mcp_discovery';
@@ -51,6 +53,12 @@ class CodingSettingsService extends ChangeNotifier {
   /// Max auto-saved session file size in MB.
   int _maxSessionSizeMb = 10;
 
+  /// Max number of auto-saved session files to keep before deleting the oldest (1–100).
+  int _maxSessionFiles = 10;
+
+  /// Max number of recent messages to restore when reloading/continuing a session (10–500).
+  int _maxReloadMessages = 100;
+
   /// Context compression token threshold (0 = auto/default).
   int _compressionThreshold = 16000;
 
@@ -76,6 +84,8 @@ class CodingSettingsService extends ChangeNotifier {
   int get maxSessionTurns => _maxSessionTurns;
   int get turnLimit => _turnLimit;
   int get maxSessionSizeMb => _maxSessionSizeMb;
+  int get maxSessionFiles => _maxSessionFiles;
+  int get maxReloadMessages => _maxReloadMessages;
   int get compressionThreshold => _compressionThreshold;
   bool get progressiveMcpDiscovery => _progressiveMcpDiscovery;
   bool get enableEpisodicMemory => _enableEpisodicMemory;
@@ -91,6 +101,8 @@ class CodingSettingsService extends ChangeNotifier {
         'max_session_turns': _maxSessionTurns,
         'turn_limit': _turnLimit,
         'max_session_size_mb': _maxSessionSizeMb,
+        'max_session_files': _maxSessionFiles,
+        'max_reload_messages': _maxReloadMessages,
         'compression_threshold': _compressionThreshold,
         'progressive_mcp_discovery': _progressiveMcpDiscovery,
         'enable_episodic_memory': _enableEpisodicMemory,
@@ -112,6 +124,10 @@ class CodingSettingsService extends ChangeNotifier {
       _turnLimit = (prefs.getInt(_kTurnLimit) ?? 0).clamp(0, 10000);
       _maxSessionSizeMb =
           (prefs.getInt(_kMaxSessionSizeMb) ?? 10).clamp(1, 500);
+      _maxSessionFiles =
+          (prefs.getInt(_kMaxSessionFiles) ?? 10).clamp(1, 100);
+      _maxReloadMessages =
+          (prefs.getInt(_kMaxReloadMessages) ?? 100).clamp(10, 500);
       _compressionThreshold =
           (prefs.getInt(_kCompressionThreshold) ?? 16000).clamp(4000, 200000);
       _progressiveMcpDiscovery =
@@ -140,6 +156,8 @@ class CodingSettingsService extends ChangeNotifier {
       await prefs.setInt(_kMaxSessionTurns, _maxSessionTurns);
       await prefs.setInt(_kTurnLimit, _turnLimit);
       await prefs.setInt(_kMaxSessionSizeMb, _maxSessionSizeMb);
+      await prefs.setInt(_kMaxSessionFiles, _maxSessionFiles);
+      await prefs.setInt(_kMaxReloadMessages, _maxReloadMessages);
       await prefs.setInt(_kCompressionThreshold, _compressionThreshold);
       await prefs.setBool(_kProgressiveMcpDiscovery, _progressiveMcpDiscovery);
       await prefs.setBool(_kEnableEpisodicMemory, _enableEpisodicMemory);
@@ -158,7 +176,9 @@ class CodingSettingsService extends ChangeNotifier {
     try {
       final s = SessionService.instance;
       if (s.maxSessionTurns != _maxSessionTurns ||
-          s.maxSessionSizeMb != _maxSessionSizeMb) {
+          s.maxSessionSizeMb != _maxSessionSizeMb ||
+          s.maxSessionFiles != _maxSessionFiles ||
+          s.maxReloadMessages != _maxReloadMessages) {
         await s.updateSettings(
           autoSaveEnabled: s.autoSaveEnabled,
           autoSaveDir: s.autoSaveDir,
@@ -166,6 +186,8 @@ class CodingSettingsService extends ChangeNotifier {
           promptContinueLastSession: s.promptContinueLastSession,
           maxSessionSizeMb: _maxSessionSizeMb,
           maxSessionTurns: _maxSessionTurns,
+          maxSessionFiles: _maxSessionFiles,
+          maxReloadMessages: _maxReloadMessages,
         );
       }
     } catch (e) {
@@ -180,6 +202,8 @@ class CodingSettingsService extends ChangeNotifier {
     int? maxSessionTurns,
     int? turnLimit,
     int? maxSessionSizeMb,
+    int? maxSessionFiles,
+    int? maxReloadMessages,
     int? compressionThreshold,
     bool? progressiveMcpDiscovery,
     bool? enableEpisodicMemory,
@@ -202,6 +226,12 @@ class CodingSettingsService extends ChangeNotifier {
     }
     if (maxSessionSizeMb != null) {
       _maxSessionSizeMb = maxSessionSizeMb.clamp(1, 500);
+    }
+    if (maxSessionFiles != null) {
+      _maxSessionFiles = maxSessionFiles.clamp(1, 100);
+    }
+    if (maxReloadMessages != null) {
+      _maxReloadMessages = maxReloadMessages.clamp(10, 500);
     }
     if (compressionThreshold != null) {
       _compressionThreshold = compressionThreshold.clamp(4000, 200000);
@@ -277,6 +307,14 @@ class CodingSettingsService extends ChangeNotifier {
     if (data['max_session_size_mb'] is num) {
       _maxSessionSizeMb =
           (data['max_session_size_mb'] as num).toInt().clamp(1, 500);
+    }
+    if (data['max_session_files'] is num) {
+      _maxSessionFiles =
+          (data['max_session_files'] as num).toInt().clamp(1, 100);
+    }
+    if (data['max_reload_messages'] is num) {
+      _maxReloadMessages =
+          (data['max_reload_messages'] as num).toInt().clamp(10, 500);
     }
     if (data['compression_threshold'] is num) {
       _compressionThreshold =

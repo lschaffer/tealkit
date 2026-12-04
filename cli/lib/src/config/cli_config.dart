@@ -112,6 +112,8 @@ class CliConfig {
   /// Session persistence settings.
   int maxTurns;
   int maxSizeMb;
+  int maxSessionFiles;
+  int maxReloadMessages;
   bool autoSaveSession;
 
   /// Local RAG (document & web hybrid search) configuration.
@@ -132,12 +134,16 @@ class CliConfig {
     String? terminalShell,
     this.maxTurns = 500,
     this.maxSizeMb = 10,
+    int maxSessionFiles = 10,
+    int maxReloadMessages = 100,
     this.autoSaveSession = true,
     RagConfig? rag,
     List<SubAgentDefinition>? subagents,
   })  : terminalShell = (terminalShell != null && terminalShell.trim().isNotEmpty)
             ? terminalShell.trim()
             : TerminalExecTool.defaultShellForPlatform(),
+        maxSessionFiles = maxSessionFiles.clamp(1, 100),
+        maxReloadMessages = maxReloadMessages.clamp(10, 500),
         rag = rag ?? RagConfig(),
         subagents = subagents ?? [];
 
@@ -213,6 +219,14 @@ class CliConfig {
       final maxSessionSizeMb = sessionSection != null && sessionSection['max_size_mb'] != null
           ? int.tryParse(sessionSection['max_size_mb'].toString()) ?? 10
           : 10;
+      final maxSessionFiles = (sessionSection != null && sessionSection['max_files'] != null
+              ? int.tryParse(sessionSection['max_files'].toString()) ?? 10
+              : 10)
+          .clamp(1, 100);
+      final maxReloadMessages = (sessionSection != null && sessionSection['max_reload_messages'] != null
+              ? int.tryParse(sessionSection['max_reload_messages'].toString()) ?? 100
+              : 100)
+          .clamp(10, 500);
       final sessionAutoSave = sessionSection != null && sessionSection.containsKey('auto_save')
           ? sessionSection['auto_save'] == true
           : true;
@@ -260,6 +274,8 @@ class CliConfig {
         terminalShell: terminalShell,
         maxTurns: maxSessionTurns,
         maxSizeMb: maxSessionSizeMb,
+        maxSessionFiles: maxSessionFiles,
+        maxReloadMessages: maxReloadMessages,
         autoSaveSession: sessionAutoSave,
         rag: ragConfig,
         subagents: subagentsList,
@@ -291,6 +307,8 @@ class CliConfig {
     yamlBuffer.writeln('session:');
     yamlBuffer.writeln('  max_size_mb: $maxSizeMb');
     yamlBuffer.writeln('  max_turns: $maxTurns');
+    yamlBuffer.writeln('  max_files: $maxSessionFiles');
+    yamlBuffer.writeln('  max_reload_messages: $maxReloadMessages');
     yamlBuffer.writeln('  auto_save: $autoSaveSession');
     yamlBuffer.writeln('  file_pattern: "tealkitcoder_session_{timestamp}.json"');
     yamlBuffer.writeln('');

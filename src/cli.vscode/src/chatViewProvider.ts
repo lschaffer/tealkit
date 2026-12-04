@@ -1552,6 +1552,16 @@ export class TealKitChatViewProvider implements vscode.WebviewViewProvider {
           </div>
           <div class="form-row-2col">
             <div class="form-group">
+              <label for="cfg-max-session-files">Max Session Files (1–100)</label>
+              <input type="number" id="cfg-max-session-files" min="1" max="100" value="10" />
+            </div>
+            <div class="form-group">
+              <label for="cfg-max-reload-messages">Max Reload Messages (10–500)</label>
+              <input type="number" id="cfg-max-reload-messages" min="10" max="500" value="100" />
+            </div>
+          </div>
+          <div class="form-row-2col">
+            <div class="form-group">
               <label for="cfg-max-tool-iterations">Max Tool Iterations</label>
               <input type="number" id="cfg-max-tool-iterations" min="1" max="500" value="100" />
             </div>

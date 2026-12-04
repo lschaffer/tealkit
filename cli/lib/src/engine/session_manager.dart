@@ -343,4 +343,90 @@ class SessionManager {
 
     return files.first;
   }
+
+  /// Keeps at most [maxFiles] (1–100) `.json` session files in [dirPath],
+  /// deleting the oldest files once the limit is exceeded.
+  static void pruneOldSessionFiles(
+    String dirPath, {
+    int maxFiles = 10,
+    String? activeFilePath,
+  }) {
+    final limit = maxFiles.clamp(1, 100);
+    try {
+      final dir = Directory(dirPath);
+      if (!dir.existsSync()) return;
+      final sessionFiles = dir
+          .listSync()
+          .whereType<File>()
+          .where((f) => p.extension(f.path).toLowerCase() == '.json')
+          .toList();
+      if (sessionFiles.length <= limit) return;
+
+      sessionFiles.sort((a, b) {
+        try {
+          return b.lastModifiedSync().compareTo(a.lastModifiedSync());
+        } catch (_) {
+          return 0;
+        }
+      });
+
+      final activeNorm = activeFilePath != null ? p.normalize(activeFilePath) : null;
+      for (final file in sessionFiles.skip(limit)) {
+        if (activeNorm != null && p.equals(p.normalize(file.path), activeNorm)) {
+          continue;
+        }
+        try {
+          file.deleteSync();
+        } catch (_) {}
+      }
+    } catch (_) {}
+  }
+
+  /// Trims [messages] to a safe recent tail window for reloading into live context.
+  ///
+  /// Enforces both [maxMessages] (10–500) and optional [maxTokens] budget (~4 chars/token),
+  /// aligned cleanly on a `ChatRole.user` turn boundary so tool-call pairs are never split.
+  static List<ChatMessage> trimForReload(
+    List<ChatMessage> messages, {
+    int maxMessages = 100,
+    int? maxTokens,
+  }) {
+    if (messages.isEmpty) return const [];
+    final msgLimit = maxMessages.clamp(10, 500);
+    var startIdx = messages.length > msgLimit ? messages.length - msgLimit : 0;
+
+    if (maxTokens != null && maxTokens > 0) {
+      int estimateMsgTokens(ChatMessage m) {
+        var chars = m.content.length;
+        if (m.toolName != null) chars += m.toolName!.length + 10;
+        if (m.toolResult != null) chars += m.toolResult!.text.length;
+        return (chars / 4).ceil();
+      }
+
+      var totalTokens = 0;
+      for (var i = startIdx; i < messages.length; i++) {
+        totalTokens += estimateMsgTokens(messages[i]);
+      }
+      while (totalTokens > maxTokens && startIdx < messages.length - 1) {
+        totalTokens -= estimateMsgTokens(messages[startIdx]);
+        startIdx++;
+      }
+    }
+
+    if (startIdx == 0) return List<ChatMessage>.from(messages);
+
+    var aligned = startIdx;
+    while (aligned < messages.length && messages[aligned].role != ChatRole.user) {
+      aligned++;
+    }
+    if (aligned < messages.length) {
+      return messages.sublist(aligned);
+    }
+
+    aligned = startIdx;
+    while (aligned > 0 && messages[aligned].role != ChatRole.user) {
+      aligned--;
+    }
+    return messages.sublist(aligned);
+  }
 }

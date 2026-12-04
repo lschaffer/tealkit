@@ -53,6 +53,8 @@ class _CodingSettingsCardState extends ConsumerState<CodingSettingsCard> {
   late final TextEditingController _maxSessionTurnsCtrl;
   late final TextEditingController _turnLimitCtrl;
   late final TextEditingController _maxSessionSizeCtrl;
+  late final TextEditingController _maxSessionFilesCtrl;
+  late final TextEditingController _maxReloadMessagesCtrl;
   late final TextEditingController _compressionThresholdCtrl;
   late final TextEditingController _terminalShellCtrl;
 
@@ -77,6 +79,12 @@ class _CodingSettingsCardState extends ConsumerState<CodingSettingsCard> {
     _maxSessionSizeCtrl = TextEditingController(
       text: _settings.maxSessionSizeMb.toString(),
     );
+    _maxSessionFilesCtrl = TextEditingController(
+      text: _settings.maxSessionFiles.toString(),
+    );
+    _maxReloadMessagesCtrl = TextEditingController(
+      text: _settings.maxReloadMessages.toString(),
+    );
     _compressionThresholdCtrl = TextEditingController(
       text: _settings.compressionThreshold.toString(),
     );
@@ -96,6 +104,8 @@ class _CodingSettingsCardState extends ConsumerState<CodingSettingsCard> {
     _maxSessionTurnsCtrl.dispose();
     _turnLimitCtrl.dispose();
     _maxSessionSizeCtrl.dispose();
+    _maxSessionFilesCtrl.dispose();
+    _maxReloadMessagesCtrl.dispose();
     _compressionThresholdCtrl.dispose();
     _terminalShellCtrl.dispose();
     super.dispose();
@@ -115,6 +125,14 @@ class _CodingSettingsCardState extends ConsumerState<CodingSettingsCard> {
     _setTextIfDifferent(
       _maxSessionSizeCtrl,
       _settings.maxSessionSizeMb.toString(),
+    );
+    _setTextIfDifferent(
+      _maxSessionFilesCtrl,
+      _settings.maxSessionFiles.toString(),
+    );
+    _setTextIfDifferent(
+      _maxReloadMessagesCtrl,
+      _settings.maxReloadMessages.toString(),
     );
     _setTextIfDifferent(
       _compressionThresholdCtrl,
@@ -154,6 +172,12 @@ class _CodingSettingsCardState extends ConsumerState<CodingSettingsCard> {
     final maxSessionSize =
         int.tryParse(_maxSessionSizeCtrl.text.trim()) ??
         _settings.maxSessionSizeMb;
+    final maxSessionFiles =
+        int.tryParse(_maxSessionFilesCtrl.text.trim()) ??
+        _settings.maxSessionFiles;
+    final maxReloadMessages =
+        int.tryParse(_maxReloadMessagesCtrl.text.trim()) ??
+        _settings.maxReloadMessages;
     final compressionThreshold =
         int.tryParse(_compressionThresholdCtrl.text.trim()) ??
         _settings.compressionThreshold;
@@ -164,6 +188,8 @@ class _CodingSettingsCardState extends ConsumerState<CodingSettingsCard> {
       maxSessionTurns: maxSessionTurns,
       turnLimit: turnLimit,
       maxSessionSizeMb: maxSessionSize,
+      maxSessionFiles: maxSessionFiles,
+      maxReloadMessages: maxReloadMessages,
       compressionThreshold: compressionThreshold,
       terminalShell: terminalShell,
       showFeedback: true,
@@ -176,6 +202,8 @@ class _CodingSettingsCardState extends ConsumerState<CodingSettingsCard> {
       maxSessionTurns: 500,
       turnLimit: 0,
       maxSessionSizeMb: 10,
+      maxSessionFiles: 10,
+      maxReloadMessages: 100,
       compressionThreshold: 16000,
       terminalShell: CodingSettingsService.defaultShell,
       progressiveMcpDiscovery: false,
@@ -194,6 +222,8 @@ class _CodingSettingsCardState extends ConsumerState<CodingSettingsCard> {
     int? maxSessionTurns,
     int? turnLimit,
     int? maxSessionSizeMb,
+    int? maxSessionFiles,
+    int? maxReloadMessages,
     int? compressionThreshold,
     String? terminalShell,
     bool? progressiveMcpDiscovery,
@@ -219,6 +249,8 @@ class _CodingSettingsCardState extends ConsumerState<CodingSettingsCard> {
       maxSessionTurns: maxSessionTurns,
       turnLimit: turnLimit,
       maxSessionSizeMb: maxSessionSizeMb,
+      maxSessionFiles: maxSessionFiles,
+      maxReloadMessages: maxReloadMessages,
       compressionThreshold: compressionThreshold,
       terminalShell: terminalShell,
       progressiveMcpDiscovery: progressiveMcpDiscovery,
@@ -315,6 +347,20 @@ class _CodingSettingsCardState extends ConsumerState<CodingSettingsCard> {
             helper: isDe
                 ? 'Auto-Save Rotationsgröße'
                 : 'Auto-save rotation limit',
+          );
+          final maxFilesField = _buildNumberField(
+            controller: _maxSessionFilesCtrl,
+            label: isDe ? 'Max. Sitzungsdateien' : 'Max Session Files',
+            helper: isDe
+                ? '1–100 (älteste werden gelöscht)'
+                : '1–100 (oldest deleted when exceeded)',
+          );
+          final maxReloadField = _buildNumberField(
+            controller: _maxReloadMessagesCtrl,
+            label: isDe ? 'Max. Reload-Nachrichten' : 'Max Reload Messages',
+            helper: isDe
+                ? '10–500 (letzte Nachrichten beim Laden)'
+                : '10–500 (recent tail kept on reload)',
           );
           final compressionField = _buildNumberField(
             controller: _compressionThresholdCtrl,
@@ -428,6 +474,10 @@ class _CodingSettingsCardState extends ConsumerState<CodingSettingsCard> {
                     const SizedBox(height: 12),
                     maxSizeField,
                     const SizedBox(height: 12),
+                    maxFilesField,
+                    const SizedBox(height: 12),
+                    maxReloadField,
+                    const SizedBox(height: 12),
                     compressionField,
                     if (showToolApprovals) ...[
                       const SizedBox(height: 12),
@@ -449,6 +499,15 @@ class _CodingSettingsCardState extends ConsumerState<CodingSettingsCard> {
                         Expanded(child: turnLimitField),
                         const SizedBox(width: 12),
                         Expanded(child: maxSizeField),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: maxFilesField),
+                        const SizedBox(width: 12),
+                        Expanded(child: maxReloadField),
                       ],
                     ),
                     const SizedBox(height: 12),
