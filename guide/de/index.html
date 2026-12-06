@@ -394,7 +394,7 @@
             <li style="margin-bottom:.2rem"><a href="#skills-store">3.8 &nbsp; Skills-Store</a></li>
           </ol>
         </li>
-        <li><a href="#playground">Playground</a></li>
+        <li><a href="#assistant">Assistent</a></li>
         <li><a href="#agents">Workflows</a></li>
         <li><a href="#tools-reference">Werkzeug-Referenz</a></li>
         <li><a href="#advanced">Erweiterte Themen</a>
@@ -422,7 +422,7 @@
         und Dateien erstellen.</p>
       <p>Wichtigste F&auml;higkeiten:</p>
       <ul>
-        <li><strong>Playground</strong> &mdash; ein interaktiver Chat zum Testen von Prompts, Werkzeugen und
+        <li><strong>Assistent</strong> &mdash; ein interaktiver Chat zum Testen von Prompts, Werkzeugen und
           System-Prompts vor der Automatisierung</li>
         <li><strong>Workflows</strong> &mdash; gespeicherte Workflows, die per Cron-Zeitplan, auf Anforderung oder
           verkettet nach einem anderen Workflows ausgef&uuml;hrt werden</li>
@@ -446,15 +446,15 @@
     <section id="home">
       <h2>2 &nbsp; Startbildschirm</h2>
       <figure><img src="../images/Screenshot_20260514_114559.jpg" alt="TealKit Startbildschirm" />
-        <figcaption>TealKit Startbildschirm &mdash; Schnellzugriff auf Playground und Workflows</figcaption>
+        <figcaption>TealKit Startbildschirm &mdash; Schnellzugriff auf Assistent und Workflows</figcaption>
       </figure>
-      <p>Der Startbildschirm ist der Ausgangspunkt. Von hier aus &ouml;ffnest du den <strong>Playground</strong>
+      <p>Der Startbildschirm ist der Ausgangspunkt. Von hier aus &ouml;ffnest du den <strong>Assistenten</strong>
         f&uuml;r interaktive Sitzungen, navigierst zur <strong>Workflowliste</strong> zur Verwaltung deiner
         automatisierten Workflows oder &ouml;ffnest <strong>Einstellungen</strong> zum Konfigurieren von LLMs,
         Datenquellen und Integrationen.</p>
       <p>Die obere Leiste zeigt einen Verbindungsindikator f&uuml;r den <strong>Server-Modus</strong> (Cloud-Symbol) und
-        eine Verkn&uuml;pfung zu den Einstellungen (Zahnrad-Symbol). Die <strong>Playground</strong>-Schaltfl&auml;che
-        &ouml;ffnet den Konfigurationsbildschirm, wo du Werkzeuge, System-Prompt und LLM ausw&auml;hlst, bevor du eine
+        eine Verkn&uuml;pfung zu den Einstellungen (Zahnrad-Symbol). Die <strong>Assistent</strong>-Schaltfl&auml;che
+        &ouml;ffnet den interaktiven Arbeitsbereich, wo du Werkzeuge, System-Prompt und LLM ausw&auml;hlst, bevor du eine
         Chat-Sitzung startest.</p>
     </section>
 
@@ -479,7 +479,7 @@
         <li>Nach der Verbindung werden Workflows mit dem Server synchronisiert und dort planm&auml;&szlig;ig
           ausgef&uuml;hrt</li>
         <li>Ergebnisse werden in Echtzeit an die App zur&uuml;ckgegeben</li>
-        <li>Gespeicherte Playground-Setups sowie Ausf&uuml;hrungs- und Sitzungslimits werden automatisch in der SQLite-Datenbank (<code>sqlite_vector</code>) des Servers gespeichert, was eine nahtlose gemeinsame Nutzung &uuml;ber verschiedene verbundene Ger&auml;te hinweg erm&ouml;glicht</li>
+        <li>Gespeicherte Assistent-Setups sowie Ausf&uuml;hrungs- und Sitzungslimits werden automatisch in der SQLite-Datenbank (<code>sqlite_vector</code>) des Servers gespeichert, was eine nahtlose gemeinsame Nutzung &uuml;ber verschiedene verbundene Ger&auml;te hinweg erm&ouml;glicht</li>
       </ul>
       <h4>API-Schl&uuml;ssel-Konfiguration</h4>
       <p>Beim Starten des Servers kann die Umgebungsvariable <code>TEALKIT_API_KEY</code> gesetzt werden, um Endpunkte
@@ -636,21 +636,21 @@ TEALKIT_API_KEY=["schluessel_a","schluessel_b"]</pre>
       <p>Die Checkbox <strong>SLM (Small Language Model)</strong> aktivieren, um einen kompakten System-Prompt zu
         verwenden, der kleine Modelle anweist, Werkzeuge sofort aufzurufen anstatt ihren Plan zu erl&auml;utern.</p>
       <h4>Denken / Reasoning-Umschalter</h4>
-      <p>Im <strong>Playground</strong> (Erweiterte Einstellungen) und im <strong>Workflow-Editor</strong>
+      <p>Im <strong>Assistenten</strong> (Erweiterte Einstellungen) und im <strong>Workflow-Editor</strong>
         (LLM-Abschnitt) aktiviert ein <strong>Denken / Reasoning</strong>-Umschalter das erweiterte Reasoning f&uuml;r
         unterst&uuml;tzte Modelle (z.&nbsp;B. Claude 3.7 Sonnet, o3-mini). Bei Aktivierung wird
         <code>thinking: true</code> in der LLM-Anfrage &uuml;bergeben.
       </p>
       <h4>Native Werkzeugaufrufe (Ollama)</h4>
       <p>Wenn <strong>Ollama</strong> als LLM-Anbieter ausgew&auml;hlt ist, erscheint ein <strong>Native Werkzeugaufrufe
-          nutzen</strong>-Schalter im Playground und Workflow-Editor. Aktiviert nutzt TealKit die nativen
+          nutzen</strong>-Schalter im Assistenten und Workflow-Editor. Aktiviert nutzt TealKit die nativen
         <code>tools</code>-API von Ollama anstelle der textbasierten Werkzeug-Injektion. Dies verbessert die
         Zuverl&auml;ssigkeit und erm&ouml;glicht strukturierte Werkzeugaufrufe f&uuml;r Modelle, die <em>Function
           Calling</em> nativ unterst&uuml;tzen (z.&nbsp;B. Qwen2.5, Mistral, Llama 3.1 oder neuer). Deaktivieren, wenn
         das Modell keine nativen Tool-Calls unterst&uuml;tzt oder die textbasierte Methode bevorzugt wird.
       </p>
       <h4>Multi-Modal-Modell-Überschreibung</h4>
-      <p>Der Schalter <strong>Multi-Modal-Modell</strong> (verfügbar in den LLM-Einstellungen, den Playground-Überschreibungen und den Workflows-Konfigurationen) ermöglicht es dir, explizit festzulegen, ob ein Modell multimodale Eingaben (wie Bildanhänge) akzeptieren soll. Wenn dieser Schalter deaktiviert ist, wird die Schaltfläche für Anhänge im Chat ausgeblendet. Der Standardwert wird automatisch anhand des ausgewählten Modellnamens erkannt, kann jedoch jederzeit manuell überschrieben werden.</p>
+      <p>Der Schalter <strong>Multi-Modal-Modell</strong> (verfügbar in den LLM-Einstellungen, den Assistent-Überschreibungen und den Workflows-Konfigurationen) ermöglicht es dir, explizit festzulegen, ob ein Modell multimodale Eingaben (wie Bildanhänge) akzeptieren soll. Wenn dieser Schalter deaktiviert ist, wird die Schaltfläche für Anhänge im Chat ausgeblendet. Der Standardwert wird automatisch anhand des ausgewählten Modellnamens erkannt, kann jedoch jederzeit manuell überschrieben werden.</p>
       <h4>Modell-Vorabruf & Autovervollständigung</h4>
       <p>Für Anbieter wie Ollama, OpenAI, OpenAI-kompatible Dienste und Mistral kannst du die Liste der verfügbaren Modelle direkt vom Server abrufen. Tippe auf die Schaltfläche <strong>Modelle abrufen</strong> unter dem Modelleingabefeld, um die tatsächlichen auf deinem konfigurierten Endpunkt verfügbaren Modelle vorab abzurufen und in der Autovervollständigungsliste anzuzeigen.</p>
       <h4>Verbesserte Handhabung von Anhängen & Fallbacks</h4>
@@ -962,7 +962,7 @@ TEALKIT_API_KEY=["schluessel_a","schluessel_b"]</pre>
 
       <h3>Skills verwenden</h3>
       <ul>
-        <li><strong>Im Playground</strong> &mdash; tippen Sie auf den Skill-Chip, um einen Skill anzuwenden. Der Skill-Inhalt wird in den LLM-Kontext eingef&uuml;gt. In Kombination mit Python-Tools (<code>py_bridge</code>) kann das LLM Python-Code aus Skill-Anweisungen mit dem <code>run_python</code>-Tool ausf&uuml;hren.</li>
+        <li><strong>Im Assistenten</strong> &mdash; tippen Sie auf den Skill-Chip, um einen Skill anzuwenden. Der Skill-Inhalt wird in den LLM-Kontext eingef&uuml;gt. In Kombination mit Python-Tools (<code>py_bridge</code>) kann das LLM Python-Code aus Skill-Anweisungen mit dem <code>run_python</code>-Tool ausf&uuml;hren.</li>
         <li><strong>In Workflows</strong> &mdash; weisen Sie einen Skill einem beliebigen Agenten im Agenten-Editor zu. Die Skill-ID wird im Workflow-JSON gespeichert.</li>
         <li><strong>Export</strong> &mdash; tippen Sie auf einen Skill und w&auml;hlen Sie Export, um ihn als <code>.md</code>-Datei zu speichern.</li>
         <li><strong>L&ouml;schen</strong> &mdash; lange dr&uuml;cken oder wischen, um einen Skill aus dem Store zu entfernen.</li>
@@ -971,40 +971,39 @@ TEALKIT_API_KEY=["schluessel_a","schluessel_b"]</pre>
       <div class="tip"><strong>Tipp:</strong> Skills werden persistent in SQLite gespeichert (<code>mobile_ai_agent.sqlite</code> lokal, <code>tealkit_server.sqlite</code> auf dem Server). Sie &uuml;berstehen App-Neustarts und synchronisieren zwischen Client und Server im Server-Modus.</div>
     </section>
 
-    <section id="playground">
-      <h2>4 &nbsp; Playground</h2>
-      <p>Der Playground ist ein interaktiver Chat zum Testen von Prompts, Werkzeugen, System-Prompts und <strong>Skills</strong>, bevor sie in automatisierte Workflows umgewandelt werden. Wenden Sie importierte Skills &uuml;ber den Skill-Chip an, um dem LLM dom&auml;nenspezifische Anweisungen zu geben.</p>
-        automatisierte Workflows umgewandelt werden.</p>
+    <section id="assistant">
+      <h2>4 &nbsp; Assistent</h2>
+      <p>Der Assistent ist ein interaktiver Chat zum Testen von Prompts, Werkzeugen, System-Prompts und <strong>Skills</strong>, bevor sie in automatisierte Workflows umgewandelt werden. Wenden Sie importierte Skills &uuml;ber den Skill-Chip an, um dem LLM dom&auml;nenspezifische Anweisungen zu geben.</p>
       <div class="screenshots-row">
-        <figure><img src="../images/playground/Screenshot_20260514_155926.jpg" alt="Playground-Einrichtung" />
-          <figcaption>Playground &mdash; Konfigurationsbildschirm</figcaption>
+        <figure><img src="../images/playground/Screenshot_20260514_155926.jpg" alt="Assistent-Einrichtung" />
+          <figcaption>Assistent &mdash; Konfigurationsbildschirm</figcaption>
         </figure>
-        <figure><img src="../images/playground/Screenshot_20260514_155942.jpg" alt="Playground-Chat" />
-          <figcaption>Playground &mdash; aktive Chat-Sitzung</figcaption>
+        <figure><img src="../images/playground/Screenshot_20260514_155942.jpg" alt="Assistent-Chat" />
+          <figcaption>Assistent &mdash; aktive Chat-Sitzung</figcaption>
         </figure>
-        <figure><img src="../images/playground/Screenshot_20260514_155958.jpg" alt="Playground-Werkzeuge" />
-          <figcaption>Playground &mdash; Werkzeugauswahl</figcaption>
+        <figure><img src="../images/playground/Screenshot_20260514_155958.jpg" alt="Assistent-Werkzeuge" />
+          <figcaption>Assistent &mdash; Werkzeugauswahl</figcaption>
         </figure>
-        <figure><img src="../images/playground/Screenshot_20260514_160010.jpg" alt="Playground-System-Prompt" />
-          <figcaption>Playground &mdash; System-Prompt</figcaption>
+        <figure><img src="../images/playground/Screenshot_20260514_160010.jpg" alt="Assistent-System-Prompt" />
+          <figcaption>Assistent &mdash; System-Prompt</figcaption>
         </figure>
       </div>
       <div class="screenshots-row">
-        <figure><img src="../images/playground/Screenshot_20260514_160039.jpg" alt="Playground erweitert" />
-          <figcaption>Playground &mdash; erweiterte LLM-Einstellungen</figcaption>
+        <figure><img src="../images/playground/Screenshot_20260514_160039.jpg" alt="Assistent erweitert" />
+          <figcaption>Assistent &mdash; erweiterte LLM-Einstellungen</figcaption>
         </figure>
-        <figure><img src="../images/playground/Screenshot_20260514_160049.jpg" alt="Playground-LLM-Selektor" />
-          <figcaption>Playground &mdash; LLM-Selektor</figcaption>
+        <figure><img src="../images/playground/Screenshot_20260514_160049.jpg" alt="Assistent-LLM-Selektor" />
+          <figcaption>Assistent &mdash; LLM-Selektor</figcaption>
         </figure>
-        <figure><img src="../images/playground/Screenshot_20260514_160104.jpg" alt="Playground-Anfangseingabe" />
-          <figcaption>Playground &mdash; Anfangseingabe</figcaption>
+        <figure><img src="../images/playground/Screenshot_20260514_160104.jpg" alt="Assistent-Anfangseingabe" />
+          <figcaption>Assistent &mdash; Anfangseingabe</figcaption>
         </figure>
-        <figure><img src="../images/playground/Screenshot_20260514_160112.jpg" alt="Playground als Workflow speichern" />
-          <figcaption>Playground &mdash; als Workflow speichern</figcaption>
+        <figure><img src="../images/playground/Screenshot_20260514_160112.jpg" alt="Assistent als Workflow speichern" />
+          <figcaption>Assistent &mdash; als Workflow speichern</figcaption>
         </figure>
       </div>
-      <figure><img src="../images/playground/Screenshot_20260514_160131.jpg" alt="Playground extra" />
-        <figcaption>Playground &mdash; zus&auml;tzliche Optionen</figcaption>
+      <figure><img src="../images/playground/Screenshot_20260514_160131.jpg" alt="Assistent extra" />
+        <figcaption>Assistent &mdash; zus&auml;tzliche Optionen</figcaption>
       </figure>
       <h3>Konfigurationsoptionen</h3>
       <ul>
@@ -1029,7 +1028,7 @@ TEALKIT_API_KEY=["schluessel_a","schluessel_b"]</pre>
         erstellen.
       </p>
       <p><em>Hinweis:</em> Im lokalen Modus werden gespeicherte Konfigurationen lokal auf dem Speicher deines Ger&auml;ts abgelegt. Im Server-Modus werden sie in der Datenbank des Remote-Servers gespeichert und von allen verbundenen Ger&auml;ten gemeinsam genutzt.</p>
-      <div class="tip"><strong>Workflow:</strong> Im Playground gestalten &rarr; mit verschiedenen LLMs testen &rarr;
+      <div class="tip"><strong>Workflow:</strong> Im Assistenten gestalten &rarr; mit verschiedenen LLMs testen &rarr;
         Prompts iterieren &rarr; als Workflow speichern &rarr; Zeitplan hinzuf&uuml;gen.</div>
       <h3>Token- &amp; Kostenstatistiken</h3>
       <p>Im Agent Inspector erscheint ein Live-Token-Z&auml;hler f&uuml;r Prompt-Token, Completion-Token, Live-Modellpreise
@@ -1631,7 +1630,7 @@ Schritt 3: Temperatur-Liniendiagramm aus ${tool_result} erstellen</pre>
       <p>TealKit ist <strong>vollst&auml;ndig kostenlos</strong> &mdash; alle Funktionen stehen jedem Nutzer ohne Kauf
         zur Verf&uuml;gung.</p>
       <ul>
-        <li>Playground &mdash; unbegrenzte interaktive Sitzungen</li>
+        <li>Assistent &mdash; unbegrenzte interaktive Sitzungen</li>
         <li>Workflows &mdash; erstellen, planen, starten, Ergebnisse ansehen</li>
         <li>Alle integrierten MCP-Werkzeuge (Websuche, Wetter, Rechner, Standort, Dokumentensuche, Website-Suche, SSH,
           Home Assistant, Diagramme, PDF, Mermaid)</li>

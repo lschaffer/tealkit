@@ -394,7 +394,7 @@
             <li style="margin-bottom:.2rem"><a href="#skills-store">3.8 &nbsp; Skills Store</a></li>
           </ol>
         </li>
-        <li><a href="#playground">Playground</a></li>
+        <li><a href="#assistant">Assistant</a></li>
         <li><a href="#workflows">workflows</a></li>
         <li><a href="#tools-reference">Tools Reference</a></li>
         <li><a href="#advanced">Advanced Topics</a>
@@ -420,7 +420,7 @@
         retrieve data, execute code, control services, and produce files.</p>
       <p>Key capabilities:</p>
       <ul>
-        <li><strong>Playground</strong> &mdash; an interactive chat for testing prompts, tools, and system prompts
+        <li><strong>Assistant</strong> &mdash; an interactive chat for testing prompts, tools, and system prompts
           before automating them</li>
         <li><strong>workflows</strong> &mdash; saved workflows that run on a cron schedule, on demand, or chained after
           another workflow</li>
@@ -443,14 +443,14 @@
     <section id="home">
       <h2>2 &nbsp; Home Screen</h2>
       <figure><img src="images/Screenshot_20260514_114559.jpg" alt="TealKit home screen" />
-        <figcaption>TealKit home screen &mdash; quick access to Playground and workflows</figcaption>
+        <figcaption>TealKit home screen &mdash; quick access to Assistant and workflows</figcaption>
       </figure>
-      <p>The home screen is the starting point. From here you can open the <strong>Playground</strong> for interactive
+      <p>The home screen is the starting point. From here you can open the <strong>Assistant</strong> for interactive
         sessions, navigate to the <strong>workflows</strong> list to manage your automated workflows, or open
         <strong>Settings</strong> to configure LLMs, data sources, and integrations.
       </p>
       <p>The top bar shows a connection indicator for <strong>Server Mode</strong> (cloud icon) and a shortcut to
-        Settings (gear icon). The <strong>Playground</strong> button opens the configuration screen where you choose
+        Settings (gear icon). The <strong>Assistant</strong> button opens the interactive workspace where you choose
         tools, system prompt, and LLM before starting a chat session.</p>
     </section>
 
@@ -471,7 +471,7 @@
         <li>Enter the server URL and your credentials in <em>Settings &rarr; Server Mode</em></li>
         <li>Once connected, workflows are synced to the server and executed there on schedule</li>
         <li>Results are pushed back to the app in real time</li>
-        <li>Saved Playground setups and Coding/Execution limits are automatically stored in the server's SQLite (<code>sqlite_vector</code>) database, enabling seamless configuration sharing across different devices connected to the same server</li>
+        <li>Saved Assistant setups and Coding/Execution limits are automatically stored in the server's SQLite (<code>sqlite_vector</code>) database, enabling seamless configuration sharing across different devices connected to the same server</li>
       </ul>
       <h4>API key configuration</h4>
       <p>When running the server, set the <code>TEALKIT_API_KEY</code> environment variable to protect endpoints with
@@ -631,19 +631,19 @@ TEALKIT_API_KEY=["key_a","key_b"]</pre>
       <p>Enable the <strong>SLM (Small Language Model)</strong> checkbox to activate a compact system prompt that
         instructs small models to call tools immediately rather than explaining their plan.</p>
       <h4>Thinking / Reasoning toggle</h4>
-      <p>In the <strong>Playground</strong> Advanced Settings and the <strong>Workflow Editor</strong> LLM section, a
+      <p>In the <strong>Assistant</strong> Advanced Settings and the <strong>Workflow Editor</strong> LLM section, a
         <strong>Thinking / Reasoning</strong> toggle activates extended reasoning for models that support it (e.g.
         Claude 3.7 Sonnet with extended thinking, o3-mini with reasoning effort). When enabled, the
         <code>thinking: true</code> parameter is passed in the LLM request.
       </p>
       <h4>Native tool calling (Ollama)</h4>
       <p>When <strong>Ollama</strong> is selected as the LLM provider, a <strong>Use native tool calling</strong> toggle
-        appears in the Playground and Workflow Editor. When enabled, TealKit uses Ollama&rsquo;s native <code>tools</code>
+        appears in the Assistant and Workflow Editor. When enabled, TealKit uses Ollama&rsquo;s native <code>tools</code>
         API instead of text-based tool injection. This improves reliability and enables structured tool calls with
         models that support <em>function calling</em> natively (e.g. Qwen2.5, Mistral, Llama 3.1 or newer). Disable this
         if your model does not support native tool calling or if you prefer the text-based approach.</p>
       <h4>Multi-Modal Model override</h4>
-      <p>The <strong>Multi-Modal Model</strong> switch (available in LLM settings, Playground overrides, and workflow configurations) lets you explicitly declare whether a model should accept multimodal inputs (such as image attachments). When disabled, the attachment button in the chat interface is hidden. The default value is automatically detected based on the selected model name, but you can override this setting manually at any time.</p>
+      <p>The <strong>Multi-Modal Model</strong> switch (available in LLM settings, Assistant overrides, and workflow configurations) lets you explicitly declare whether a model should accept multimodal inputs (such as image attachments). When disabled, the attachment button in the chat interface is hidden. The default value is automatically detected based on the selected model name, but you can override this setting manually at any time.</p>
       <h4>Model prefetching & autocomplete</h4>
       <p>For providers like Ollama, OpenAI, OpenAI-compatible, and Mistral, you can fetch the list of available models directly from the server. Tap the <strong>Fetch Models</strong> button under the model input field to prefetch and populate the autocomplete dropdown list with the actual models available on your configured endpoint.</p>
       <h4>Improved attachment handling & fallbacks</h4>
@@ -944,7 +944,7 @@ TEALKIT_API_KEY=["key_a","key_b"]</pre>
 
       <h3>Using Skills</h3>
       <ul>
-        <li><strong>In the Playground</strong> &mdash; tap the skill chip to apply a skill. The skill content is injected into the LLM context. Combined with Python Tools (<code>py_bridge</code>), the LLM can execute Python code from skill instructions using the <code>run_python</code> tool.</li>
+        <li><strong>In the Assistant</strong> &mdash; tap the skill chip to apply a skill. The skill content is injected into the LLM context. Combined with Python Tools (<code>py_bridge</code>), the LLM can execute Python code from skill instructions using the <code>run_python</code> tool.</li>
         <li><strong>In Workflows</strong> &mdash; assign a skill to any agent in the agent editor. The skill ID is persisted in the workflow JSON.</li>
         <li><strong>Export</strong> &mdash; tap a skill and choose Export to save it as a <code>.md</code> file.</li>
         <li><strong>Delete</strong> &mdash; long-press or swipe to remove a skill from the store.</li>
@@ -953,40 +953,39 @@ TEALKIT_API_KEY=["key_a","key_b"]</pre>
       <div class="tip"><strong>Tip:</strong> Skills are stored persistently in SQLite (<code>mobile_ai_agent.sqlite</code> locally, <code>tealkit_server.sqlite</code> on Server). They survive app restarts and sync between client and server in Server Mode.</div>
     </section>
 
-    <section id="playground">
-      <h2>4 &nbsp; Playground</h2>
-      <p>The Playground is an interactive chat for testing prompts, tools, system prompts, and <strong>skills</strong> before turning them into automated workflows. Apply imported skills via the skill chip to give the LLM domain-specific instructions.</p>
-        automated workflows.</p>
+    <section id="assistant">
+      <h2>4 &nbsp; Assistant</h2>
+      <p>The Assistant is an interactive chat for testing prompts, tools, system prompts, and <strong>skills</strong> before turning them into automated workflows. Apply imported skills via the skill chip to give the LLM domain-specific instructions.</p>
       <div class="screenshots-row">
-        <figure><img src="images/playground/Screenshot_20260514_155926.jpg" alt="Playground setup" />
-          <figcaption>Playground &mdash; configuration screen</figcaption>
+        <figure><img src="images/playground/Screenshot_20260514_155926.jpg" alt="Assistant setup" />
+          <figcaption>Assistant &mdash; configuration screen</figcaption>
         </figure>
-        <figure><img src="images/playground/Screenshot_20260514_155942.jpg" alt="Playground chat" />
-          <figcaption>Playground &mdash; active chat session</figcaption>
+        <figure><img src="images/playground/Screenshot_20260514_155942.jpg" alt="Assistant chat" />
+          <figcaption>Assistant &mdash; active chat session</figcaption>
         </figure>
-        <figure><img src="images/playground/Screenshot_20260514_155958.jpg" alt="Playground tools" />
-          <figcaption>Playground &mdash; tool selection</figcaption>
+        <figure><img src="images/playground/Screenshot_20260514_155958.jpg" alt="Assistant tools" />
+          <figcaption>Assistant &mdash; tool selection</figcaption>
         </figure>
-        <figure><img src="images/playground/Screenshot_20260514_160010.jpg" alt="Playground system prompt" />
-          <figcaption>Playground &mdash; system prompt</figcaption>
+        <figure><img src="images/playground/Screenshot_20260514_160010.jpg" alt="Assistant system prompt" />
+          <figcaption>Assistant &mdash; system prompt</figcaption>
         </figure>
       </div>
       <div class="screenshots-row">
-        <figure><img src="images/playground/Screenshot_20260514_160039.jpg" alt="Playground advanced" />
-          <figcaption>Playground &mdash; advanced LLM settings</figcaption>
+        <figure><img src="images/playground/Screenshot_20260514_160039.jpg" alt="Assistant advanced" />
+          <figcaption>Assistant &mdash; advanced LLM settings</figcaption>
         </figure>
-        <figure><img src="images/playground/Screenshot_20260514_160049.jpg" alt="Playground LLM selector" />
-          <figcaption>Playground &mdash; LLM selector (LLM 1 / LLM 2 / Custom)</figcaption>
+        <figure><img src="images/playground/Screenshot_20260514_160049.jpg" alt="Assistant LLM selector" />
+          <figcaption>Assistant &mdash; LLM selector (LLM 1 / LLM 2 / Custom)</figcaption>
         </figure>
-        <figure><img src="images/playground/Screenshot_20260514_160104.jpg" alt="Playground initial input" />
-          <figcaption>Playground &mdash; initial input</figcaption>
+        <figure><img src="images/playground/Screenshot_20260514_160104.jpg" alt="Assistant initial input" />
+          <figcaption>Assistant &mdash; initial input</figcaption>
         </figure>
-        <figure><img src="images/playground/Screenshot_20260514_160112.jpg" alt="Playground save as workflow" />
-          <figcaption>Playground &mdash; save as workflow</figcaption>
+        <figure><img src="images/playground/Screenshot_20260514_160112.jpg" alt="Assistant save as workflow" />
+          <figcaption>Assistant &mdash; save as workflow</figcaption>
         </figure>
       </div>
-      <figure><img src="images/playground/Screenshot_20260514_160131.jpg" alt="Playground extra" />
-        <figcaption>Playground &mdash; additional options</figcaption>
+      <figure><img src="images/playground/Screenshot_20260514_160131.jpg" alt="Assistant extra" />
+        <figcaption>Assistant &mdash; additional options</figcaption>
       </figure>
       <h3>Configuration options</h3>
       <ul>
@@ -1006,10 +1005,10 @@ TEALKIT_API_KEY=["key_a","key_b"]</pre>
       </ul>
       <h3>Saving and converting</h3>
       <p>Tap the bookmark icon to save the current setup as a reusable configuration. Tap <strong>Save as workflow</strong>
-        to create a scheduled workflow from the current Playground setup.
+        to create a scheduled workflow from the current Assistant setup.
       </p>
       <p><em>Note:</em> In Local Mode, saved configurations are stored locally on your device's storage. In Server Mode, they are stored on the remote server's database and shared among all connected devices.</p>
-      <div class="tip"><strong>Workflow:</strong> Design in Playground &rarr; test with different LLMs &rarr; iterate on
+      <div class="tip"><strong>Workflow:</strong> Design in Assistant &rarr; test with different LLMs &rarr; iterate on
         prompts &rarr; save as workflow &rarr; add schedule.</div>
       <h3>Token &amp; cost statistics</h3>
       <p>A live token counter appears in the Agent Inspector. It tracks prompt tokens, completion tokens, live model pricing,
@@ -1379,7 +1378,7 @@ TEALKIT_API_KEY=["key_a","key_b"]</pre>
       </div>
       <p>Prompt Splitting breaks a single workflow's prompt into sequential steps separated by <code>++#++</code>. Use
         <code>${tool_result}</code> in a later step to inject raw tool output from the previous step. Free
-        &mdash; works in Playground, scheduled workflows, and Server Mode.
+        &mdash; works in Assistant, scheduled workflows, and Server Mode.
       </p>
       <h4>Example &mdash; weather chart</h4>
       <pre>Step 1: Get my current location
@@ -1593,7 +1592,7 @@ Step 3: Create a temperature line chart from ${tool_result}</pre>
       <h3>Can TealKit run with smaller models on limited hardware?</h3>
       <p>Yes. TealKit supports SLMs through <strong>Ollama</strong>, <strong>LM Studio</strong>, or any
         OpenAI-compatible local endpoint. Enable <strong>SLM mode</strong> and <strong>Chat mode</strong> for text-only
-        tasks. Use the Playground to find the right model before scheduling.</p>
+        tasks. Use the Assistant to find the right model before scheduling.</p>
       <h3>My scheduled workflow with an embedded model did not run on Android when the app was closed</h3>
       <p>This is expected. Embedded models require the app to be open. When Android kills the app, the background alarm
         cannot load the on-device model and sends a tap-to-open notification instead. For unattended execution use a
@@ -1617,7 +1616,7 @@ Step 3: Create a temperature line chart from ${tool_result}</pre>
       <p>TealKit is <strong>completely free</strong> &mdash; all features are available to every user with no purchase
         required.</p>
       <ul>
-        <li>Playground &mdash; unlimited interactive sessions</li>
+        <li>Assistant &mdash; unlimited interactive sessions</li>
         <li>workflows &mdash; create, schedule, run, view results</li>
         <li>All built-in MCP tools (Web Search, Weather, Calculator, Location, Document Search, Website Search, SSH,
           Home Assistant, Charts, PDF, Mermaid)</li>
