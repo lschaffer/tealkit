@@ -134,6 +134,7 @@ Inspect repositories, analyze project architecture, run workspace tools, and pla
 | **Toolchain Audit & Implementation Plan** — Inspecting host build requirements, detecting missing dependencies, and proposing next steps | ![Desktop Coding Assistant — Toolchain Audit](https://lschaffer.github.io/tealkit/images/repo/desktop_coder/desktop_coder_impl1.png) |
 | **Autonomous Setup & Build Verification** — Installing/verifying toolchains, fetching submodules, applying fixes, and smoke-testing builds across 250+ tool calls | ![Desktop Coding Assistant — Build Verification](https://lschaffer.github.io/tealkit/images/repo/desktop_coder/desktop_coder_impl2.png) |
 | **Human-in-the-Loop File Edits** — Interactive `Accept` / `Deny` / `Always Allow` approval for `fs_replace_text` with full arguments and live Agent Inspector logs | ![Desktop Coding Assistant — Human-in-the-Loop Approval](https://lschaffer.github.io/tealkit/images/repo/desktop_coder/desktop_coder_impl3.png) |
+| **Built-In Git Diff UI (Side-by-Side / Inline / Source + Diff)** — Resizable `Git Diff` / `Agent Inspector` panel with live changed-file counts, branch status, stage/discard actions, and fullscreen Side-by-Side diff modal | ![Desktop Coding Assistant — Git Diff UI](https://lschaffer.github.io/tealkit/images/repo/desktop_coder/desktop_coder_impl4_gitui_diff.png) |
 
 ### ✏️ Workflow Editor
 
