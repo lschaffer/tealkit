@@ -1436,6 +1436,22 @@
     llmModal.classList.remove('hidden');
   });
 
+  if (llmInputProvider) {
+    llmInputProvider.addEventListener('change', () => {
+      const p = llmInputProvider.value;
+      if (llmInputModel) llmInputModel.value = '';
+      if (p === 'hetzner') {
+        if (llmInputBaseUrl) llmInputBaseUrl.value = 'https://inference.hetzner.com/v1';
+      } else if (p === 'melious') {
+        if (llmInputBaseUrl) llmInputBaseUrl.value = 'https://api.melious.ai/v1';
+      } else if (p === 'mistral') {
+        if (llmInputBaseUrl && !llmInputBaseUrl.value.trim()) {
+          llmInputBaseUrl.value = 'https://api.mistral.ai/v1';
+        }
+      }
+    });
+  }
+
   if (llmBtnLoadModels) {
     llmBtnLoadModels.addEventListener('click', () => {
       llmModelsStatus.textContent = 'Fetching available models from provider...';
@@ -2067,11 +2083,16 @@ system_prompt: |
         </div>
         <div class="card-actions">
           <button class="card-action-btn open-memory-btn" data-path="${escapeHtml(a.path)}">📄 Open Archive</button>
+          <button class="card-action-btn danger-btn delete-memory-btn" data-path="${escapeHtml(a.path)}" title="Delete this memory archive file">🗑 Delete</button>
         </div>
       `;
 
       card.querySelector('.open-memory-btn').addEventListener('click', () => {
         vscode.postMessage({ type: 'open_file', filePath: a.path });
+      });
+
+      card.querySelector('.delete-memory-btn').addEventListener('click', () => {
+        vscode.postMessage({ type: 'delete_memory_archive', filePath: a.path });
       });
 
       memoryListEl.appendChild(card);

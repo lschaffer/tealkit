@@ -22,6 +22,7 @@ class SessionData {
   final String? llmProvider;
   final String? llmModel;
   final List<ChatMessage> messages;
+  final List<EpisodicMemoryEntry> episodicMemories;
 
   SessionData({
     this.version = '1.0',
@@ -34,6 +35,7 @@ class SessionData {
     this.llmProvider,
     this.llmModel,
     required this.messages,
+    this.episodicMemories = const [],
   });
 
   Map<String, dynamic> toJson() => {
@@ -47,10 +49,21 @@ class SessionData {
     if (llmProvider != null) 'llmProvider': llmProvider,
     if (llmModel != null) 'llmModel': llmModel,
     'messages': messages.map((m) => m.toJson()).toList(),
+    if (episodicMemories.isNotEmpty)
+      'episodicMemories': episodicMemories.map((e) => e.toJson()).toList(),
   };
 
   factory SessionData.fromJson(Map<String, dynamic> json) {
     final rawMsgs = (json['messages'] as List?) ?? [];
+    final rawMemories = (json['episodicMemories'] as List?) ?? [];
+    final parsedMemories = <EpisodicMemoryEntry>[];
+    for (final item in rawMemories) {
+      if (item is Map<String, dynamic>) {
+        try {
+          parsedMemories.add(EpisodicMemoryEntry.fromJson(item));
+        } catch (_) {}
+      }
+    }
     return SessionData(
       version: json['version'] as String? ?? '1.0',
       id: json['id'] as String? ?? DateTime.now().millisecondsSinceEpoch.toString(),
@@ -65,6 +78,7 @@ class SessionData {
           .whereType<Map<String, dynamic>>()
           .map((e) => ChatMessage.fromJson(e))
           .toList(),
+      episodicMemories: parsedMemories,
     );
   }
 }
@@ -94,9 +108,17 @@ class SessionService extends ChangeNotifier {
   int _maxReloadMessages = 100;
 
   String? _activeSessionFilePath;
+  int _activeSessionMessageCount = 0;
   String? _appDocumentsSessionsDir;
   bool _isSaving = false;
   bool _pendingSave = false;
+
+  /// Detaches the active auto-save file path so a newly initialized or cleared
+  /// Assistant screen never overwrites a previous session file on disk.
+  void resetActiveSession() {
+    _activeSessionFilePath = null;
+    _activeSessionMessageCount = 0;
+  }
 
   static bool get _isMobilePlatform =>
       !kIsWeb && (Platform.isAndroid || Platform.isIOS);
@@ -199,6 +221,7 @@ class SessionService extends ChangeNotifier {
     }
 
     _activeSessionFilePath = file.path;
+    _activeSessionMessageCount = session.messages.length;
     return file;
   }
 
@@ -212,6 +235,7 @@ class SessionService extends ChangeNotifier {
     final json = jsonDecode(content) as Map<String, dynamic>;
     final session = SessionData.fromJson(json);
     _activeSessionFilePath = file.path;
+    _activeSessionMessageCount = session.messages.length;
     return session;
   }
 
@@ -369,12 +393,13 @@ class SessionService extends ChangeNotifier {
     return files.first;
   }
 
-  /// Trigger auto-save of current session messages.
+  /// Trigger auto-save of current session messages (and optional episodic memory archives).
   Future<void> autoSaveSession({
     required List<ChatMessage> messages,
     required String mode,
     required String? llmModel,
     String? workspaceDirectory,
+    List<EpisodicMemoryEntry> episodicMemories = const [],
   }) async {
     await init();
     if (!_autoSaveEnabled || messages.isEmpty) return;
@@ -391,6 +416,17 @@ class SessionService extends ChangeNotifier {
         dir.createSync(recursive: true);
       }
 
+      final session = SessionData(
+        id: const Uuid().v4(),
+        title: mode == 'code' ? 'TealKit Coding Session' : 'TealKit Assistant Session',
+        mode: mode,
+        createdAt: DateTime.now(),
+        updatedAt: DateTime.now(),
+        llmModel: llmModel,
+        messages: messages,
+        episodicMemories: episodicMemories,
+      );
+
       bool needsRotation = false;
       if (_activeSessionFilePath != null) {
         final existingFile = File(_activeSessionFilePath!);
@@ -401,9 +437,29 @@ class SessionService extends ChangeNotifier {
         if (!p.equals(activeDir, targetDir)) {
           needsRotation = true;
         } else if (existingFile.existsSync()) {
+          final existingBytes = existingFile.lengthSync();
           final maxBytes = _maxSessionSizeMb * 1024 * 1024;
-          if (existingFile.lengthSync() >= maxBytes) {
+          if (existingBytes >= maxBytes) {
             needsRotation = true;
+          } else {
+            // Shrink-protection guard: never clobber a larger existing session file
+            // (e.g. after a UI reset/clear or 2-message error turn). Rotate to a new
+            // timestamped file instead so the previous session stays intact on disk.
+            final newBytes = utf8.encode(jsonEncode(session.toJson())).length;
+            final shrankDramatically =
+                existingBytes > 4096 && newBytes < (existingBytes * 0.5);
+            final messageCountDropped =
+                _activeSessionMessageCount >= 6 &&
+                messages.length < (_activeSessionMessageCount ~/ 2) &&
+                episodicMemories.isEmpty;
+            if (shrankDramatically || messageCountDropped) {
+              log.warning(
+                '[SessionService] Rotating session file instead of overwriting '
+                '$_activeSessionFilePath ($existingBytes B -> $newBytes B, '
+                '$_activeSessionMessageCount -> ${messages.length} msgs)',
+              );
+              needsRotation = true;
+            }
           }
         }
       }
@@ -419,16 +475,6 @@ class SessionService extends ChangeNotifier {
         _activeSessionFilePath = p.join(dirPath, fileName);
       }
 
-      final session = SessionData(
-        id: const Uuid().v4(),
-        title: mode == 'code' ? 'TealKit Coding Session' : 'TealKit Assistant Session',
-        mode: mode,
-        createdAt: DateTime.now(),
-        updatedAt: DateTime.now(),
-        llmModel: llmModel,
-        messages: messages,
-      );
-
       await saveSession(session, _activeSessionFilePath!);
       _pruneOldSessionFiles(dirPath);
     } catch (e) {
@@ -442,6 +488,7 @@ class SessionService extends ChangeNotifier {
           mode: mode,
           llmModel: llmModel,
           workspaceDirectory: workspaceDirectory,
+          episodicMemories: episodicMemories,
         );
       }
     }

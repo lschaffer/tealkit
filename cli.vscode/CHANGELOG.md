@@ -2,6 +2,25 @@
 
 All notable changes to the TealKit Coder extension will be documented in this file.
 
+## 0.1.22
+
+### Per-File Episodic Memory Delete (`tealkit_cli` 1.4.18)
+
+- **Memory Tab — Delete Individual Archive Files**:
+  - Added a **`🗑 Delete`** button on every episodic memory archive card (with modal confirmation and safe path validation inside `.tealkit/memory/` and `.tealkitcoder/memory/`) so you can remove individual memory files instead of clearing all.
+  - Added `rawMessages` turn-count fallback for seamless compatibility with archives written by TealKit Desktop App.
+- **Bundled `tealkit_cli` 1.4.18**:
+  - Rebuilt bundled `tealkit.exe` and `sqlite3.dll`.
+
+## 0.1.21
+
+### Dedicated EU Sovereign Providers — Hetzner AI & Melious AI (`tealkit_cli` 1.4.17)
+
+- **LLM Profile Editor — EU-First Provider List (`🇪🇺 Hetzner AI`, `🇪🇺 Melious AI`, `🇪🇺 Mistral AI`)**:
+  - Added dedicated **`🇪🇺 Hetzner AI (EU)`** (`https://inference.hetzner.com/v1`) and **`🇪🇺 Melious AI (EU)`** (`https://api.melious.ai/v1`) providers at the top of the provider selector (followed by `🇪🇺 Mistral AI (EU)`, `OpenAI-compatible`, `Google Gemini`, `OpenAI`, `Anthropic Claude`, `Ollama`, etc.), with auto-filled endpoints, live model fetching, and API connection testing.
+- **Bundled `tealkit_cli` 1.4.17**:
+  - Rebuilt bundled `tealkit.exe` with native `hetzner` & `melious` provider resolution and `sqlite3.dll`.
+
 ## 0.1.20
 
 ### Session Retention, Safe Reload Limits & Memory Compression Fixes (`tealkit_cli` 1.4.16, `dart_mcp_core` 1.5.21)

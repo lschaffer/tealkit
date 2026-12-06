@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_ui_mcp/flutter_ui_mcp.dart' hide Agent;
 import 'package:file_picker/file_picker.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import '../config/app_theme.dart';
@@ -19,12 +20,17 @@ import '../providers/sidebar_provider.dart';
 import '../services/assistant_foreground_service.dart';
 import '../services/coding_settings_service.dart';
 import '../services/data_sources_settings_service.dart';
+import '../services/episodic_memory_disk_service.dart';
 import '../services/external_tools_settings_service.dart';
+import '../services/git_service.dart';
 import '../services/github_mcp_library_service.dart';
 import '../services/llm_settings_service.dart' as tk_llm;
 import '../services/skill_def_database_service.dart';
 import '../services/tealkit_database_storage_delegate.dart';
 import '../services/tealkit_tools_builder.dart';
+import '../widgets/coding/coding_right_side_panel.dart';
+import '../widgets/coding/git_diff_dialog.dart';
+import '../widgets/coding/tealkit_memory_archive_dialog.dart';
 import '../widgets/tealkit_assistant_settings_dialog.dart';
 import 'skills_list_screen.dart';
 import 'package:path/path.dart' as p;
@@ -76,11 +82,21 @@ class _PlaygroundScreenState extends ConsumerState<PlaygroundScreen> {
     'list_indexed_pages',
   ];
 
+  static const String _kPrefLastWorkspaceDir = 'coding_last_workspace_dir';
+  static const String _kPrefLastCodingMode = 'coding_last_mode_active';
+  static const String _kPrefLastCodingSubMode = 'coding_last_sub_mode';
+  static const String _kPrefRightPanelWidth = 'coding_right_panel_width';
+
   late final TealKitDatabaseStorageDelegate _storageDelegate;
   late final PlaygroundController _controller;
+  late final GitService _gitService;
   String _workspaceDirectory = Directory.current.path;
   String? _serverCodingRootDir;
   late List<McpLocalTool> _localTools;
+
+  bool _showCodingSidePanel = true;
+  int _rightPanelTabIndex = 0; // 0 = Git Diff (left), 1 = Agent Inspector (right)
+  double _rightPanelWidth = 420.0;
 
   bool get _isDesktopPlatform =>
       !kIsWeb &&
@@ -99,7 +115,9 @@ class _PlaygroundScreenState extends ConsumerState<PlaygroundScreen> {
   @override
   void initState() {
     super.initState();
+    SessionService.instance.resetActiveSession();
     _storageDelegate = TealKitDatabaseStorageDelegate();
+    _gitService = GitService(workspaceDirProvider: () => _workspaceDirectory);
     _refreshTools();
 
     final initialLlm = _storageDelegate.getTealKitLlmConfig();
@@ -123,9 +141,125 @@ class _PlaygroundScreenState extends ConsumerState<PlaygroundScreen> {
     CodingSettingsService.instance.addListener(_onCodingSettingsChanged);
     _controller.addListener(_onControllerChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _syncRemoteCodingWorkspaceIfNeeded();
-      _checkPromptContinueLastSession();
+      unawaited(_restoreLastCodingStateAndInit());
     });
+  }
+
+  Future<void> _restoreLastCodingStateAndInit() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final savedPanelWidth = prefs.getDouble(_kPrefRightPanelWidth);
+      if (savedPanelWidth != null && savedPanelWidth >= 280 && mounted) {
+        setState(() => _rightPanelWidth = savedPanelWidth);
+      }
+
+      if (_isDesktopPlatform && !_isRemoteMobileCoding) {
+        final savedDir = prefs.getString(_kPrefLastWorkspaceDir)?.trim();
+        if (savedDir != null && savedDir.isNotEmpty && Directory(savedDir).existsSync()) {
+          try {
+            Directory.current = Directory(savedDir);
+          } catch (_) {}
+          if (mounted) {
+            setState(() {
+              _workspaceDirectory = savedDir;
+              _controller.workspaceDirectory = savedDir;
+              _refreshTools();
+            });
+          }
+        }
+        final savedSubMode = prefs.getString(_kPrefLastCodingSubMode)?.trim();
+        if (savedSubMode != null &&
+            const ['/code', '/plan', '/ask', '/rag'].contains(savedSubMode)) {
+          _codingSubMode = savedSubMode;
+          _controller.codingSubMode = savedSubMode;
+        }
+        final wasCodingMode = prefs.getBool(_kPrefLastCodingMode) ?? false;
+        if (wasCodingMode && mounted && !_isCodingMode && widget.task == null) {
+          _enterCodingMode(context, showSnackbar: false);
+        }
+      }
+    } catch (_) {}
+
+    await _syncRemoteCodingWorkspaceIfNeeded();
+    await _reloadProjectEpisodicMemory();
+    if (_isCodingMode && _isDesktopPlatform && !_isRemoteMobileCoding) {
+      unawaited(_gitService.refresh());
+    }
+    if (mounted) {
+      await _checkPromptContinueLastSession();
+    }
+  }
+
+  Future<void> _persistCodingWorkspaceState() async {
+    if (!_isDesktopPlatform) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_kPrefLastCodingMode, _isCodingMode);
+      await prefs.setString(_kPrefLastCodingSubMode, _codingSubMode);
+      if (!_isRemoteMobileCoding && _workspaceDirectory.isNotEmpty) {
+        await prefs.setString(_kPrefLastWorkspaceDir, _workspaceDirectory);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _persistRightPanelWidth() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setDouble(_kPrefRightPanelWidth, _rightPanelWidth);
+    } catch (_) {}
+  }
+
+  Future<void> _reloadProjectEpisodicMemory() async {
+    await EpisodicMemoryDiskService.instance.loadIntoStore(
+      _controller.episodicMemoryStore,
+      workspaceDirectory:
+          (_isCodingMode && !_isRemoteMobileCoding) ? _workspaceDirectory : null,
+    );
+  }
+
+  Future<void> _openMemoryArchiveDialog() async {
+    final activeWorkspace =
+        (_isCodingMode && !_isRemoteMobileCoding) ? _workspaceDirectory : null;
+    await EpisodicMemoryDiskService.instance.syncStoreToDisk(
+      _controller.episodicMemoryStore,
+      workspaceDirectory: activeWorkspace,
+      maxFiles: CodingSettingsService.instance.maxSessionFiles,
+    );
+    if (!mounted) return;
+    final storagePath = EpisodicMemoryDiskService.instance.resolveMemoryDirectory(
+      workspaceDirectory: activeWorkspace,
+    );
+    await TealKitMemoryArchiveDialog.show(
+      context,
+      memoryStore: _controller.episodicMemoryStore,
+      storagePath: storagePath,
+      canArchiveCurrent: _controller.messages.isNotEmpty,
+      onArchiveCurrent: () {
+        unawaited(
+          EpisodicMemoryDiskService.instance.archiveCurrentChat(
+            _controller.episodicMemoryStore,
+            _controller.messages,
+            workspaceDirectory: activeWorkspace,
+            maxFiles: CodingSettingsService.instance.maxSessionFiles,
+          ),
+        );
+      },
+      onDeleteEntry: (archiveId) async {
+        await EpisodicMemoryDiskService.instance.deleteEntry(
+          _controller.episodicMemoryStore,
+          archiveId,
+          workspaceDirectory: activeWorkspace,
+        );
+      },
+      onClear: () {
+        unawaited(
+          EpisodicMemoryDiskService.instance.clearAll(
+            _controller.episodicMemoryStore,
+            workspaceDirectory: activeWorkspace,
+          ),
+        );
+      },
+    );
   }
 
   Future<void> _applyInitialTaskWhenReady(WorkflowTask task) async {
@@ -146,6 +280,7 @@ class _PlaygroundScreenState extends ConsumerState<PlaygroundScreen> {
     tk_llm.LlmSettingsService.instance.removeListener(_onTealKitLlmSettingsChanged);
     CodingSettingsService.instance.removeListener(_onCodingSettingsChanged);
     _controller.removeListener(_onControllerChanged);
+    _gitService.dispose();
     _controller.dispose();
     super.dispose();
   }
@@ -441,13 +576,28 @@ class _PlaygroundScreenState extends ConsumerState<PlaygroundScreen> {
     }
 
     if (_controller.messages.isNotEmpty && !_controller.isGenerating) {
+      final activeWorkspace =
+          (_isCodingMode && !_isRemoteMobileCoding) ? _workspaceDirectory : null;
       if (SessionService.instance.autoSaveEnabled) {
         SessionService.instance.autoSaveSession(
           messages: _controller.messages,
           mode: _isCodingMode ? 'code' : (_controller.chatMode ? 'chat' : 'agent'),
           llmModel: _controller.activeLlmConfig.model,
-          workspaceDirectory: _isCodingMode ? _workspaceDirectory : null,
+          workspaceDirectory: activeWorkspace,
+          episodicMemories: _controller.memoryArchive,
         );
+      }
+      if (_controller.memoryArchive.isNotEmpty) {
+        unawaited(
+          EpisodicMemoryDiskService.instance.syncStoreToDisk(
+            _controller.episodicMemoryStore,
+            workspaceDirectory: activeWorkspace,
+            maxFiles: CodingSettingsService.instance.maxSessionFiles,
+          ),
+        );
+      }
+      if (_isCodingMode && _isDesktopPlatform && !_isRemoteMobileCoding) {
+        _gitService.scheduleRefresh();
       }
     }
   }
@@ -480,6 +630,7 @@ class _PlaygroundScreenState extends ConsumerState<PlaygroundScreen> {
       llmProvider: activeConfig.provider.name,
       llmModel: activeConfig.model,
       messages: List.from(messages),
+      episodicMemories: List.from(_controller.memoryArchive),
     );
 
     final defaultDir = sessionService.resolveSessionsDirectory(
@@ -571,6 +722,12 @@ class _PlaygroundScreenState extends ConsumerState<PlaygroundScreen> {
         maxTokens: CodingSettingsService.instance.compressionThreshold,
       );
       _controller.loadMessages(trimmed, clearExisting: true);
+      if (session.episodicMemories.isNotEmpty) {
+        _controller.episodicMemoryStore.loadEntries(
+          session.episodicMemories,
+          replace: true,
+        );
+      }
       if (mounted) {
         final msg = trimmed.length < session.messages.length
             ? 'Restored last ${trimmed.length} of ${session.messages.length} messages (older turns trimmed)'
@@ -613,6 +770,12 @@ class _PlaygroundScreenState extends ConsumerState<PlaygroundScreen> {
         maxTokens: CodingSettingsService.instance.compressionThreshold,
       );
       _controller.loadMessages(trimmed, clearExisting: true);
+      if (session.episodicMemories.isNotEmpty) {
+        _controller.episodicMemoryStore.loadEntries(
+          session.episodicMemories,
+          replace: true,
+        );
+      }
       if (mounted) {
         final msg = trimmed.length < session.messages.length
             ? 'Continued ${p.basename(lastFile.path)}: last ${trimmed.length} of ${session.messages.length} messages (older turns trimmed)'
@@ -741,6 +904,8 @@ class _PlaygroundScreenState extends ConsumerState<PlaygroundScreen> {
     setState(() {
       _isCodingMode = false;
     });
+    unawaited(_persistCodingWorkspaceState());
+    unawaited(_reloadProjectEpisodicMemory());
     if (showSnackbar && mounted) {
       final l = L.of(context);
       ScaffoldMessenger.of(context).showSnackBar(
@@ -773,6 +938,11 @@ class _PlaygroundScreenState extends ConsumerState<PlaygroundScreen> {
     setState(() {
       _isCodingMode = true;
     });
+    unawaited(_persistCodingWorkspaceState());
+    unawaited(_reloadProjectEpisodicMemory());
+    if (_isDesktopPlatform && !_isRemoteMobileCoding) {
+      unawaited(_gitService.refresh());
+    }
     if (showSnackbar && mounted) {
       final l = L.of(context);
       ScaffoldMessenger.of(context).showSnackBar(
@@ -806,8 +976,10 @@ class _PlaygroundScreenState extends ConsumerState<PlaygroundScreen> {
   }
 
   void _applyCodingSubMode(String mode) {
+    _codingSubMode = mode;
     _controller.codingSubMode = mode;
     _controller.workspaceDirectory = _workspaceDirectory;
+    unawaited(_persistCodingWorkspaceState());
 
     final isWin = Platform.isWindows;
     final osNotice = _isRemoteMobileCoding
@@ -1544,6 +1716,11 @@ class _PlaygroundScreenState extends ConsumerState<PlaygroundScreen> {
                     _refreshTools();
                   });
                   _applyCodingSubMode(_codingSubMode);
+                  unawaited(_persistCodingWorkspaceState());
+                  unawaited(_reloadProjectEpisodicMemory());
+                  if (_isDesktopPlatform && !_isRemoteMobileCoding) {
+                    unawaited(_gitService.refresh());
+                  }
                 }
               },
               child: Container(
@@ -2602,14 +2779,15 @@ class _PlaygroundScreenState extends ConsumerState<PlaygroundScreen> {
       ),
     );
 
-    return Theme(
-      data: tealKitTheme,
-      child: McpPlayground(
+    final useCodingSidePanel =
+        _isCodingMode && isDesktop && !isRemoteServerMode;
+
+    final mcpPlayground = McpPlayground(
         controller: _controller,
         storageDelegate: _storageDelegate,
         customLocalTools: _localTools,
         showDrawer: false, // Prevents internal drawer; hamburger toggles TealKit's main sidebar!
-        showAgentInspector: true,
+        showAgentInspector: !useCodingSidePanel,
         enableLogging: true,
         showSystemPromptTemplates: false,
         showWorkflowActions: false,
@@ -2779,10 +2957,111 @@ class _PlaygroundScreenState extends ConsumerState<PlaygroundScreen> {
                   icon: const Icon(Icons.bolt_outlined),
                   onPressed: () => _openSkillsPicker(ctx, controller),
                 ),
+
+                // 3b. Episodic Memory Archive (project .tealkit/memory in Coding Mode)
+                IconButton(
+                  tooltip: 'Episodic Memory Archive',
+                  icon: const Icon(Icons.psychology_outlined),
+                  onPressed: _openMemoryArchiveDialog,
+                ),
+
+                // 3c. Coding Mode Git Diff quick pill + Side Panel toggle (desktop Coding Mode only)
+                if (useCodingSidePanel) ...[
+                  ListenableBuilder(
+                    listenable: _gitService,
+                    builder: (context, _) {
+                      if (!_gitService.isGitRepo) return const SizedBox.shrink();
+                      final count = _gitService.changedFileCount;
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: const Color(0xFFFB923C),
+                            side: BorderSide(
+                              color: const Color(0xFFFB923C).withValues(alpha: 0.55),
+                            ),
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
+                            minimumSize: const Size(0, 32),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          icon: const Icon(Icons.difference_outlined, size: 15),
+                          label: Text(
+                            count > 0 ? 'Show Diff ($count)' : 'Show Diff',
+                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                          ),
+                          onPressed: () => GitDiffDialog.show(
+                            ctx,
+                            gitService: _gitService,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                  IconButton(
+                    tooltip: _showCodingSidePanel
+                        ? 'Hide Git Diff / Inspector Panel'
+                        : 'Show Git Diff / Inspector Panel',
+                    icon: Icon(
+                      _showCodingSidePanel
+                          ? Icons.view_sidebar_rounded
+                          : Icons.view_sidebar_outlined,
+                      color: _showCodingSidePanel ? const Color(0xFFFB923C) : null,
+                    ),
+                    onPressed: () {
+                      setState(() => _showCodingSidePanel = !_showCodingSidePanel);
+                    },
+                  ),
+                ],
               ],
 
               // 4. Default Playground actions (Clear, Settings, Inspector toggle)
               ...actions.defaultActionWidgets,
+            ],
+          );
+        },
+      );
+
+    if (!useCodingSidePanel) {
+      return Theme(data: tealKitTheme, child: mcpPlayground);
+    }
+
+    return Theme(
+      data: tealKitTheme,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final maxPanelWidth = (constraints.maxWidth * 0.65).clamp(320.0, 900.0);
+          final effectiveWidth = _rightPanelWidth.clamp(320.0, maxPanelWidth);
+          return Row(
+            children: [
+              Expanded(child: mcpPlayground),
+              if (_showCodingSidePanel) ...[
+                VerticalResizeSplitter(
+                  onDragDelta: (dx) {
+                    setState(() {
+                      _rightPanelWidth =
+                          (_rightPanelWidth - dx).clamp(320.0, maxPanelWidth);
+                    });
+                  },
+                  onDragEnd: () => unawaited(_persistRightPanelWidth()),
+                ),
+                CodingRightSidePanel(
+                  width: effectiveWidth,
+                  controller: _controller,
+                  gitService: _gitService,
+                  activeTabIndex: _rightPanelTabIndex,
+                  onTabChanged: (idx) {
+                    setState(() => _rightPanelTabIndex = idx);
+                    if (idx == 0) {
+                      unawaited(_gitService.refresh());
+                    }
+                  },
+                  onClose: () => setState(() => _showCodingSidePanel = false),
+                  onShowDiffDialog: () => GitDiffDialog.show(
+                    context,
+                    gitService: _gitService,
+                  ),
+                ),
+              ],
             ],
           );
         },

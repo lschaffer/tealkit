@@ -14,8 +14,14 @@ This file tracks release changes by version.
 - **Core Engine & Desktop UI Performance (`dart_mcp_core: ^1.5.21`, `flutter_ui_mcp_core` / `flutter_ui_mcp`)**:
   - **Context Compression & Episodic Memory Safety (`dart_mcp_core 1.5.21`)**: Capped `RetrieveMemoryTool` output and excluded nested `retrieve_memory` results from archives (preventing exponential context blowups / HTTP 413), fixed single-turn `ContextCompressor` splitting to eliminate `0 turns archived` spam, and added retention limits for episodic memory archives.
   - **Desktop GPU & Long-Session UI Optimization (`flutter_ui_mcp*`)**: Isolated 60 FPS spinners/typing indicators, chat list, and `AgentInspector` with `RepaintBoundary` (eliminating 70–90% idle integrated GPU load while thinking), switched chat rendering to lazy `ListView.builder`, and throttled streaming notifications.
-- **TealKit CLI (`v1.4.16`) & VS Code Extension (`v0.1.20`)**:
-  - Shipped `tealkit_cli` `1.4.16` (`tealkit_cli_setup.zip`) and `tealkit-vscode` `0.1.20` (`tealkit-vscode-0.1.20.vsix`) bundling `dart_mcp_core 1.5.21` and the new **Max Session Files** & **Max Reload Messages** settings.
+- **Coding Mode Git Diff UI, Resizable Right Panel, Project Episodic Memory & Workspace Persistence**:
+  - Added a dedicated **Git Diff UI** in desktop **Coding Mode** (tabbed right panel with **Git Diff** on the left tab and **Agent Inspector** on the right tab, draggable vertical resize splitter, branch status, stage/unstage/discard, `Source + Diff` / `Inline` / `Side-by-Side` viewer, and top-bar **`Show Diff (N)`** modal).
+  - Added ThiesCoder-style **Episodic Memory Archive** dialog with individual `.json` files stored in `<project>/.tealkit/memory/` (Coding Mode) / `~/.tealkit/memory/` (Assistant Mode), **Archive Current Chat**, and **per-file delete** (in both TealKit App and `cli.vscode` `v0.1.22`).
+  - Preserved desktop `PlaygroundScreen` state across sidebar tab switches (`IndexedStack`), added shrink-protection in `SessionService` so a short error turn can never overwrite a larger session file, and persisted last project workspace folder + Coding Mode across app restarts.
+  - Accelerated WSL2 Linux builds (`scripts/build-linux.sh`) via automatic `rsync` staging to native Linux ext4.
+- **Dedicated EU Sovereign Providers (`🇪🇺 Hetzner AI` & `🇪🇺 Melious AI`) & EU-First Provider Order (App, CLI `v1.4.18` & VS Code `v0.1.22`)**:
+  - Added dedicated **`Hetzner AI`** (`https://inference.hetzner.com/v1`) and **`Melious AI`** (`https://api.melious.ai/v1`) providers with crisp vector EU flags at the top of the LLM Provider dropdown alongside **`Mistral AI`**, followed by `OpenAI-compatible`, `Google Gemini`, `OpenAI`, `Anthropic Claude`, `Ollama (local)`, and `Embedded (on-device)` (Mobile & Desktop Full editions only).
+  - Shipped `tealkit_cli` `1.4.18` (`tealkit_cli_setup.zip`) and `tealkit-vscode` `0.1.22` (`tealkit-vscode-0.1.22.vsix`) bundling `dart_mcp_core 1.5.21`.
 
 ---
 

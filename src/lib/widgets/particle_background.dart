@@ -44,8 +44,7 @@ class _ParticleBackgroundState extends State<ParticleBackground> with SingleTick
   }
 
   void _updateAnimationState() {
-    final width = MediaQuery.sizeOf(context).width;
-    final shouldAnimate = widget.animate || width > 1200;
+    final shouldAnimate = widget.animate;
     if (shouldAnimate) {
       if (!_controller.isAnimating) {
         _controller.repeat();
@@ -79,7 +78,6 @@ class _ParticleBackgroundState extends State<ParticleBackground> with SingleTick
       if (p.y < -0.05) p.y = 1.05;
       if (p.y > 1.05) p.y = -0.05;
     }
-    setState(() {});
   }
 
   @override
@@ -107,10 +105,17 @@ class _ParticleBackgroundState extends State<ParticleBackground> with SingleTick
             ),
           ),
         ),
-        // Particles
-        CustomPaint(
-          painter: _ParticlePainter(particles: _particles, connectionDistance: _connectionDistance, isDark: isDark),
-          size: Size.infinite,
+        // Particles (isolated in a RepaintBoundary; repaints via listenable without rebuilding child)
+        RepaintBoundary(
+          child: CustomPaint(
+            painter: _ParticlePainter(
+              particles: _particles,
+              connectionDistance: _connectionDistance,
+              isDark: isDark,
+              repaint: _controller,
+            ),
+            size: Size.infinite,
+          ),
         ),
         // Child content
         widget.child,
@@ -135,7 +140,12 @@ class _ParticlePainter extends CustomPainter {
   final double connectionDistance;
   final bool isDark;
 
-  _ParticlePainter({required this.particles, required this.connectionDistance, required this.isDark});
+  _ParticlePainter({
+    required this.particles,
+    required this.connectionDistance,
+    required this.isDark,
+    super.repaint,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {

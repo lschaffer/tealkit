@@ -764,7 +764,13 @@ export class TealKitYamlConfigManager {
           archives.push({
             archiveId: data.archiveId || path.basename(file, '.json'),
             timestamp: data.timestamp || new Date().toISOString(),
-            turnCount: data.turnCount || (data.turns ? data.turns.length : 0),
+            turnCount:
+              data.turnCount ||
+              (Array.isArray(data.turns)
+                ? data.turns.length
+                : Array.isArray(data.rawMessages)
+                  ? data.rawMessages.length
+                  : 0),
             path: filePath,
           });
         } catch (_) {}
@@ -773,6 +779,31 @@ export class TealKitYamlConfigManager {
 
     archives.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
     return archives;
+  }
+
+  public static deleteMemoryArchive(filePath: string): boolean {
+    if (!filePath || !filePath.toLowerCase().endsWith('.json')) return false;
+    const allowedDirs: string[] = [];
+    const workspaceFolders = vscode.workspace.workspaceFolders;
+    if (workspaceFolders && workspaceFolders.length > 0) {
+      allowedDirs.push(path.resolve(path.join(workspaceFolders[0].uri.fsPath, '.tealkit', 'memory')));
+    }
+    allowedDirs.push(path.resolve(path.join(os.homedir(), '.tealkitcoder', 'memory')));
+    allowedDirs.push(path.resolve(path.join(os.homedir(), '.tealkit', 'memory')));
+
+    const resolvedTarget = path.resolve(filePath);
+    const isInsideAllowed = allowedDirs.some((dir) => {
+      const prefix = dir.endsWith(path.sep) ? dir : dir + path.sep;
+      return resolvedTarget.toLowerCase().startsWith(prefix.toLowerCase());
+    });
+    if (!isInsideAllowed || !fs.existsSync(resolvedTarget)) return false;
+
+    try {
+      fs.unlinkSync(resolvedTarget);
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   // ─────────────────────────────────────────────────────────────

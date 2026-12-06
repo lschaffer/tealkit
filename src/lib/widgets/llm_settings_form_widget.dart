@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:http/http.dart' as http;
 import '../l10n/app_localizations.dart';
@@ -547,12 +548,22 @@ class _LlmSettingsFormWidgetState extends State<LlmSettingsFormWidget> {
             final rawInitial = widget.providerKey.isNotEmpty
                 ? widget.providerKey
                 : (widget.showNoneOption ? '' : null);
-            final safeInitial =
+            final currentBaseUrl = widget.baseUrlController.text.trim().toLowerCase();
+            String? resolvedInitial =
                 (!effectiveShowEmbedded && rawInitial == 'embedded')
-                    ? (widget.showNoneOption ? '' : 'gemini')
+                    ? (widget.showNoneOption ? '' : 'hetzner')
                     : rawInitial;
+            if (resolvedInitial == 'openai_compatible') {
+              if (currentBaseUrl.contains('inference.hetzner.com')) {
+                resolvedInitial = 'hetzner';
+              } else if (currentBaseUrl.contains('api.melious.ai')) {
+                resolvedInitial = 'melious';
+              }
+            }
+            final safeInitial = resolvedInitial;
 
             return DropdownButtonFormField<String>(
+              key: ValueKey('provider_$safeInitial'),
               isExpanded: true,
               initialValue: safeInitial,
               decoration: InputDecoration(
@@ -566,23 +577,55 @@ class _LlmSettingsFormWidgetState extends State<LlmSettingsFormWidget> {
               items: [
                 if (widget.showNoneOption)
                   const DropdownMenuItem(value: '', child: Text('—')),
-                const DropdownMenuItem(value: 'openai', child: Text('OpenAI')),
                 const DropdownMenuItem(
-                  value: 'gemini',
-                  child: Text('Google Gemini'),
+                  value: 'hetzner',
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _EuFlagIcon(),
+                      SizedBox(width: 8),
+                      Text('Hetzner AI'),
+                    ],
+                  ),
                 ),
                 const DropdownMenuItem(
-                  value: 'claude',
-                  child: Text('Anthropic Claude'),
+                  value: 'melious',
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _EuFlagIcon(),
+                      SizedBox(width: 8),
+                      Text('Melious AI'),
+                    ],
+                  ),
                 ),
-                const DropdownMenuItem(value: 'mistral', child: Text('Mistral AI')),
                 const DropdownMenuItem(
-                  value: 'ollama',
-                  child: Text('Ollama (local)'),
+                  value: 'mistral',
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _EuFlagIcon(),
+                      SizedBox(width: 8),
+                      Text('Mistral AI'),
+                    ],
+                  ),
                 ),
                 const DropdownMenuItem(
                   value: 'openai_compatible',
                   child: Text('OpenAI-compatible'),
+                ),
+                const DropdownMenuItem(
+                  value: 'gemini',
+                  child: Text('Google Gemini'),
+                ),
+                const DropdownMenuItem(value: 'openai', child: Text('OpenAI')),
+                const DropdownMenuItem(
+                  value: 'claude',
+                  child: Text('Anthropic Claude'),
+                ),
+                const DropdownMenuItem(
+                  value: 'ollama',
+                  child: Text('Ollama (local)'),
                 ),
                 if (effectiveShowEmbedded)
                   const DropdownMenuItem(
@@ -596,7 +639,22 @@ class _LlmSettingsFormWidgetState extends State<LlmSettingsFormWidget> {
                   ),
               ],
               onChanged: (v) {
-                final newKey = v ?? '';
+                final selectedKey = v ?? '';
+                if (selectedKey == 'hetzner' || selectedKey == 'melious') {
+                  final presetUrl = selectedKey == 'hetzner'
+                      ? 'https://inference.hetzner.com/v1'
+                      : 'https://api.melious.ai/v1';
+                  widget.onProviderChanged('openai_compatible');
+                  widget.modelController.clear();
+                  widget.onModelChanged?.call('');
+                  widget.baseUrlController.text = presetUrl;
+                  setState(() {
+                    _fetchedModels = const [];
+                  });
+                  return;
+                }
+
+                final newKey = selectedKey;
                 widget.onProviderChanged(newKey);
 
                 if (newKey == 'llm2') {
@@ -644,14 +702,11 @@ class _LlmSettingsFormWidgetState extends State<LlmSettingsFormWidget> {
               return;
             }
 
-            final savedModel = widget.service.getModelForProvider(newProvider);
-            final defaults = defaultModels[newProvider] ?? const <String>[];
-            final finalModel = savedModel.isNotEmpty
-                ? savedModel
-                : (defaults.isNotEmpty ? defaults.first : '');
-
-            widget.modelController.text = finalModel;
-            widget.onModelChanged?.call(finalModel);
+            widget.modelController.clear();
+            widget.onModelChanged?.call('');
+            setState(() {
+              _fetchedModels = const [];
+            });
 
             final savedApiKey = widget.service.getApiKeyForProvider(
               newProvider,
@@ -673,6 +728,10 @@ class _LlmSettingsFormWidgetState extends State<LlmSettingsFormWidget> {
                     savedBaseUrl.contains('localhost')) {
                   savedBaseUrl = 'https://api.mistral.ai/v1';
                 }
+              } else if (newKey == 'openai_compatible' &&
+                  (savedBaseUrl.contains('inference.hetzner.com') ||
+                      savedBaseUrl.contains('api.melious.ai'))) {
+                savedBaseUrl = '';
               }
               widget.baseUrlController.text = savedBaseUrl;
             } else {
@@ -682,7 +741,7 @@ class _LlmSettingsFormWidgetState extends State<LlmSettingsFormWidget> {
             widget.onMultiModalChanged(
               LlmSettingsService.detectDefaultMultiModal(
                 newProvider,
-                finalModel,
+                '',
               ),
             );
               },
@@ -1493,4 +1552,50 @@ class _ModelSearchPickerContentState extends State<_ModelSearchPickerContent> {
       ],
     );
   }
+}
+
+/// Crisp vector European Union flag icon (renders reliably on Windows, macOS,
+/// Linux, Android & iOS without falling back to "EU" text).
+class _EuFlagIcon extends StatelessWidget {
+  const _EuFlagIcon();
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(2),
+      child: const CustomPaint(
+        size: Size(20, 14),
+        painter: _EuFlagPainter(),
+      ),
+    );
+  }
+}
+
+class _EuFlagPainter extends CustomPainter {
+  const _EuFlagPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final bgPaint = Paint()..color = const Color(0xFF003399);
+    canvas.drawRect(Offset.zero & size, bgPaint);
+
+    final starPaint = Paint()
+      ..color = const Color(0xFFFFCC00)
+      ..style = PaintingStyle.fill;
+    final center = Offset(size.width / 2, size.height / 2);
+    final ringRadius = size.height * 0.33;
+    final starRadius = size.height * 0.065;
+
+    for (int i = 0; i < 12; i++) {
+      final angle = (i * 2 * math.pi) / 12 - math.pi / 2;
+      final dot = Offset(
+        center.dx + ringRadius * math.cos(angle),
+        center.dy + ringRadius * math.sin(angle),
+      );
+      canvas.drawCircle(dot, starRadius, starPaint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

@@ -124,11 +124,23 @@ class LlmConfigManager {
                 ? rawItemReasoningEffort
                 : globalReasoningEffort;
 
+        var rawBaseUrl = (item['base_url'] as String?) ??
+            (item['baseUrl'] as String?) ??
+            (item['url'] as String?) ??
+            '';
+        if (rawBaseUrl.trim().isEmpty) {
+          if (providerStr == 'hetzner') {
+            rawBaseUrl = 'https://inference.hetzner.com/v1';
+          } else if (providerStr == 'melious') {
+            rawBaseUrl = 'https://api.melious.ai/v1';
+          }
+        }
+
         final config = LlmConfig(
           provider: provider,
           model: model,
           apiKey: (item['api_key'] as String?) ?? (item['apiKey'] as String?) ?? '',
-          baseUrl: (item['base_url'] as String?) ?? (item['baseUrl'] as String?) ?? (item['url'] as String?) ?? '',
+          baseUrl: rawBaseUrl,
           temperature: (item['temperature'] as num?)?.toDouble() ?? globalTemp,
           maxTokens: itemMaxTokens,
           maxToolIterations: itemMaxToolIterations,
@@ -282,7 +294,12 @@ class LlmConfigManager {
       'gemini' || 'google' => LlmProvider.gemini,
       'ollama' => LlmProvider.ollama,
       'embedded' || 'llamadart' || 'local' => LlmProvider.embedded,
-      'openai_compatible' || 'openaicompatible' || 'deepseek' || 'deepinfra' =>
+      'openai_compatible' ||
+          'openaicompatible' ||
+          'hetzner' ||
+          'melious' ||
+          'deepseek' ||
+          'deepinfra' =>
         LlmProvider.openaiCompatible,
       'mistral' => LlmProvider.mistral,
       _ => LlmProvider.openai,

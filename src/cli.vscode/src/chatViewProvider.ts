@@ -555,6 +555,25 @@ export class TealKitChatViewProvider implements vscode.WebviewViewProvider {
           });
           break;
         }
+        case 'delete_memory_archive': {
+          if (typeof message.filePath === 'string' && message.filePath.trim()) {
+            const name = path.basename(message.filePath);
+            const choice = await vscode.window.showWarningMessage(
+              `Delete episodic memory archive "${name}"?`,
+              { modal: true },
+              'Delete'
+            );
+            if (choice === 'Delete') {
+              TealKitYamlConfigManager.deleteMemoryArchive(message.filePath);
+              const archives = TealKitYamlConfigManager.loadMemoryArchives();
+              this._view?.webview.postMessage({
+                type: 'memory_archives_data',
+                archives,
+              });
+            }
+          }
+          break;
+        }
 
         // Server & Scheduled Workflows
         case 'get_server_config': {
@@ -940,7 +959,9 @@ export class TealKitChatViewProvider implements vscode.WebviewViewProvider {
       // OpenAI-compatible / DeepSeek / Mistral / Groq
       let endpoint = effectiveBase;
       if (!endpoint) {
-        if (p === 'deepseek') endpoint = 'https://api.deepseek.com/v1';
+        if (p === 'hetzner') endpoint = 'https://inference.hetzner.com/v1';
+        else if (p === 'melious') endpoint = 'https://api.melious.ai/v1';
+        else if (p === 'deepseek') endpoint = 'https://api.deepseek.com/v1';
         else if (p === 'mistral') endpoint = 'https://api.mistral.ai/v1';
         else if (p === 'groq') endpoint = 'https://api.groq.com/openai/v1';
         else endpoint = 'https://api.openai.com/v1';
@@ -1011,7 +1032,9 @@ export class TealKitChatViewProvider implements vscode.WebviewViewProvider {
 
       let modelsUrl = effectiveBase;
       if (!modelsUrl) {
-        if (p === 'deepseek') modelsUrl = 'https://api.deepseek.com/v1';
+        if (p === 'hetzner') modelsUrl = 'https://inference.hetzner.com/v1';
+        else if (p === 'melious') modelsUrl = 'https://api.melious.ai/v1';
+        else if (p === 'deepseek') modelsUrl = 'https://api.deepseek.com/v1';
         else if (p === 'mistral') modelsUrl = 'https://api.mistral.ai/v1';
         else if (p === 'groq') modelsUrl = 'https://api.groq.com/openai/v1';
         else modelsUrl = 'https://api.openai.com/v1';
@@ -1768,14 +1791,17 @@ export class TealKitChatViewProvider implements vscode.WebviewViewProvider {
         <div class="form-group">
           <label for="llm-input-provider">Provider</label>
           <select id="llm-input-provider">
-            <option value="openai_compatible">openai_compatible</option>
-            <option value="deepseek">deepseek</option>
-            <option value="mistral">mistral</option>
-            <option value="gemini">gemini</option>
-            <option value="anthropic">anthropic</option>
-            <option value="ollama">ollama</option>
-            <option value="groq">groq</option>
-            <option value="custom">custom</option>
+            <option value="hetzner">🇪🇺 Hetzner AI</option>
+            <option value="melious">🇪🇺 Melious AI</option>
+            <option value="mistral">🇪🇺 Mistral AI</option>
+            <option value="openai_compatible">OpenAI-compatible</option>
+            <option value="gemini">Google Gemini</option>
+            <option value="openai">OpenAI</option>
+            <option value="anthropic">Anthropic Claude</option>
+            <option value="ollama">Ollama (local)</option>
+            <option value="deepseek">DeepSeek</option>
+            <option value="groq">Groq</option>
+            <option value="custom">Custom</option>
           </select>
         </div>
         <div class="form-group">
@@ -1789,7 +1815,7 @@ export class TealKitChatViewProvider implements vscode.WebviewViewProvider {
         </div>
         <div class="form-group">
           <label for="llm-input-baseurl">Base URL (optional)</label>
-          <input type="text" id="llm-input-baseurl" placeholder="e.g. https://api.deepinfra.com/v1/openai" />
+          <input type="text" id="llm-input-baseurl" placeholder="e.g. https://inference.hetzner.com/v1 or https://api.melious.ai/v1" />
         </div>
         <div class="form-group">
           <label for="llm-input-apikey">API Key (optional if in ENV)</label>

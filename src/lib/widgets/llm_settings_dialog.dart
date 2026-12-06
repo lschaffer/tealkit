@@ -220,10 +220,10 @@ class _LlmSettingsDialogState extends State<LlmSettingsDialog>
     setState(() {
       _editingProfileId = newId;
       _nameCtrl.text = 'LLM $count';
-      _provider = LlmProvider.gemini;
-      _modelCtrl.text = 'gemini-3.8-flash';
-      _apiKeyCtrl.text = widget.service.getApiKeyForProvider(LlmProvider.gemini);
-      _baseUrlCtrl.text = '';
+      _provider = LlmProvider.openaiCompatible;
+      _modelCtrl.clear();
+      _apiKeyCtrl.clear();
+      _baseUrlCtrl.text = 'https://inference.hetzner.com/v1';
       _temperatureCtrl.text = '0.2';
       _maxTokensCtrl.text = '0';
       _maxToolOutputSizeCtrl.text = '2560000';

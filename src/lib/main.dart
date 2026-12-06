@@ -724,6 +724,7 @@ class HomeScreen extends ConsumerStatefulWidget {
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   int _selectedScreenIndex = 0;
+  final Set<int> _visitedDesktopTabs = <int>{};
 
   @override
   void initState() {
@@ -959,6 +960,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           final sidebarOpen = ref.watch(sidebarOpenProvider);
           final sidebarSticky = ref.watch(sidebarStickyProvider);
           final activeIndex = llmReady ? _selectedScreenIndex : 2;
+          _visitedDesktopTabs.add(activeIndex);
           final isDark = theme.brightness == Brightness.dark;
 
           void closeSidebarIfNeeded() {
@@ -967,14 +969,26 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             }
           }
 
-          Widget rightScreen;
-          if (activeIndex == 0) {
-            rightScreen = const PlaygroundScreen();
-          } else if (activeIndex == 1) {
-            rightScreen = const WorkflowListScreen();
-          } else {
-            rightScreen = const StartupWizardScreen();
-          }
+          // Preserve PlaygroundScreen (and visited tabs) across desktop sidebar
+          // switches so opening Settings to add/edit an LLM never disposes an
+          // active coding session or wipes in-memory messages / episodic memory.
+          final rightScreen = IndexedStack(
+            index: activeIndex,
+            children: [
+              _visitedDesktopTabs.contains(0)
+                  ? const PlaygroundScreen()
+                  : const SizedBox.shrink(),
+              _visitedDesktopTabs.contains(1)
+                  ? const WorkflowListScreen()
+                  : const SizedBox.shrink(),
+              _visitedDesktopTabs.contains(2)
+                  ? ParticleBackground(
+                      animate: activeIndex == 2,
+                      child: const StartupWizardScreen(),
+                    )
+                  : const SizedBox.shrink(),
+            ],
+          );
 
           final desktopContent = SafeArea(
             child: Stack(
@@ -1036,13 +1050,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                 ]
                               : null,
                         ),
-                        child: ClipRect(
-                          child: BackdropFilter(
-                            filter: ImageFilter.blur(
-                              sigmaX: 12.0,
-                              sigmaY: 12.0,
-                            ),
-                            child: OverflowBox(
+                        child: sidebarOpen
+                            ? ClipRect(
+                                child: BackdropFilter(
+                                  filter: ImageFilter.blur(
+                                    sigmaX: 12.0,
+                                    sigmaY: 12.0,
+                                  ),
+                                  child: OverflowBox(
                               alignment: Alignment.topLeft,
                               minWidth: 190,
                               maxWidth: 190,
@@ -1227,7 +1242,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                               ),
                             ),
                           ),
-                        ),
+                        )
+                            : const SizedBox.shrink(),
                       ),
                     ),
                   ],
@@ -1235,9 +1251,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               );
 
           return Scaffold(
-            body: activeIndex == 2
-                ? ParticleBackground(animate: true, child: desktopContent)
-                : desktopContent,
+            body: desktopContent,
           );
         }
 

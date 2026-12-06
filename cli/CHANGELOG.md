@@ -2,6 +2,17 @@
 
 All notable changes to the TealKit CLI package will be documented in this file.
 
+## 1.4.18
+
+- **Episodic Memory Interop & Maintenance Release**:
+  - Aligned `.tealkit/memory/` archive format with TealKit Desktop's project-scoped Episodic Memory Archive and rebuilt `tealkit.exe` for pairing with `tealkit-vscode` `0.1.22`.
+
+## 1.4.17
+
+- **Dedicated EU Sovereign Providers (`hetzner` & `melious`)**:
+  - Added native `provider: hetzner` (`https://inference.hetzner.com/v1`) and `provider: melious` (`https://api.melious.ai/v1`) support in `LlmConfigManager` (`llm.yaml`) with automatic base-URL resolution alongside `mistral`.
+  - Rebuilt `tealkit.exe` against `dart_mcp_core: ^1.5.21` for pairing with `tealkit-vscode` `0.1.21`.
+
 ## 1.4.16
 
 - **Session Retention, Safe Reload Tail Limit & Context Compression Fixes (`dart_mcp_core: ^1.5.21`)**:
