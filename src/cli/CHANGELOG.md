@@ -134,7 +134,7 @@ All notable changes to the TealKit CLI package will be documented in this file.
 ## 1.4.1
 
 - **Predefined Specialized Sub-Agents Catalog (`SubAgentDefinition.predefined`)**:
-  - Built-in availability of 5 specialized sub-agents adapted from ThiesCoder (`unit_tester`, `git_auditor`, `web_researcher`, `code_scout`, `c_analyzer`).
+  - Built-in availability of 5 specialized sub-agents (`unit_tester`, `git_auditor`, `web_researcher`, `code_scout`, `c_analyzer`).
   - Seamless invocation via `delegate_task` in `tealkit code` and `tealkit chat` without requiring manual YAML configuration.
   - Automatically maps `model: "default"` to the currently active LLM profile name.
   - Added smart tool alias matching (`web_search` and `fetch_web`).

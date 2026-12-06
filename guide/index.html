@@ -244,8 +244,6 @@
       margin-top: .1rem
     }
 
-
-
     code {
       background: rgba(255, 255, 255, .07);
       border-radius: 4px;
@@ -368,7 +366,7 @@
   <header>
     <div class="container">
       <div class="logo">Teal<span>Kit</span></div>
-      <p>User Guide &middot; Mobile AI Agent</p>
+      <p>User Guide &middot; Mobile AI Agents</p>
       <div class="platform-badges">
         <span class="badge">&#x1F916; Android</span>
         <span class="badge">&#x1F34E; iOS</span>
@@ -391,21 +389,23 @@
             <li style="margin-bottom:.2rem"><a href="#datasources">3.3 &nbsp; Data Sources</a></li>
             <li style="margin-bottom:.2rem"><a href="#remote-mcp">3.4 &nbsp; Remote MCP Servers</a></li>
             <li style="margin-bottom:.2rem"><a href="#scripts">3.5 &nbsp; Scripts</a></li>
-            <li style="margin-bottom:.2rem"><a href="#tool-skills">3.6 &nbsp; Tool Skills</a></li>
+            <li style="margin-bottom:.2rem"><a href="#tool-function hints">3.6 &nbsp; function hints</a></li>
             <li style="margin-bottom:.2rem"><a href="#general">3.7 &nbsp; General &amp; Vault</a></li>
+            <li style="margin-bottom:.2rem"><a href="#skills-store">3.8 &nbsp; Skills Store</a></li>
           </ol>
         </li>
         <li><a href="#playground">Playground</a></li>
-        <li><a href="#agents">Agents</a></li>
+        <li><a href="#workflows">workflows</a></li>
         <li><a href="#tools-reference">Tools Reference</a></li>
         <li><a href="#advanced">Advanced Topics</a>
           <ol style="padding-left:1rem;margin-top:.3rem;list-style:none">
-            <li style="margin-bottom:.2rem"><a href="#chained-agents">7.1 &nbsp; Chained Agents</a></li>
+            <li style="margin-bottom:.2rem"><a href="#chained-workflows">7.1 &nbsp; Chained workflows</a></li>
             <li style="margin-bottom:.2rem"><a href="#prompt-splitting">7.2 &nbsp; Prompt Splitting</a></li>
             <li style="margin-bottom:.2rem"><a href="#export-tools">7.3 &nbsp; Export for Fine-tuning</a></li>
             <li style="margin-bottom:.2rem"><a href="#chaining-vs-splitting">7.4 &nbsp; Chaining vs Prompt Splitting</a>
             </li>
             <li style="margin-bottom:.2rem"><a href="#desktop">7.5 &nbsp; Desktop Mode</a></li>
+            <li style="margin-bottom:.2rem"><a href="#cli-vscode">7.6 &nbsp; TealKit CLI &amp; VS Code Extension</a></li>
           </ol>
         </li>
         <li><a href="#faq">FAQ</a></li>
@@ -414,7 +414,7 @@
 
     <section id="overview">
       <h2>1 &nbsp; What is TealKit?</h2>
-      <p><strong>TealKit</strong> is a mobile and desktop AI agent platform that lets you build, schedule, and run
+      <p><strong>TealKit</strong> is a mobile and desktop AI workflow platform that lets you build, schedule, and run
         automated AI workflows directly on your device. It connects large language models (LLMs) to the real world
         through the <strong>Model Context Protocol (MCP)</strong> &mdash; a standardised interface for tools that
         retrieve data, execute code, control services, and produce files.</p>
@@ -422,8 +422,8 @@
       <ul>
         <li><strong>Playground</strong> &mdash; an interactive chat for testing prompts, tools, and system prompts
           before automating them</li>
-        <li><strong>Agents</strong> &mdash; saved workflows that run on a cron schedule, on demand, or chained after
-          another agent</li>
+        <li><strong>workflows</strong> &mdash; saved workflows that run on a cron schedule, on demand, or chained after
+          another workflow</li>
         <li><strong>MCP Tools</strong> &mdash; built-in and third-party tools for web search, document indexing, SSH,
           weather, email, charting, and more</li>
         <li><strong>Script wizards</strong> &mdash; AI-generated JavaScript, Python, Bash, and PowerShell tools created
@@ -431,7 +431,7 @@
         <li><strong>Remote MCP Servers</strong> &mdash; connect to cloud-hosted or self-hosted MCP endpoints from any
           platform including mobile</li>
         <li><strong>Server Mode</strong> &mdash; connect the mobile app to a persistent
-          server that runs agents 24/7 independently of the phone</li>
+          server that runs workflows 24/7 independently of the phone</li>
         <li><strong>Desktop (Windows / Linux)</strong> &mdash; full local tool
           execution including Python MCP generator, PowerShell scripts, and system-tray background automation</li>
       </ul>
@@ -443,10 +443,10 @@
     <section id="home">
       <h2>2 &nbsp; Home Screen</h2>
       <figure><img src="images/Screenshot_20260514_114559.jpg" alt="TealKit home screen" />
-        <figcaption>TealKit home screen &mdash; quick access to Playground and Agents</figcaption>
+        <figcaption>TealKit home screen &mdash; quick access to Playground and workflows</figcaption>
       </figure>
       <p>The home screen is the starting point. From here you can open the <strong>Playground</strong> for interactive
-        sessions, navigate to the <strong>Agents</strong> list to manage your automated workflows, or open
+        sessions, navigate to the <strong>workflows</strong> list to manage your automated workflows, or open
         <strong>Settings</strong> to configure LLMs, data sources, and integrations.
       </p>
       <p>The top bar shows a connection indicator for <strong>Server Mode</strong> (cloud icon) and a shortcut to
@@ -457,21 +457,21 @@
     <section id="settings">
       <h2>3 &nbsp; Global Settings</h2>
       <p>Open Settings via the gear icon in the top bar. Settings are grouped into cards: Server Mode, LLM 1 &amp; LLM
-        2, Data Sources, Remote MCP Servers, Scripts, Tool Skills, General, and (on Windows) Desktop Features.</p>
+        2, Data Sources, Remote MCP Servers, Scripts, function hints, General, and (on Windows) Desktop Features.</p>
 
       <h3 id="server-mode">3.1 &nbsp; Server Mode</h3>
       <figure><img src="images/settings/server-mode/Screenshot_20260514_160303.jpg" alt="Server Mode settings" />
         <figcaption>Server Mode &mdash; connect the app to a persistent cloud or self-hosted server</figcaption>
       </figure>
-      <p>Server Mode connects TealKit to a persistent server that runs agents 24/7 without requiring the phone to stay
+      <p>Server Mode connects TealKit to a persistent server that runs workflows 24/7 without requiring the phone to stay
         open. The server executes all LLM calls and tool invocations; the mobile app acts as a remote control and
         display.</p>
       <ul>
         <li>Deploy the TealKit server on any VPS or cloud host (Docker image available)</li>
         <li>Enter the server URL and your credentials in <em>Settings &rarr; Server Mode</em></li>
-        <li>Once connected, agents are synced to the server and executed there on schedule</li>
+        <li>Once connected, workflows are synced to the server and executed there on schedule</li>
         <li>Results are pushed back to the app in real time</li>
-        <li>Saved Playground setups are automatically stored in the server's DuckDB database, enabling seamless configuration sharing across different devices connected to the same server</li>
+        <li>Saved Playground setups and Coding/Execution limits are automatically stored in the server's SQLite (<code>sqlite_vector</code>) database, enabling seamless configuration sharing across different devices connected to the same server</li>
       </ul>
       <h4>API key configuration</h4>
       <p>When running the server, set the <code>TEALKIT_API_KEY</code> environment variable to protect endpoints with
@@ -488,8 +488,7 @@ TEALKIT_API_KEY=["key_a","key_b"]</pre>
       <p>The <code>/health</code> and <code>/status</code> endpoints are always accessible without authentication.</p>
 
       <h3 id="llm">3.2 &nbsp; LLM Settings</h3>
-      <p>TealKit supports two independently configured LLMs: <strong>LLM 1</strong> (primary) and <strong>LLM 2</strong>
-        (secondary / coding model). Both are configured the same way.</p>
+      <p>TealKit lets you manage multiple named LLM profiles (with EU sovereign providers listed first) and switch between them instantly across Assistant, Coding Mode, and Workflows.</p>
       <div class="screenshots-row">
         <figure><img src="images/settings/llm/Screenshot_20260514_141852.jpg" alt="LLM 1 basic" />
           <figcaption>LLM 1 &mdash; basic settings</figcaption>
@@ -498,7 +497,7 @@ TEALKIT_API_KEY=["key_a","key_b"]</pre>
           <figcaption>LLM 1 &mdash; advanced parameters</figcaption>
         </figure>
       </div>
-      <h4>Provider &amp; model selection</h4>
+      <h4>Provider &amp; model selection (EU-first order)</h4>
       <table>
         <tr>
           <th>Provider</th>
@@ -506,34 +505,49 @@ TEALKIT_API_KEY=["key_a","key_b"]</pre>
           <th>Notes</th>
         </tr>
         <tr>
-          <td><strong>OpenAI</strong></td>
-          <td>gpt-4o, gpt-4o-mini, gpt-4-turbo</td>
-          <td>API key required; supports function calling and vision</td>
+          <td><strong>&#x1F1EA;&#x1F1FA; Hetzner AI</strong></td>
+          <td>zai-org/GLM-5.3-Flash, DeepSeek, Qwen3, Llama&hellip;</td>
+          <td>Dedicated sovereign European provider (<code>https://inference.hetzner.com/v1</code>); GDPR-compliant; API key required</td>
         </tr>
         <tr>
-          <td><strong>Anthropic</strong></td>
-          <td>claude-3-5-sonnet, claude-3-haiku</td>
-          <td>API key required; excellent for long context and reasoning</td>
+          <td><strong>&#x1F1EA;&#x1F1FA; Melious AI</strong></td>
+          <td>gemma-4-31b, zai-org/GLM-5.3-Flash, DeepSeek V4&hellip;</td>
+          <td>Dedicated sovereign European router (<code>https://api.melious.ai/v1</code>); Zero Data Retention &amp; EU hosting; API key required</td>
+        </tr>
+        <tr>
+          <td><strong>&#x1F1EA;&#x1F1FA; Mistral AI</strong></td>
+          <td>mistral-medium, mistral-large-latest</td>
+          <td>European provider (France, GDPR); API key required</td>
+        </tr>
+        <tr>
+          <td><strong>OpenAI-compatible</strong></td>
+          <td>Any OpenAI-compatible endpoint (vLLM, llama.cpp, DeepInfra, LM Studio&hellip;)</td>
+          <td>Custom Base URL + optional API key; supports live model prefetching</td>
         </tr>
         <tr>
           <td><strong>Google Gemini</strong></td>
-          <td>gemini-2.5-pro, gemini-2.0-flash</td>
+          <td>gemini-2.5-pro, gemini-2.5-flash</td>
           <td>API key required; fast and cost-effective</td>
         </tr>
         <tr>
-          <td><strong>Mistral AI</strong></td>
-          <td>mistral-medium, mistral-large-latest</td>
-          <td>European provider (GDPR); API key required</td>
+          <td><strong>OpenAI</strong></td>
+          <td>gpt-5, gpt-4o, gpt-4o-mini</td>
+          <td>API key required; supports function calling and vision</td>
         </tr>
         <tr>
-          <td><strong>Azure OpenAI</strong></td>
-          <td>Any Azure deployment</td>
-          <td>Requires Azure endpoint URL + deployment name + API key</td>
+          <td><strong>Anthropic Claude</strong></td>
+          <td>claude-sonnet-4, claude-3-5-sonnet</td>
+          <td>API key required; excellent for long context and reasoning</td>
         </tr>
         <tr>
-          <td><strong>Ollama</strong></td>
-          <td>llama3, mistral, qwen2.5, ministral-3:14b&hellip;</td>
+          <td><strong>Ollama (local)</strong></td>
+          <td>llama3, mistral, qwen3, devstral&hellip;</td>
           <td>Local or network Ollama; no API cost; great for SLMs</td>
+        </tr>
+        <tr>
+          <td><strong>Embedded (on-device)</strong></td>
+          <td>GGUF models (Llama, Qwen, Gemma&hellip;)</td>
+          <td>Available on Mobile (Android/iOS) and Direct Full desktop installers; hidden in Store/Linux Light editions</td>
         </tr>
       </table>
       <div class="screenshots-row">
@@ -561,7 +575,7 @@ TEALKIT_API_KEY=["key_a","key_b"]</pre>
           <td><strong>Temperature</strong></td>
           <td>0.7</td>
           <td>Controls randomness. Lower values (0.1&ndash;0.3) produce more deterministic outputs &mdash; ideal for
-            tool-calling agents. Higher values (0.8&ndash;1.0) add creativity but reduce reliability for automation.
+            tool-calling workflows. Higher values (0.8&ndash;1.0) add creativity but reduce reliability for automation.
           </td>
         </tr>
         <tr>
@@ -602,22 +616,38 @@ TEALKIT_API_KEY=["key_a","key_b"]</pre>
           <td>&ndash;</td>
           <td>Fixed random seed for reproducible outputs. Leave empty for non-deterministic mode.</td>
         </tr>
+        <tr>
+          <td><strong>Request Timeout (sec)</strong></td>
+          <td>180</td>
+          <td>HTTP and stream inactivity timeout before auto-retrying stalled provider responses (useful for slow reasoning models).</td>
+        </tr>
+        <tr>
+          <td><strong>Reasoning Effort</strong></td>
+          <td>Default (Auto)</td>
+          <td>Optional effort level (<code>none</code>, <code>minimal</code>, <code>low</code>, <code>medium</code>, <code>high</code>, <code>xhigh</code>, <code>max</code>) for reasoning-capable models.</td>
+        </tr>
       </table>
       <h4>SLM mode</h4>
       <p>Enable the <strong>SLM (Small Language Model)</strong> checkbox to activate a compact system prompt that
         instructs small models to call tools immediately rather than explaining their plan.</p>
       <h4>Thinking / Reasoning toggle</h4>
-      <p>In the <strong>Playground</strong> Advanced Settings and the <strong>Agent Editor</strong> LLM section, a
+      <p>In the <strong>Playground</strong> Advanced Settings and the <strong>Workflow Editor</strong> LLM section, a
         <strong>Thinking / Reasoning</strong> toggle activates extended reasoning for models that support it (e.g.
         Claude 3.7 Sonnet with extended thinking, o3-mini with reasoning effort). When enabled, the
         <code>thinking: true</code> parameter is passed in the LLM request.
       </p>
       <h4>Native tool calling (Ollama)</h4>
       <p>When <strong>Ollama</strong> is selected as the LLM provider, a <strong>Use native tool calling</strong> toggle
-        appears in the Playground and Agent Editor. When enabled, TealKit uses Ollama&rsquo;s native <code>tools</code>
+        appears in the Playground and Workflow Editor. When enabled, TealKit uses Ollama&rsquo;s native <code>tools</code>
         API instead of text-based tool injection. This improves reliability and enables structured tool calls with
         models that support <em>function calling</em> natively (e.g. Qwen2.5, Mistral, Llama 3.1 or newer). Disable this
         if your model does not support native tool calling or if you prefer the text-based approach.</p>
+      <h4>Multi-Modal Model override</h4>
+      <p>The <strong>Multi-Modal Model</strong> switch (available in LLM settings, Playground overrides, and workflow configurations) lets you explicitly declare whether a model should accept multimodal inputs (such as image attachments). When disabled, the attachment button in the chat interface is hidden. The default value is automatically detected based on the selected model name, but you can override this setting manually at any time.</p>
+      <h4>Model prefetching & autocomplete</h4>
+      <p>For providers like Ollama, OpenAI, OpenAI-compatible, and Mistral, you can fetch the list of available models directly from the server. Tap the <strong>Fetch Models</strong> button under the model input field to prefetch and populate the autocomplete dropdown list with the actual models available on your configured endpoint.</p>
+      <h4>Improved attachment handling & fallbacks</h4>
+      <p>TealKit includes intelligent attachment pre-processing. If you attach documents (such as PDF files or plain-text files) to a model that is not configured as multimodal (or doesn't support vision directly), TealKit automatically extracts the text content and appends/inlines it directly into the prompt text before sending it to the model. This allows you to work with document contents across all models.</p>
 
       <h3 id="datasources">3.3 &nbsp; Data Sources</h3>
       <div class="screenshots-row">
@@ -638,8 +668,8 @@ TEALKIT_API_KEY=["key_a","key_b"]</pre>
         <figure><img src="images/settings/data-sources/Screenshot_20260514_152926.jpg" alt="SerpApi" />
           <figcaption>SerpApi &mdash; web search</figcaption>
         </figure>
-        <figure><img src="images/settings/data-sources/Screenshot_20260514_152943.jpg" alt="DuckDB" />
-          <figcaption>DuckDB / Website Auto-Index</figcaption>
+        <figure><img src="images/settings/data-sources/Screenshot_20260514_152943.jpg" alt="Local SQLite Website Index" />
+          <figcaption>SQLite (sqlite_vector) / Website Auto-Index</figcaption>
         </figure>
         <figure><img src="images/settings/data-sources/Screenshot_20260514_152957.jpg" alt="Document index" />
           <figcaption>Document Index</figcaption>
@@ -682,8 +712,8 @@ TEALKIT_API_KEY=["key_a","key_b"]</pre>
           <td>API key for premium Google Search in Web Search tool</td>
         </tr>
         <tr>
-          <td><strong>DuckDB / Website Index</strong></td>
-          <td>Configure websites to index and auto-refresh schedule</td>
+          <td><strong>SQLite / Website Index</strong></td>
+          <td>Configure websites to crawl &amp; index into local SQLite (<code>sqlite_vector</code> + FTS5) with auto-refresh schedule</td>
         </tr>
         <tr>
           <td><strong>Document Index</strong></td>
@@ -850,28 +880,28 @@ TEALKIT_API_KEY=["key_a","key_b"]</pre>
           Updates</em>, <em>Fetch Website Status</em>.
       </p>
 
-      <h3 id="tool-skills">3.6 &nbsp; Tool Skills</h3>
+      <h3 id="tool-function hints">3.6 &nbsp; function hints</h3>
       <div class="screenshots-row">
-        <figure><img src="images/settings/tool-skills/Screenshot_20260514_155649.jpg" alt="Tool Skills info" />
-          <figcaption>Tool Skills &mdash; info card</figcaption>
+        <figure><img src="images/settings/tool-function hints/Screenshot_20260514_155649.jpg" alt="function hints info" />
+          <figcaption>function hints &mdash; info card</figcaption>
         </figure>
-        <figure><img src="images/settings/tool-skills/Screenshot_20260514_155704.jpg" alt="Tool Skills list" />
-          <figcaption>Tool Skills list (115 skills)</figcaption>
+        <figure><img src="images/settings/tool-function hints/Screenshot_20260514_155704.jpg" alt="function hints list" />
+          <figcaption>function hints list (115 function hints)</figcaption>
         </figure>
-        <figure><img src="images/settings/tool-skills/Screenshot_20260514_155712.jpg" alt="Skill detail" />
-          <figcaption>Individual skill</figcaption>
+        <figure><img src="images/settings/tool-function hints/Screenshot_20260514_155712.jpg" alt="function hint detail" />
+          <figcaption>Individual function hint</figcaption>
         </figure>
-        <figure><img src="images/settings/tool-skills/Screenshot_20260514_155720.jpg" alt="Skill editor" />
-          <figcaption>Skill editor</figcaption>
+        <figure><img src="images/settings/tool-function hints/Screenshot_20260514_155720.jpg" alt="function hint editor" />
+          <figcaption>function hint editor</figcaption>
         </figure>
       </div>
-      <figure><img src="images/settings/tool-skills/Screenshot_20260514_155732.jpg" alt="Tool Skills extra" />
-        <figcaption>Tool Skills &mdash; additional view</figcaption>
+      <figure><img src="images/settings/tool-function hints/Screenshot_20260514_155732.jpg" alt="function hints extra" />
+        <figcaption>function hints &mdash; additional view</figcaption>
       </figure>
-      <p>Tool Skills are AI-generated usage guides for each MCP tool, automatically created when you first configure an
+      <p>function hints are AI-generated usage guides for each MCP tool, automatically created when you first configure an
         LLM and injected into system prompts to improve tool-use accuracy. Enable/disable per tool. Set Max tokens LLM
         and Max tokens SLM to control inclusion. Tap refresh to regenerate; tap edit to refine manually.</p>
-      <div class="tip"><strong>Tip:</strong> Enable only skills for tools your agent actually uses to keep system
+      <div class="tip"><strong>Tip:</strong> Enable only function hints for tools your workflow actually uses to keep system
         prompts short and token cost low.</div>
 
       <h3 id="general">3.7 &nbsp; General &amp; Vault</h3>
@@ -890,16 +920,43 @@ TEALKIT_API_KEY=["key_a","key_b"]</pre>
         <li><strong>Background check interval</strong> &mdash; 5 / 10 / 15 min; default 10 min</li>
         <li><strong>Language</strong> &mdash; English or German</li>
         <li><strong>Theme</strong> &mdash; System / Light / Dark</li>
-        <li><strong>Output Directory</strong> &mdash; custom folder for agent output files</li>
-        <li><strong>Backup &amp; Restore</strong> &mdash; export/import encrypted vault
-          file</li>
+        <li><strong>Output Directory</strong> &mdash; custom folder for workflow output files</li>
+        <li><strong>Backup &amp; Restore</strong> &mdash; export/import encrypted <code>.tkv</code> vault file (uses native Save-As / SAF on Android)</li>
+        <li><strong>Execution &amp; Session Limits</strong> (also in Assistant Settings, synced in Server Mode) &mdash; configure <em>Max Tool Iterations</em>, <em>Max Session Turns</em>, <em>Session Turn Limit</em>, <em>Max Session Size (MB)</em>, <em>Max Session Files (1&ndash;100, auto-prunes oldest)</em>, <em>Max Reload Messages (10&ndash;500, turn-aligned tail trim)</em>, <em>Compression Threshold</em>, <em>Default Terminal Shell</em> (Windows default: <code>powershell</code>, macOS: <code>zsh</code>, Linux: <code>bash</code>), <em>Progressive Tool Discovery</em>, <em>Episodic Memory</em>, <em>Specialized Sub-Agents</em>, Human-in-the-Loop Tool Auto-Approval, and <em>Keep Assistant Awake (Wakelock / Android Foreground Service)</em>.</li>
       </ul>
+    </section>
+
+    <section id="skills-store">
+      <h2>3.8 &nbsp; Skills Store</h2>
+      <p>The <strong>Skills Store</strong> lets you browse, import, and manage AgentSkills.io skill definitions &mdash; reusable AI instructions that teach the LLM how to accomplish specific tasks (PDF generation, data analysis, git workflows, etc.).</p>
+
+      <h3>Accessing the Skills Store</h3>
+      <p>Open <strong>Settings &rarr; Skills Store</strong> (or <strong>Settings &rarr; Tool Hints &rarr; Manage Skills</strong> on older versions). The screen shows all imported skills with their name, description, and assigned tools.</p>
+
+      <h3>Importing Skills</h3>
+      <p>Tap the <strong>+</strong> button and choose one of three import methods:</p>
+      <ul>
+        <li><strong>From File</strong> &mdash; pick a <code>.md</code> or <code>.zip</code> file from your device. ZIP files may contain <code>SKILL.md</code> plus bundled scripts.</li>
+        <li><strong>From URL</strong> &mdash; paste a direct download link to a skill file.</li>
+        <li><strong>From Gallery</strong> &mdash; browse the public <strong>OpenSkills.space</strong> catalog. Select multiple skills, then import them with one tap. The gallery fetches the latest skill list from <code>https://openskills.space/api/skills</code>.</li>
+      </ul>
+      <p>Imported skills are validated for correct YAML front matter format. Duplicate imports (same skill name) are automatically rejected.</p>
+
+      <h3>Using Skills</h3>
+      <ul>
+        <li><strong>In the Playground</strong> &mdash; tap the skill chip to apply a skill. The skill content is injected into the LLM context. Combined with Python Tools (<code>py_bridge</code>), the LLM can execute Python code from skill instructions using the <code>run_python</code> tool.</li>
+        <li><strong>In Workflows</strong> &mdash; assign a skill to any agent in the agent editor. The skill ID is persisted in the workflow JSON.</li>
+        <li><strong>Export</strong> &mdash; tap a skill and choose Export to save it as a <code>.md</code> file.</li>
+        <li><strong>Delete</strong> &mdash; long-press or swipe to remove a skill from the store.</li>
+      </ul>
+
+      <div class="tip"><strong>Tip:</strong> Skills are stored persistently in SQLite (<code>mobile_ai_agent.sqlite</code> locally, <code>tealkit_server.sqlite</code> on Server). They survive app restarts and sync between client and server in Server Mode.</div>
     </section>
 
     <section id="playground">
       <h2>4 &nbsp; Playground</h2>
-      <p>The Playground is an interactive chat for testing prompts, tools, and system prompts before turning them into
-        automated agents.</p>
+      <p>The Playground is an interactive chat for testing prompts, tools, system prompts, and <strong>skills</strong> before turning them into automated workflows. Apply imported skills via the skill chip to give the LLM domain-specific instructions.</p>
+        automated workflows.</p>
       <div class="screenshots-row">
         <figure><img src="images/playground/Screenshot_20260514_155926.jpg" alt="Playground setup" />
           <figcaption>Playground &mdash; configuration screen</figcaption>
@@ -924,8 +981,8 @@ TEALKIT_API_KEY=["key_a","key_b"]</pre>
         <figure><img src="images/playground/Screenshot_20260514_160104.jpg" alt="Playground initial input" />
           <figcaption>Playground &mdash; initial input</figcaption>
         </figure>
-        <figure><img src="images/playground/Screenshot_20260514_160112.jpg" alt="Playground save as agent" />
-          <figcaption>Playground &mdash; save as agent</figcaption>
+        <figure><img src="images/playground/Screenshot_20260514_160112.jpg" alt="Playground save as workflow" />
+          <figcaption>Playground &mdash; save as workflow</figcaption>
         </figure>
       </div>
       <figure><img src="images/playground/Screenshot_20260514_160131.jpg" alt="Playground extra" />
@@ -938,7 +995,7 @@ TEALKIT_API_KEY=["key_a","key_b"]</pre>
         <li><strong>Chat mode</strong> &mdash; direct LLM chat, no tools, no system prompt; fastest for SLMs doing
           simple tasks</li>
         <li><strong>Stop after tool call</strong> &mdash; executes the first tool call, returns raw output as session
-          result and <code>${task_result}</code> for chained agents</li>
+          result and <code>${task_result}</code> for chained workflows</li>
         <li><strong>System Prompt</strong> &mdash; type a topic and tap &#9670; to AI-generate, or write manually</li>
         <li><strong>LLM selector</strong> &mdash; LLM 1, LLM 2, or Custom (temporary parameter overrides)</li>
         <li><strong>Initial input</strong> &mdash; optional first message pre-filled in the chat input</li>
@@ -948,44 +1005,54 @@ TEALKIT_API_KEY=["key_a","key_b"]</pre>
         </li>
       </ul>
       <h3>Saving and converting</h3>
-      <p>Tap the bookmark icon to save the current setup as a reusable configuration. Tap <strong>Save as Agent</strong>
-        to create a scheduled agent from the current Playground setup.
+      <p>Tap the bookmark icon to save the current setup as a reusable configuration. Tap <strong>Save as workflow</strong>
+        to create a scheduled workflow from the current Playground setup.
       </p>
       <p><em>Note:</em> In Local Mode, saved configurations are stored locally on your device's storage. In Server Mode, they are stored on the remote server's database and shared among all connected devices.</p>
       <div class="tip"><strong>Workflow:</strong> Design in Playground &rarr; test with different LLMs &rarr; iterate on
-        prompts &rarr; save as agent &rarr; add schedule.</div>
+        prompts &rarr; save as workflow &rarr; add schedule.</div>
       <h3>Token &amp; cost statistics</h3>
-      <p>A live token counter appears at the bottom. Tap it to see prompt tokens, completion tokens, last-request cost,
+      <p>A live token counter appears in the Agent Inspector. It tracks prompt tokens, completion tokens, live model pricing,
         and cumulative session cost. Tap <strong>Reset Chat</strong> (&#8635;) to clear conversation history and reset
         counters while keeping tools and system prompt.</p>
+
+      <h3 id="coding-mode">4.1 &nbsp; Coding Mode (<code>/code</code>, <code>/plan</code>, <code>/ask</code>, <code>/rag</code>), Git Diff UI &amp; Episodic Memory</h3>
+      <p>Switch the Assistant mode selector to <strong>Coding Mode</strong> to turn TealKit into an autonomous workspace coding agent (local folder on Desktop, or remote server workspace in Server Mode):</p>
+      <ul>
+        <li><strong>Built-in pure-Dart Coding Tools</strong> &mdash; <code>fs_read_file</code>, <code>fs_write_file</code>, <code>fs_replace_text</code>, <code>fs_find</code>, <code>fs_grep</code> (cross-platform content search with no external <code>grep</code> dependency), <code>fs_list_dir</code>, and <code>terminal_exec</code> using your configured <strong>Default Terminal Shell</strong> (PowerShell on Windows, zsh on macOS, bash on Linux).</li>
+        <li><strong>Built-In Git Diff UI &amp; Resizable Right Panel (Desktop Coding Mode)</strong> &mdash; a tabbed right-side panel with <strong>Git Diff</strong> (left tab) and <strong>Agent Inspector</strong> (right tab), separated by a draggable <strong>vertical resize splitter</strong>. Inspect branch status, changed file counts, stage/unstage/discard changes, switch between <em>Source + Diff</em>, <em>Inline Diff</em>, and <em>Side-by-Side</em> views, or open the fullscreen <strong>Show Diff</strong> modal.</li>
+        <li><strong>Project-Scoped Sessions &amp; Persistence</strong> &mdash; Coding Mode automatically saves and continues sessions inside <code>&lt;project&gt;/.tealkit/sessions/</code> (Assistant Mode uses <code>~/.tealkit/sessions/</code>), with shrink-protection so short error turns never overwrite larger sessions, plus automatic restoration of your last workspace folder and Coding Mode on restart.</li>
+        <li><strong>Episodic Memory Archive</strong> &mdash; older turns compressed during long sessions are saved as individual <code>.json</code> files inside <code>&lt;project&gt;/.tealkit/memory/</code>. Open the <strong>&#x1F9E0; Episodic Memory Archive</strong> dialog to search archived turns, view verbatim tool outputs, click <strong>Archive Current Chat</strong>, or delete individual memory files one by one.</li>
+        <li><strong>Specialized Sub-Agents (<code>delegate_task</code>)</strong> &mdash; delegate tasks to built-in sub-agents (<code>unit_tester</code>, <code>git_auditor</code>, <code>web_researcher</code>, <code>code_scout</code>, <code>c_analyzer</code>).</li>
+      </ul>
     </section>
 
-    <section id="agents">
-      <h2>5 &nbsp; Agents</h2>
-      <p>Agents are saved AI workflows that run automatically on a cron schedule, on demand, or triggered by another
-        agent.</p>
-      <h3>Agent list</h3>
+    <section id="workflows">
+      <h2>5 &nbsp; workflows</h2>
+      <p>workflows are saved AI workflows that run automatically on a cron schedule, on demand, or triggered by another
+        workflow.</p>
+      <h3>Workflow list</h3>
       <div class="screenshots-row">
-        <figure><img src="images/agents/list/Screenshot_20260514_160431.jpg" alt="Agent list" />
-          <figcaption>Agent list &mdash; with chain groups</figcaption>
+        <figure><img src="images/agents/list/Screenshot_20260514_160431.jpg" alt="Workflow list" />
+          <figcaption>Workflow list &mdash; with chain groups</figcaption>
         </figure>
-        <figure><img src="images/agents/list/Screenshot_20260514_161047.jpg" alt="Agent popup" />
-          <figcaption>Agent context menu</figcaption>
+        <figure><img src="images/agents/list/Screenshot_20260514_161047.jpg" alt="workflow popup" />
+          <figcaption>workflow context menu</figcaption>
         </figure>
-        <figure><img src="images/agents/list/Screenshot_20260514_161052.jpg" alt="Agent filter" />
+        <figure><img src="images/agents/list/Screenshot_20260514_161052.jpg" alt="workflow filter" />
           <figcaption>Filter by status</figcaption>
         </figure>
-        <figure><img src="images/agents/list/Screenshot_20260514_161059.jpg" alt="Agent list 2" />
-          <figcaption>Agent list &mdash; additional view</figcaption>
+        <figure><img src="images/agents/list/Screenshot_20260514_161059.jpg" alt="Workflow list 2" />
+          <figcaption>Workflow list &mdash; additional view</figcaption>
         </figure>
       </div>
-      <figure><img src="images/agents/list/Screenshot_20260514_161107.jpg" alt="Agent actions" />
-        <figcaption>Agent action buttons</figcaption>
+      <figure><img src="images/agents/list/Screenshot_20260514_161107.jpg" alt="workflow actions" />
+        <figcaption>workflow action buttons</figcaption>
       </figure>
       <p>Each card shows: name, description, schedule, last/next run time, status badge, cost. Action buttons: &#9200;
         Schedule &middot; &#9654; Run &middot; &#x1F4AC; Chat/Interactive &middot; &#x270F; Edit &middot; &#x1F4CB; Copy
-        &middot; &#x1F5D1; Delete. Chained agents appear as indented groups.</p>
-      <h3>Agent editor</h3>
+        &middot; &#x1F5D1; Delete. Chained workflows appear as indented groups.</p>
+      <h3>Workflow editor</h3>
       <div class="screenshots-row">
         <figure><img src="images/agents/edit/Screenshot_20260514_160501.jpg" alt="Basis" />
           <figcaption>Basis &mdash; name, prompt, toggles</figcaption>
@@ -1029,7 +1096,7 @@ TEALKIT_API_KEY=["key_a","key_b"]</pre>
         </tr>
         <tr>
           <td><strong>Prompts</strong></td>
-          <td>System Prompt (AI wizard), Agent Prompt (supports <code>++#++</code> split), per-step tools</td>
+          <td>System Prompt (AI wizard), workflow Prompt (supports <code>++#++</code> split), per-step tools</td>
         </tr>
         <tr>
           <td><strong>Zeitplan (Schedule)</strong></td>
@@ -1037,11 +1104,11 @@ TEALKIT_API_KEY=["key_a","key_b"]</pre>
         </tr>
         <tr>
           <td><strong>Verkettung (Chaining)</strong></td>
-          <td>Follow-up agent mode, conditional routing, successor selector</td>
+          <td>Follow-up workflow mode, conditional routing, successor selector</td>
         </tr>
         <tr>
           <td><strong>LLM</strong></td>
-          <td>Override global LLM for this agent, including <strong>Native Tool Calling</strong> toggle (Ollama only)
+          <td>Override global LLM for this workflow, including <strong>Native Tool Calling</strong> toggle (Ollama only)
           </td>
         </tr>
         <tr>
@@ -1085,10 +1152,25 @@ TEALKIT_API_KEY=["key_a","key_b"]</pre>
           <figcaption>Manual run &mdash; result and statistics</figcaption>
         </figure>
         <figure><img src="images/agents/edit-live-view/Screenshot_20260514_160941[1].jpg" alt="Live view" />
-          <figcaption>Live agent execution view</figcaption>
+          <figcaption>Live workflow execution view</figcaption>
         </figure>
       </div>
     </section>
+
+      <h3>Workflow Orchestration & Visual Builder</h3>
+      <p>TealKit features a powerful <strong>Visual Builder</strong> that allows you to design and orchestrate complex workflows. Using an interactive 2D flowchart canvas, you can zoom, pan, and auto-center to easily configure workflow nodes and connect routes.</p>
+      <ul>
+        <li><strong>Sub-workflow Nodes</strong>: Place nodes representing individual task steps on the canvas. Tap any node to configure its system prompt, tool availability, and model settings.</li>
+        <li><strong>Conditional Routing</strong>: Draw transition routes between nodes. Routes can evaluate variables, check execution status (Success, Error), or run LLM-based conditional decisions to direct the flow.</li>
+        <li><strong>Interactive Execution</strong>: Run orchestration workflows directly from the visual canvas. Active steps display progress spinners, and a global stop action allows you to terminate running flows instantly. Click on any sub-workflow's execution badge to view its full step prompt, tool calls, and output history.</li>
+      </ul>
+
+      <h3>Import & Export Workflows as Skills</h3>
+      <p>Workflows can be exported to share, backup, or deploy onto standard workflow runtimes using the <code>agentskills.io</code> specification.</p>
+      <ul>
+        <li><strong>Exporting Workflows</strong>: Under the workflow menu, select <strong>Export workflows to skills</strong>. You will be prompted with a customization dialog to choose a file name. Workflows containing instructions are saved as compliant <code>SKILL.md</code> files. If the workflow depends on custom sandboxed Python scripts, TealKit automatically bundles the python code and its <code>requirements.txt</code> inside a <code>.zip</code> archive package.</li>
+        <li><strong>Importing Skills</strong>: Select <strong>Import skills to workflows</strong>. TealKit will parse the <code>SKILL.md</code> or ZIP package, unpack any embedded scripts into your local Python Tool Library, and register the workflow in the active database. If a workflow with the same name already exists, a confirmation dialog will ask for your explicit approval before overwriting it.</li>
+      </ul>
 
     <section id="tools-reference">
       <h2>6 &nbsp; Tools Reference</h2>
@@ -1116,7 +1198,7 @@ TEALKIT_API_KEY=["key_a","key_b"]</pre>
         </tr>
         <tr>
           <td><strong>Website Search</strong></td>
-          <td>Index websites into DuckDB and search with hybrid full-text + semantic search.</td>
+          <td>Index websites into local SQLite (<code>sqlite_vector</code> + FTS5) and search with hybrid full-text + semantic search.</td>
           <td><code>search_website</code>, <code>reindex_website</code></td>
         </tr>
         <tr>
@@ -1199,34 +1281,49 @@ TEALKIT_API_KEY=["key_a","key_b"]</pre>
           <td>Control headless Chromium: navigate, screenshot, fill forms.</td>
           <td><code>navigate</code>, <code>screenshot</code>, <code>click</code></td>
         </tr>
+        <tr>
+          <td><strong>Coding Tools</strong></td>
+          <td>Pure-Dart workspace file operations, cross-platform content grep, and configurable terminal execution.</td>
+          <td><code>fs_find</code>, <code>fs_grep</code>, <code>fs_read_file</code>, <code>fs_replace_text</code>, <code>fs_write_file</code>, <code>terminal_exec</code></td>
+        </tr>
+        <tr>
+          <td><strong>AI Image Generator</strong></td>
+          <td>Generate images via OpenAI, Google Gemini, DeepInfra FLUX, or custom endpoints.</td>
+          <td><code>generate_image</code></td>
+        </tr>
+        <tr>
+          <td><strong>GitHub API</strong></td>
+          <td>Manage GitHub repositories, files, branches, issues, and pull requests using a local token.</td>
+          <td><code>github_list_repos</code>, <code>github_get_file</code>, <code>github_create_pr</code>, <code>github_create_issue</code></td>
+        </tr>
       </table>
     </section>
 
     <section id="advanced">
       <h2>7 &nbsp; Advanced Topics</h2>
 
-      <h3 id="chained-agents">7.1 &nbsp; Chained Agents</h3>
+      <h3 id="chained-workflows">7.1 &nbsp; Chained workflows</h3>
       <div class="screenshots-row">
-        <figure><img src="images/advanced/chained-agents/Screenshot_20260514_164220.jpg" alt="Chain group" />
-          <figcaption>Agent list &mdash; chain group</figcaption>
+        <figure><img src="images/advanced/chained-workflows/Screenshot_20260514_164220.jpg" alt="Chain group" />
+          <figcaption>Workflow list &mdash; chain group</figcaption>
         </figure>
-        <figure><img src="images/advanced/chained-agents/Screenshot_20260514_164246.jpg" alt="On-match card" />
+        <figure><img src="images/advanced/chained-workflows/Screenshot_20260514_164246.jpg" alt="On-match card" />
           <figcaption>Chain card &mdash; on-match trigger</figcaption>
         </figure>
-        <figure><img src="images/advanced/chained-agents/Screenshot_20260514_164304.jpg" alt="Unconditional card" />
+        <figure><img src="images/advanced/chained-workflows/Screenshot_20260514_164304.jpg" alt="Unconditional card" />
           <figcaption>Chain card &mdash; always trigger</figcaption>
         </figure>
       </div>
-      <figure><img src="images/advanced/chained-agents/Screenshot_20260514_164324.jpg" alt="Chain section" />
-        <figcaption>Verkettung section in agent editor</figcaption>
+      <figure><img src="images/advanced/chained-workflows/Screenshot_20260514_164324.jpg" alt="Chain section" />
+        <figcaption>Verkettung section in workflow editor</figcaption>
       </figure>
-      <p>Agent chaining connects separate agents in a pipeline. Each agent has its own model, tools, schedule, and
-        output. The previous agent's full output is injected as <code>${task_result}</code> into the next agent's
+      <p>workflow chaining connects separate workflows in a pipeline. Each workflow has its own model, tools, schedule, and
+        output. The previous workflow's full output is injected as <code>${task_result}</code> into the next workflow's
         prompt.</p>
       <h4>Chain configuration (Verkettung section)</h4>
       <ul>
-        <li><strong>Folgeagent-Modus</strong> &mdash; when enabled, this agent only runs when triggered by another
-          agent; the scheduler is ignored</li>
+        <li><strong>Folgeagent-Modus</strong> &mdash; when enabled, this workflow only runs when triggered by another
+          workflow; the scheduler is ignored</li>
         <li><strong>Unconditional trigger</strong> &mdash; always runs the successor with <code>${task_result}</code>
         </li>
         <li><strong>Conditional trigger</strong> &mdash; LLM evaluates an expression and routes to different successors
@@ -1239,17 +1336,17 @@ TEALKIT_API_KEY=["key_a","key_b"]</pre>
         <tr>
           <th></th>
           <th>Prompt Splitting (<code>++#++</code>)</th>
-          <th>Agent Chaining</th>
+          <th>workflow Chaining</th>
         </tr>
         <tr>
           <td>Scope</td>
-          <td>Single agent, sequential steps</td>
-          <td>Multiple separate agents</td>
+          <td>Single workflow, sequential steps</td>
+          <td>Multiple separate workflows</td>
         </tr>
         <tr>
           <td>LLM per step</td>
           <td>Same for all steps</td>
-          <td>Different per agent</td>
+          <td>Different per workflow</td>
         </tr>
         <tr>
           <td>Conditional routing</td>
@@ -1280,9 +1377,9 @@ TEALKIT_API_KEY=["key_a","key_b"]</pre>
           <figcaption>System prompt per step</figcaption>
         </figure>
       </div>
-      <p>Prompt Splitting breaks a single agent's prompt into sequential steps separated by <code>++#++</code>. Use
+      <p>Prompt Splitting breaks a single workflow's prompt into sequential steps separated by <code>++#++</code>. Use
         <code>${tool_result}</code> in a later step to inject raw tool output from the previous step. Free
-        &mdash; works in Playground, scheduled agents, and Server Mode.
+        &mdash; works in Playground, scheduled workflows, and Server Mode.
       </p>
       <h4>Example &mdash; weather chart</h4>
       <pre>Step 1: Get my current location
@@ -1298,7 +1395,7 @@ Step 3: Create a temperature line chart from ${tool_result}</pre>
       <h3 id="export-tools">7.3 &nbsp; Export Tool Definitions for Fine-tuning</h3>
       <p>TealKit can export MCP server tool definitions in four formats &mdash; useful for fine-tuning small (&lt; 7 B)
         or embedded models on your specific tool set. This teaches the model exactly how to call your tools, reducing
-        hallucinations and removing the need for lengthy system-prompt skill descriptions.</p>
+        hallucinations and removing the need for lengthy system-prompt function hint descriptions.</p>
       <div class="screenshots-row">
         <figure><img src="images/advanced/desktop-mode/mcp-server-export-tools4training-0.png"
             alt="Remote MCP Servers list" />
@@ -1362,23 +1459,23 @@ Step 3: Create a temperature line chart from ${tool_result}</pre>
         definitions so the model calls tools reliably with minimal system-prompt overhead.</div>
 
       <h3 id="chaining-vs-splitting">7.4 &nbsp; Chaining vs. Prompt Splitting</h3>
-      <p>Use this table to decide whether to build a multi-step workflow with Prompt Splitting (one agent) or Agent
-        Chaining (multiple agents).</p>
+      <p>Use this table to decide whether to build a multi-step workflow with Prompt Splitting (one workflow) or workflow
+        Chaining (multiple workflows).</p>
       <table>
         <tr>
           <th></th>
           <th>Prompt Splitting (<code>++#++</code>)</th>
-          <th>Agent Chaining</th>
+          <th>workflow Chaining</th>
         </tr>
         <tr>
           <td><strong>Setup</strong></td>
-          <td>One agent, one prompt field &mdash; visual step editor with per-step tool controls</td>
-          <td>Multiple separate agents</td>
+          <td>One workflow, one prompt field &mdash; visual step editor with per-step tool controls</td>
+          <td>Multiple separate workflows</td>
         </tr>
         <tr>
           <td><strong>Model per step</strong></td>
           <td>Same model for all steps</td>
-          <td>Different model per agent</td>
+          <td>Different model per workflow</td>
         </tr>
         <tr>
           <td><strong>Conditional branching</strong></td>
@@ -1388,19 +1485,19 @@ Step 3: Create a temperature line chart from ${tool_result}</pre>
         <tr>
           <td><strong>Scheduling</strong></td>
           <td>One schedule, one task</td>
-          <td>Each agent can have its own schedule</td>
+          <td>Each workflow can have its own schedule</td>
         </tr>
         <tr>
           <td><strong>Variable injection</strong></td>
           <td><code>${tool_result}</code> &mdash; previous step's raw tool output</td>
-          <td><code>${task_result}</code> &mdash; previous agent's full output</td>
+          <td><code>${task_result}</code> &mdash; previous workflow's full output</td>
         </tr>
         <tr>
           <td><strong>Best for</strong></td>
           <td>Small / local models needing focused single-step prompts; sequential fetch &rarr; format &rarr; summarise
-            within one agent</td>
+            within one workflow</td>
           <td>Complex cross-model pipelines; conditional routing; different output channels per step; large workflows
-            where each agent runs on its own schedule</td>
+            where each workflow runs on its own schedule</td>
         </tr>
       </table>
 
@@ -1412,28 +1509,28 @@ Step 3: Create a temperature line chart from ${tool_result}</pre>
         <figcaption>Windows Settings &mdash; all desktop feature tiles</figcaption>
       </figure>
       <div class="screenshots-row">
-        <figure><img src="images/advanced/desktop-mode/win-agents-list.png" alt="Win agents list" />
-          <figcaption>Windows &mdash; Agents list</figcaption>
+        <figure><img src="images/advanced/desktop-mode/win-workflows-list.png" alt="Win workflows list" />
+          <figcaption>Windows &mdash; workflows list</figcaption>
         </figure>
-        <figure><img src="images/advanced/desktop-mode/win-agent-edit-1-tools.png" alt="Win tools" />
-          <figcaption>Agent editor &mdash; Tools</figcaption>
+        <figure><img src="images/advanced/desktop-mode/win-workflow-edit-1-tools.png" alt="Win tools" />
+          <figcaption>Workflow editor &mdash; Tools</figcaption>
         </figure>
-        <figure><img src="images/advanced/desktop-mode/win-agent-edit-2-prompt.png" alt="Win prompt" />
-          <figcaption>Agent editor &mdash; Prompt</figcaption>
+        <figure><img src="images/advanced/desktop-mode/win-workflow-edit-2-prompt.png" alt="Win prompt" />
+          <figcaption>Workflow editor &mdash; Prompt</figcaption>
         </figure>
-        <figure><img src="images/advanced/desktop-mode/win-agent-edit-3-schedule.png" alt="Win schedule" />
-          <figcaption>Agent editor &mdash; Schedule</figcaption>
+        <figure><img src="images/advanced/desktop-mode/win-workflow-edit-3-schedule.png" alt="Win schedule" />
+          <figcaption>Workflow editor &mdash; Schedule</figcaption>
         </figure>
       </div>
       <div class="screenshots-row">
-        <figure><img src="images/advanced/desktop-mode/win-agent-edit-4-chain.png" alt="Win chain" />
-          <figcaption>Agent editor &mdash; Chaining</figcaption>
+        <figure><img src="images/advanced/desktop-mode/win-workflow-edit-4-chain.png" alt="Win chain" />
+          <figcaption>Workflow editor &mdash; Chaining</figcaption>
         </figure>
-        <figure><img src="images/advanced/desktop-mode/win-agent-edit-5-llm.png" alt="Win LLM" />
-          <figcaption>Agent editor &mdash; LLM</figcaption>
+        <figure><img src="images/advanced/desktop-mode/win-workflow-edit-5-llm.png" alt="Win LLM" />
+          <figcaption>Workflow editor &mdash; LLM</figcaption>
         </figure>
-        <figure><img src="images/advanced/desktop-mode/win-agent-edit-6-output.png" alt="Win output" />
-          <figcaption>Agent editor &mdash; Output</figcaption>
+        <figure><img src="images/advanced/desktop-mode/win-workflow-edit-6-output.png" alt="Win output" />
+          <figcaption>Workflow editor &mdash; Output</figcaption>
         </figure>
       </div>
       <p>Desktop-exclusive: system tray background execution, Python MCP Tool Generator, MCP Server Registry, PowerShell
@@ -1441,6 +1538,14 @@ Step 3: Create a temperature line chart from ${tool_result}</pre>
       <div class="tip"><strong>Linux keyring:</strong> In headless environments:
         <code>eval $(gnome-keyring-daemon --start --components=secrets)</code>
       </div>
+
+      <h3 id="cli-vscode">7.6 &nbsp; TealKit CLI &amp; VS Code Extension (<code>TealKit Coder</code>)</h3>
+      <p>TealKit also ships a standalone native <strong>TealKit CLI</strong> (<code>tealkit</code>) and the <strong>TealKit Coder</strong> VS Code extension, sharing the same pure-Dart coding engine, MCP tools, and <code>.tealkit/</code> project conventions:</p>
+      <ul>
+        <li><strong>EU Sovereign Providers &amp; LLM Profiles</strong> &mdash; supports <code>hetzner</code>, <code>melious</code>, <code>mistral</code>, <code>openai_compatible</code>, <code>gemini</code>, <code>openai</code>, <code>anthropic</code>, and <code>ollama</code> in <code>llm.yaml</code> with <code>timeout_seconds</code> and <code>reasoning_effort</code>.</li>
+        <li><strong>Execution &amp; Session Settings</strong> &mdash; configure <code>agent.terminal_shell</code>, <code>session.max_files</code> (1&ndash;100), <code>session.max_reload_messages</code> (10&ndash;500), and <code>compression_threshold</code> directly in the VS Code Settings tab.</li>
+        <li><strong>Live Controls &amp; Memory Management</strong> &mdash; live status badge (<em>Ready / Working / Approval Needed</em>), Send/Stop toggle, elapsed step timer with stall recovery, message export (<code>.md</code>/<code>.txt</code>), and per-file deletion of episodic memory archives in <code>.tealkit/memory/</code>.</li>
+      </ul>
     </section>
 
     <section id="faq">
@@ -1459,27 +1564,26 @@ Step 3: Create a temperature line chart from ${tool_result}</pre>
       <h3>Where is the output folder on Android?</h3>
       <p>By default, files go to internal app storage. Set a custom path in <em>Settings &rarr; General &rarr; Output
           Directory</em> (e.g. Downloads).</p>
-      <h3>What is the difference between Prompt Splitting and Agent Chaining?</h3>
-      <p><strong>Prompt Splitting</strong> (<code>++#++</code>) breaks a single agent's prompt into sequential steps
-        within the <em>same</em> agent. All steps share the same model, tools, and settings. Use
+      <h3>What is the difference between Prompt Splitting and workflow Chaining?</h3>
+      <p><strong>Prompt Splitting</strong> (<code>++#++</code>) breaks a single workflow's prompt into sequential steps
+        within the <em>same</em> workflow. All steps share the same model, tools, and settings. Use
         <code>${tool_result}</code> to inject prior step output. Free.
       </p>
-      <p><strong>Agent Chaining</strong> connects separate agents &mdash; each with its
+      <p><strong>workflow Chaining</strong> connects separate workflows &mdash; each with its
         own model, tools, schedule, and output. Injects <code>${task_result}</code>. Supports conditional routing.</p>
-      <p>Short rule: use Prompt Splitting for micro-steps within one agent; use Agent Chaining for multi-model
-        pipelines. See <a href="#chained-agents">Section 7.1</a>.</p>
-      <h3>How does agent chaining work?</h3>
-      <p>Each chained agent starts after its predecessor finishes. The predecessor's output is injected as
+      <p>Short rule: use Prompt Splitting for micro-steps within one workflow; use workflow Chaining for multi-model
+        pipelines. See <a href="#chained-workflows">Section 7.1</a>.</p>
+      <h3>How does workflow chaining work?</h3>
+      <p>Each chained workflow starts after its predecessor finishes. The predecessor's output is injected as
         <code>${task_result}</code>. Chaining can be unconditional (always trigger) or conditional (LLM evaluates an
         expression to choose between successors). Enable <strong>Stop after tool call</strong> on the parent to pass raw
         tool output directly as <code>${task_result}</code>.
       </p>
       <h3>What is the difference between Run and Interactive mode?</h3>
-      <p><strong>Run</strong> executes the agent autonomously and saves the result. <strong>Interactive</strong> opens a
+      <p><strong>Run</strong> executes the workflow autonomously and saves the result. <strong>Interactive</strong> opens a
         live chat with the same LLM and tools for guided exploration and debugging.</p>
       <h3>What is the advantage of using a European AI provider?</h3>
-      <p>For GDPR compliance, choose <strong>Mistral AI</strong> &mdash; headquartered in France, all data processed
-        within the EU. Enter your API key under <em>Settings &rarr; LLM 1</em> and select Mistral AI.</p>
+      <p>For GDPR compliance and European data sovereignty, TealKit lists dedicated EU providers right at the top of LLM Settings: <strong>Hetzner AI</strong> (Germany, <code>https://inference.hetzner.com/v1</code>), <strong>Melious AI</strong> (Germany, zero data retention, <code>https://api.melious.ai/v1</code>), and <strong>Mistral AI</strong> (France). Simply select one from the Provider dropdown, enter your API key, and click reload to fetch all available models.</p>
       <h3>Can I run models directly on my device without the internet?</h3>
       <p>Yes. Go to <em>Settings &rarr; Embedded Models</em> to download GGUF models and run inference fully on-device
         &mdash; no API key, no internet. Browse the HuggingFace catalog or paste a direct GGUF URL. Choose CPU-only,
@@ -1490,12 +1594,12 @@ Step 3: Create a temperature line chart from ${tool_result}</pre>
       <p>Yes. TealKit supports SLMs through <strong>Ollama</strong>, <strong>LM Studio</strong>, or any
         OpenAI-compatible local endpoint. Enable <strong>SLM mode</strong> and <strong>Chat mode</strong> for text-only
         tasks. Use the Playground to find the right model before scheduling.</p>
-      <h3>My scheduled agent with an embedded model did not run on Android when the app was closed</h3>
+      <h3>My scheduled workflow with an embedded model did not run on Android when the app was closed</h3>
       <p>This is expected. Embedded models require the app to be open. When Android kills the app, the background alarm
         cannot load the on-device model and sends a tap-to-open notification instead. For unattended execution use a
-        cloud provider or Ollama. On Desktop the app stays alive in the system tray, so embedded-model agents run
+        cloud provider or Ollama. On Desktop the app stays alive in the system tray, so embedded-model workflows run
         normally there.</p>
-      <h3>Scheduled agents don't run reliably on iOS / iPad</h3>
+      <h3>Scheduled workflows don't run reliably on iOS / iPad</h3>
       <p>iOS BGAppRefreshTask timing is controlled by the OS based on battery, network, and app-usage patterns. Tasks
         may be delayed or not fire at all in Low Power Mode. Keep the app in the foreground or background (not
         force-quit) for most reliable execution.</p>
@@ -1514,18 +1618,18 @@ Step 3: Create a temperature line chart from ${tool_result}</pre>
         required.</p>
       <ul>
         <li>Playground &mdash; unlimited interactive sessions</li>
-        <li>Agents &mdash; create, schedule, run, view results</li>
+        <li>workflows &mdash; create, schedule, run, view results</li>
         <li>All built-in MCP tools (Web Search, Weather, Calculator, Location, Document Search, Website Search, SSH,
           Home Assistant, Charts, PDF, Mermaid)</li>
         <li>JavaScript Tool wizard and library</li>
         <li>Remote MCP Servers</li>
         <li>LLM 1 and LLM 2 configuration</li>
-        <li>Scheduled agents and recurring background automation</li>
+        <li>Scheduled workflows and recurring background automation</li>
         <li>Advanced output channels: Email, Slack, WhatsApp, SFTP, ZIP</li>
-        <li>Agent Chaining with conditional routing</li>
+        <li>workflow Chaining with conditional routing</li>
         <li>Server Mode &mdash; 24/7 persistent server execution</li>
         <li>Prompt Splitting (<code>++#++</code>)</li>
-        <li>Tool Skills generation and management</li>
+        <li>function hints generation and management</li>
         <li>Embedded (on-device) models</li>
         <li>Backup &amp; Restore vault</li>
         <li>Desktop (Windows / Linux) app</li>
@@ -1538,7 +1642,7 @@ Step 3: Create a temperature line chart from ${tool_result}</pre>
   </div>
   <footer>
     <div class="container">
-      <p>TealKit &mdash; Mobile AI Agent &nbsp;&bull;&nbsp;
+      <p>TealKit &mdash; Mobile AI Agents &nbsp;&bull;&nbsp;
         <a href="https://tealkit.dev" target="_blank" rel="noopener">tealkit.dev</a> &nbsp;&bull;&nbsp;
         <a href="de/">Deutsch</a>
       </p>

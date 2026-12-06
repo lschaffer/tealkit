@@ -198,7 +198,7 @@
 <header>
   <div class="container">
     <div class="logo">Teal<span>Kit</span></div>
-    <p>Mobile KI Agent &nbsp;&middot;&nbsp; User Guide (Draft)</p>
+    <p>Mobile KI workflow &nbsp;&middot;&nbsp; User Guide (Draft)</p>
     <div class="draft-banner">&#9888; This is a preliminary guide based on available screenshots. Content will be expanded.</div>
     <div class="platform-badges">
       <span class="badge">&#x1F916; Android</span>
@@ -221,13 +221,13 @@
           <li><a href="#settings-data-sources">Data Sources</a></li>
           <li><a href="#settings-mcp">Remote MCP Servers</a></li>
           <li><a href="#settings-scripts">Scripts</a></li>
-          <li><a href="#settings-tool-skills">Tool Skills</a></li>
+          <li><a href="#settings-function-hints">function hints</a></li>
           <li><a href="#settings-general">General</a></li>
           <li><a href="#settings-vault">Vault</a></li>
         </ol>
       </li>
       <li><a href="#playground">Playground</a></li>
-      <li><a href="#agents">Agents</a></li>
+      <li><a href="#workflows">workflows</a></li>
       <li><a href="#desktop">Desktop Features</a></li>
       <li><a href="#advanced">Advanced Techniques</a></li>
       <li><a href="#faq">FAQ</a></li>
@@ -238,9 +238,9 @@
   <section id="intro">
     <h2>&#x1F4D6; Introduction</h2>
     <p>
-      <strong>TealKit – Mobile KI Agent</strong> is a personal AI assistant that runs directly on your phone
+      <strong>TealKit – Mobile KI workflow</strong> is a personal AI assistant that runs directly on your phone
       or desktop. It connects to large language models (LLMs) — local or cloud-based — and uses a rich
-      set of tools (data sources, MCP servers, scripts, and skills) to answer questions, execute tasks,
+      set of tools (data sources, MCP servers, scripts, and function hints) to answer questions, execute tasks,
       and automate workflows.
     </p>
     <h3>Key Concepts</h3>
@@ -248,12 +248,12 @@
       <li><strong>Local mode</strong> — the app runs entirely on your device; the LLM may be a local Ollama server or a remote API called directly from the device.</li>
       <li><strong>Server mode</strong> — the app delegates heavy processing to a companion server (useful for weaker devices or shared workloads).</li>
       <li><strong>Playground</strong> — a free-form chat interface for ad-hoc queries and prompt testing.</li>
-      <li><strong>Agents</strong> — persistent, named task configurations with their own system prompts, tools, and LLM overrides.</li>
+      <li><strong>workflows</strong> — persistent, named task configurations with their own system prompts, tools, and LLM overrides.</li>
       <li><strong>Data Sources</strong> — external connections (web search, email, cloud drives, databases, etc.) that the AI can query.</li>
-      <li><strong>Tool Skills</strong> — reusable code capabilities that agents can invoke.</li>
+      <li><strong>function hints</strong> — reusable code capabilities that workflows can invoke.</li>
     </ul>
     <div class="tip">
-      <strong>Tip:</strong> Start with the <a href="#settings-llm">LLM Settings</a> to connect your preferred AI provider before using the Playground or creating agents.
+      <strong>Tip:</strong> Start with the <a href="#settings-llm">LLM Settings</a> to connect your preferred AI provider before using the Playground or creating workflows.
     </div>
   </section>
 
@@ -284,7 +284,7 @@
       </thead>
       <tbody>
         <tr><td><strong>Playground</strong></td><td>Open the interactive chat and prompt-testing interface.</td></tr>
-        <tr><td><strong>Agents (Agenten)</strong></td><td>Browse, create, and run named agent tasks.</td></tr>
+        <tr><td><strong>workflows (Agenten)</strong></td><td>Browse, create, and run named workflow tasks.</td></tr>
         <tr><td><strong>Settings (Einstellungen)</strong></td><td>Configure LLM providers, data sources, scripts, and more.</td></tr>
         <tr><td>User Manual (Benutzerhandbuch)</td><td>Opens this guide.</td></tr>
         <tr><td>About TealKit (Über TealKit)</td><td>Version info and licenses.</td></tr>
@@ -298,7 +298,7 @@
     <p>
       Tap <strong>Settings</strong> from the home screen to open the global configuration area.
       Settings are grouped into tabs or sub-pages covering LLM providers, data sources, MCP servers,
-      scripts, tool skills, general preferences, and the secure vault.
+      scripts, function hints, general preferences, and the secure vault.
     </p>
 
     <!-- ── LLM Settings ── -->
@@ -306,7 +306,7 @@
       <h3>&#x1F9E0; LLM Settings</h3>
       <p>
         TealKit supports <strong>two independent LLM slots</strong>: <em>LLM 1 (Primary)</em> is used for
-        all general chat and agent tasks; <em>LLM 2 (Coding)</em> is automatically selected for code-related
+        all general chat and workflow tasks; <em>LLM 2 (Coding)</em> is automatically selected for code-related
         tasks when configured.
       </p>
 
@@ -391,7 +391,7 @@
       </p>
       <div class="tip">
         <strong>Tip:</strong> The Thinking toggle is available in all three LLM configurators: global LLM Settings,
-        the Playground LLM override, and the per-agent LLM override.
+        the Playground LLM override, and the per-workflow LLM override.
       </div>
 
       <h3>Status &amp; Test Connection</h3>
@@ -407,7 +407,7 @@
       <h3>&#x1F4E1; Data Sources</h3>
       <p>
         Data Sources give the AI access to real-world information beyond its training data. Enable each
-        source you want agents to be able to query.
+        source you want workflows to be able to query.
       </p>
 
       <figure>
@@ -429,7 +429,7 @@
           <tr><td><strong>Google Drive</strong></td><td>Browse and retrieve documents stored in Google Drive.</td></tr>
           <tr>
             <td><strong>E-Mail Sending / SMTP</strong></td>
-            <td>Allow agents to compose and send emails. Configure IMAP (for reading) and SMTP (for sending) with host, port, username, and password fields.</td>
+            <td>Allow workflows to compose and send emails. Configure IMAP (for reading) and SMTP (for sending) with host, port, username, and password fields.</td>
           </tr>
           <tr>
             <td><strong>Web Search (SerpApi)</strong></td>
@@ -478,7 +478,7 @@
       </ul>
       <p>
         Once connected, tools provided by the MCP server appear alongside built-in tools in the
-        Playground and agent tool selectors.
+        Playground and workflow tool selectors.
       </p>
       <div class="tip">
         <strong>Tip:</strong> The built-in MCP registry (from <code>assets/github_mcp_registry.json</code>) lists publicly available community MCP servers that you can add with one tap.
@@ -498,29 +498,29 @@
       <ul>
         <li>Create and edit named scripts using the built-in code editor.</li>
         <li>Assign each script a description so the AI knows when to invoke it.</li>
-        <li>Enable or disable individual scripts per agent or globally.</li>
+        <li>Enable or disable individual scripts per workflow or globally.</li>
       </ul>
       <div class="note">
         <strong>Note:</strong> Scripts run client-side in a sandboxed environment. They cannot access the network or device file system beyond the paths explicitly granted.
       </div>
     </div>
 
-    <!-- ── Tool Skills ── -->
-    <div class="subsection" id="settings-tool-skills">
-      <h3>&#x1F9B8; Tool Skills</h3>
+    <!-- ── function hints ── -->
+    <div class="subsection" id="settings-function-hints">
+      <h3>&#x1F9B8; function hints</h3>
       <p>
-        Tool Skills are higher-level reusable capabilities that combine multiple tools or scripts into a
-        single named action. Unlike raw scripts, skills have structured inputs and outputs and can be
-        composed into agent workflows.
+        function hints are higher-level reusable capabilities that combine multiple tools or scripts into a
+        single named action. Unlike raw scripts, function hints have structured inputs and outputs and can be
+        composed into workflow workflows.
       </p>
       <p>
-        The Tool Skills settings let you:
+        The function hints settings let you:
       </p>
       <ul>
-        <li>Browse and enable community skills from the built-in registry.</li>
-        <li>Write custom skills in the skill editor.</li>
-        <li>Assign skills to specific agents or make them globally available.</li>
-        <li>View the input schema and expected output format for each skill.</li>
+        <li>Browse and enable community function hints from the built-in registry.</li>
+        <li>Write custom function hints in the function hint editor.</li>
+        <li>Assign skills to specific workflows or make them globally available.</li>
+        <li>View the input schema and expected output format for each function hint.</li>
       </ul>
     </div>
 
@@ -533,8 +533,8 @@
       <ul>
         <li><strong>Language</strong> — switch the app UI language (currently English and German).</li>
         <li><strong>Theme</strong> — dark mode is the default; light mode may be available in future versions.</li>
-        <li><strong>Notifications</strong> — configure alerts for long-running agent tasks.</li>
-        <li><strong>Background execution</strong> — allow or restrict agents from running when the app is in the background (Android / Windows).</li>
+        <li><strong>Notifications</strong> — configure alerts for long-running workflow tasks.</li>
+        <li><strong>Background execution</strong> — allow or restrict workflows from running when the app is in the background (Android / Windows).</li>
         <li><strong>Logging</strong> — toggle verbose logging for troubleshooting.</li>
         <li><strong>Context cleanup</strong> — set auto-cleanup policies for long conversations.</li>
       </ul>
@@ -549,8 +549,8 @@
       </p>
       <ul>
         <li>Encrypted at rest using the platform's secure storage (Android Keystore / iOS Secure Enclave / Windows Credential Manager).</li>
-        <li>Accessible to agents and tools at runtime without exposing them in plain text.</li>
-        <li>Referenced by name in agent prompts using the <code>{{vault:key_name}}</code> syntax.</li>
+        <li>Accessible to workflows and tools at runtime without exposing them in plain text.</li>
+        <li>Referenced by name in workflow prompts using the <code>{{vault:key_name}}</code> syntax.</li>
       </ul>
       <p>
         In the Vault settings you can add, rename, and delete vault entries. Values can be revealed
@@ -567,7 +567,7 @@
     <h2>&#x1F9EA; Playground</h2>
     <p>
       The Playground is a free-form chat interface for interacting directly with the AI. Use it to
-      test prompts, experiment with settings, and perform one-off tasks without creating a permanent agent.
+      test prompts, experiment with settings, and perform one-off tasks without creating a permanent workflow.
     </p>
 
     <h3>Chat Interface</h3>
@@ -612,25 +612,25 @@
   </section>
 
   <!-- ═══════════════════════ AGENTS ═══════════════════════ -->
-  <section id="agents">
-    <h2>&#x2705; Agents</h2>
+  <section id="workflows">
+    <h2>&#x2705; workflows</h2>
     <p>
-      Agents are named, persistent AI task configurations. Each agent has its own system prompt, tool
+      workflows are named, persistent AI task configurations. Each workflow has its own system prompt, tool
       set, LLM override, and scheduling options. Think of them as specialised AI assistants for
       specific workflows.
     </p>
 
-    <h3>Agent List</h3>
+    <h3>Workflow List</h3>
     <p>
-      The Agents screen lists all your configured agents. Tap an agent to run it, or use the edit
-      icon to open the agent editor. A colour-coded status dot indicates whether the agent ran
+      The workflows screen lists all your configured workflows. Tap an workflow to run it, or use the edit
+      icon to open the workflow editor. A colour-coded status dot indicates whether the workflow ran
       successfully, encountered an error, or is currently running.
     </p>
 
-    <h3>Creating an Agent</h3>
+    <h3>Creating an workflow</h3>
     <div class="step">
       <div class="step-num">1</div>
-      <p>Tap the <strong>+</strong> button on the Agents screen to create a new agent.</p>
+      <p>Tap the <strong>+</strong> button on the workflows screen to create a new workflow.</p>
     </div>
     <div class="step">
       <div class="step-num">2</div>
@@ -638,11 +638,11 @@
     </div>
     <div class="step">
       <div class="step-num">3</div>
-      <p>Write a <strong>System Prompt</strong> that defines the agent's role and behaviour.</p>
+      <p>Write a <strong>System Prompt</strong> that defines the workflow's role and behaviour.</p>
     </div>
     <div class="step">
       <div class="step-num">4</div>
-      <p>Select which <strong>Tools</strong> the agent may use from the tool picker.</p>
+      <p>Select which <strong>Tools</strong> the workflow may use from the tool picker.</p>
     </div>
     <div class="step">
       <div class="step-num">5</div>
@@ -650,16 +650,16 @@
     </div>
     <div class="step">
       <div class="step-num">6</div>
-      <p>Optionally override the <strong>LLM</strong> (provider, model, advanced parameters including Thinking / Reasoning) for this agent.</p>
+      <p>Optionally override the <strong>LLM</strong> (provider, model, advanced parameters including Thinking / Reasoning) for this workflow.</p>
     </div>
     <div class="step">
       <div class="step-num">7</div>
-      <p>Save the agent. It now appears in the agent list and can be run manually or on a schedule.</p>
+      <p>Save the workflow. It now appears in the workflow list and can be run manually or on a schedule.</p>
     </div>
 
-    <h3>Agent LLM Override</h3>
+    <h3>workflow LLM Override</h3>
     <p>
-      Each agent can override the global LLM settings. In the agent editor, open the
+      Each workflow can override the global LLM settings. In the workflow editor, open the
       <strong>LLM</strong> tab and enable the override toggle. The same advanced parameters
       available in global LLM Settings are available here, including the
       <strong>Thinking / Reasoning</strong> toggle.
@@ -667,18 +667,48 @@
 
     <h3>Scheduling <span class="pro-tag">PRO</span></h3>
     <p>
-      Agents can be scheduled to run automatically at fixed intervals or at specific times of day.
-      Use the <strong>Schedule</strong> tab in the agent editor to set up triggers. Scheduled agents
+      workflows can be scheduled to run automatically at fixed intervals or at specific times of day.
+      Use the <strong>Schedule</strong> tab in the workflow editor to set up triggers. Scheduled workflows
       run in the background using the platform's job scheduler (WorkManager on Android).
     </p>
 
     <h3>Sub-Prompts</h3>
     <p>
-      Complex agents can be broken down into a chain of <strong>sub-prompts</strong> — ordered steps
+      Complex workflows can be broken down into a chain of <strong>sub-prompts</strong> — ordered steps
       where the output of one step becomes available to the next. The sub-prompt editor lets you
       define each step's prompt, its input variables, and its output variable name.
     </p>
   </section>
+
+      <h3>Workflow Orchestration & Visual Builder</h3>
+      <p>TealKit features a powerful <strong>Visual Builder</strong> that allows you to design and orchestrate complex workflows. Using an interactive 2D flowchart canvas, you can zoom, pan, and auto-center to easily configure workflow nodes and connect routes.</p>
+      <ul>
+        <li><strong>Sub-workflow Nodes</strong>: Place nodes representing individual task steps on the canvas. Tap any node to configure its system prompt, tool availability, and model settings.</li>
+        <li><strong>Conditional Routing</strong>: Draw transition routes between nodes. Routes can evaluate variables, check execution status (Success, Error), or run LLM-based conditional decisions to direct the flow.</li>
+        <li><strong>Interactive Execution</strong>: Run orchestration workflows directly from the visual canvas. Active steps display progress spinners, and a global stop action allows you to terminate running flows instantly. Click on any sub-workflow's execution badge to view its full step prompt, tool calls, and output history.</li>
+      </ul>
+
+      <h3>Import & Export Workflows as Skills</h3>
+      <p>Workflows can be exported to share, backup, or deploy onto standard workflow runtimes using the <code>agentskills.io</code> specification.</p>
+      <ul>
+        <li><strong>Exporting Workflows</strong>: Under the workflow menu, select <strong>Export workflows to skills</strong>. You will be prompted with a customization dialog to choose a file name. Workflows containing instructions are saved as compliant <code>SKILL.md</code> files. If the workflow depends on custom sandboxed Python scripts, TealKit automatically bundles the python code and its <code>requirements.txt</code> inside a <code>.zip</code> archive package.</li>
+        <li><strong>Importing Skills</strong>: Select <strong>Import skills to workflows</strong>. TealKit will parse the <code>SKILL.md</code> or ZIP package, unpack any embedded scripts into your local Python Tool Library, and register the workflow in the active database. If a workflow with the same name already exists, a confirmation dialog will ask for your explicit approval before overwriting it.</li>
+      </ul>
+
+      <h3>Workflow Orchestration & Visual Builder</h3>
+      <p>TealKit features a powerful <strong>Visual Builder</strong> that allows you to design and orchestrate complex workflows. Using an interactive 2D flowchart canvas, you can zoom, pan, and auto-center to easily configure workflow nodes and connect routes.</p>
+      <ul>
+        <li><strong>Sub-workflow Nodes</strong>: Place nodes representing individual task steps on the canvas. Tap any node to configure its system prompt, tool availability, and model settings.</li>
+        <li><strong>Conditional Routing</strong>: Draw transition routes between nodes. Routes can evaluate variables, check execution status (Success, Error), or run LLM-based conditional decisions to direct the flow.</li>
+        <li><strong>Interactive Execution</strong>: Run orchestration workflows directly from the visual canvas. Active steps display progress spinners, and a global stop action allows you to terminate running flows instantly. Click on any sub-workflow's execution badge to view its full step prompt, tool calls, and output history.</li>
+      </ul>
+
+      <h3>Import & Export Workflows as Skills</h3>
+      <p>Workflows can be exported to share, backup, or deploy onto standard agent runtimes using the <code>agentskills.io</code> specification.</p>
+      <ul>
+        <li><strong>Exporting Workflows</strong>: Under the workflow menu, select <strong>Export workflows to skills</strong>. You will be prompted with a customization dialog to choose a file name. Workflows containing instructions are saved as compliant <code>SKILL.md</code> files. If the workflow depends on custom sandboxed Python scripts, TealKit automatically bundles the python code and its <code>requirements.txt</code> inside a <code>.zip</code> archive package.</li>
+        <li><strong>Importing Skills</strong>: Select <strong>Import skills to workflows</strong>. TealKit will parse the <code>SKILL.md</code> or ZIP package, unpack any embedded scripts into your local Python Tool Library, and register the workflow in the active database. If a workflow with the same name already exists, a confirmation dialog will ask for your explicit approval before overwriting it.</li>
+      </ul>
 
   <!-- ═══════════════════════ DESKTOP FEATURES ═══════════════════════ -->
   <section id="desktop">
@@ -690,7 +720,7 @@
 
     <h3>Window Management</h3>
     <p>
-      The desktop version uses a side-panel navigation layout. The agent list and playground are
+      The desktop version uses a side-panel navigation layout. The workflow list and playground are
       accessible from the left sidebar without navigating away from the current view.
     </p>
 
@@ -710,7 +740,7 @@
 
     <h3>Clipboard &amp; Notifications</h3>
     <p>
-      On Windows, agents can read from and write to the system clipboard. Background agent results
+      On Windows, workflows can read from and write to the system clipboard. Background workflow results
       surface as Windows toast notifications.
     </p>
   </section>
@@ -719,7 +749,7 @@
   <section id="advanced">
     <h2>&#x26A1; Advanced Techniques</h2>
 
-    <h3>Chaining Agents</h3>
+    <h3>Chaining Workflows</h3>
     <p>
       Use sub-prompts to create multi-step pipelines. For example: step 1 fetches data via web
       search, step 2 summarises the results, step 3 formats them as a structured report.
@@ -742,7 +772,7 @@
     <h3>Context Window Management</h3>
     <p>
       Long conversations consume context tokens. Use the <em>Token Warning Threshold</em> in LLM
-      Settings to get a prompt when cleanup is due. You can also configure per-agent
+      Settings to get a prompt when cleanup is due. You can also configure per-workflow
       <em>auto-cleanup</em> policies to summarise or truncate old messages automatically.
     </p>
 
@@ -750,7 +780,7 @@
     <p>
       Models like DeepSeek-R1, QwQ, or Ollama-hosted reasoning variants emit
       <code>&lt;think&gt;...&lt;/think&gt;</code> blocks before their final answer. Enable the
-      <strong>Thinking / Reasoning</strong> toggle in LLM Settings (or per-agent / per-playground-session)
+      <strong>Thinking / Reasoning</strong> toggle in LLM Settings (or per-workflow / per-playground-session)
       to allow these blocks. Disable it to strip thinking tokens and reduce latency and token cost.
     </p>
 
@@ -764,7 +794,7 @@
     <h3>Website Auto-Index</h3>
     <p>
       Add a list of web URLs in Settings → Data Sources → Website Auto-Index. The crawler fetches
-      and indexes the content so agents can search it like a local knowledge base. Trigger
+      and indexes the content so workflows can search it like a local knowledge base. Trigger
       re-indexing manually or on a schedule to keep the index fresh.
     </p>
   </section>
@@ -795,7 +825,7 @@
 
     <h3>What is the difference between LLM 1 and LLM 2?</h3>
     <p>
-      LLM 1 (Primary) handles all general queries and agent tasks. LLM 2 (Coding) is automatically
+      LLM 1 (Primary) handles all general queries and workflow tasks. LLM 2 (Coding) is automatically
       substituted for tasks tagged as coding or for tools that explicitly request the coding model.
       You can leave LLM 2 unconfigured to always use LLM 1.
     </p>
@@ -813,11 +843,11 @@
       conversation history, and the document index. This action is irreversible.
     </p>
 
-    <h3>Agents run but produce no output — what should I check?</h3>
+    <h3>workflows run but produce no output — what should I check?</h3>
     <ul>
       <li>Verify LLM connectivity with the <strong>Test Connection</strong> button in LLM Settings.</li>
       <li>Check that the system prompt is not inadvertently blocking output.</li>
-      <li>Review agent logs via Settings → General → Logging.</li>
+      <li>Review workflow logs via Settings → General → Logging.</li>
       <li>Ensure the required data sources are enabled and credentials are valid.</li>
     </ul>
   </section>
@@ -825,7 +855,7 @@
 </div>
 
 <footer>
-  <p>TealKit – Mobile KI Agent &nbsp;&middot;&nbsp; Draft User Guide &nbsp;&middot;&nbsp; <a href=".">Full Guide</a></p>
+  <p>TealKit – Mobile KI workflow &nbsp;&middot;&nbsp; Draft User Guide &nbsp;&middot;&nbsp; <a href=".">Full Guide</a></p>
 </footer>
 </body>
 </html>

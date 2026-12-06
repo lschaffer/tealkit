@@ -21,7 +21,7 @@ class SubAgentDefinition {
     this.maxTurns = 10,
   });
 
-  /// Inbuilt predefined sub-agents from ThiesCoder / TealKit.
+  /// Inbuilt predefined sub-agents for TealKit.
   static const List<SubAgentDefinition> predefined = [
     SubAgentDefinition(
       key: 'unit_tester',

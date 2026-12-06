@@ -16,7 +16,7 @@ This file tracks release changes by version.
   - **Desktop GPU & Long-Session UI Optimization (`flutter_ui_mcp*`)**: Isolated 60 FPS spinners/typing indicators, chat list, and `AgentInspector` with `RepaintBoundary` (eliminating 70–90% idle integrated GPU load while thinking), switched chat rendering to lazy `ListView.builder`, and throttled streaming notifications.
 - **Coding Mode Git Diff UI, Resizable Right Panel, Project Episodic Memory & Workspace Persistence**:
   - Added a dedicated **Git Diff UI** in desktop **Coding Mode** (tabbed right panel with **Git Diff** on the left tab and **Agent Inspector** on the right tab, draggable vertical resize splitter, branch status, stage/unstage/discard, `Source + Diff` / `Inline` / `Side-by-Side` viewer, and top-bar **`Show Diff (N)`** modal).
-  - Added ThiesCoder-style **Episodic Memory Archive** dialog with individual `.json` files stored in `<project>/.tealkit/memory/` (Coding Mode) / `~/.tealkit/memory/` (Assistant Mode), **Archive Current Chat**, and **per-file delete** (in both TealKit App and `cli.vscode` `v0.1.22`).
+  - Added an **Episodic Memory Archive** dialog with individual `.json` files stored in `<project>/.tealkit/memory/` (Coding Mode) / `~/.tealkit/memory/` (Assistant Mode), **Archive Current Chat**, and **per-file delete** (in both TealKit App and `cli.vscode` `v0.1.22`).
   - Preserved desktop `PlaygroundScreen` state across sidebar tab switches (`IndexedStack`), added shrink-protection in `SessionService` so a short error turn can never overwrite a larger session file, and persisted last project workspace folder + Coding Mode across app restarts.
   - Accelerated WSL2 Linux builds (`scripts/build-linux.sh`) via automatic `rsync` staging to native Linux ext4.
 - **Dedicated EU Sovereign Providers (`🇪🇺 Hetzner AI` & `🇪🇺 Melious AI`) & EU-First Provider Order (App, CLI `v1.4.18` & VS Code `v0.1.22`)**:
@@ -208,7 +208,7 @@ aw (default: false).
 
 ### Major Features & Enhancements
 - **Inbuilt Specialized Sub-Agents Catalog (`SubAgentDefinition`)**:
-  - Integrated 5 standard specialized sub-agents adapted from ThiesCoder, fully usable across TealKit Assistant, Workflow Editor, Server Mode, and CLI Coder:
+  - Integrated 5 standard specialized sub-agents, fully usable across TealKit Assistant, Workflow Editor, Server Mode, and CLI Coder:
     - **`unit_tester`**: Automated unit test specialist that generates, updates, and runs test suites via project test runners (`max_turns: 10`).
     - **`git_auditor`**: Git repository auditor that inspects status, diffs, branch hygiene, and formats clean conventional commit messages (`max_turns: 6`).
     - **`web_researcher`**: Technical web researcher that queries documentation, APIs, and release notes, synthesizing concise citations (`max_turns: 8`).

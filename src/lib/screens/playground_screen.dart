@@ -44,7 +44,7 @@ import '../services/session_service.dart';
 /// - Reconnects the hamburger button to toggle TealKit's main sidebar (Workflows, Assistent, Einstellungen).
 /// - Seamless load/save of TealKit Workflows and Skills.
 /// - Automatic synchronization of TealKit's active LLM provider, model, and credentials.
-/// - Full Coding Agent Mode toggle (enable & disable) with the Thiescoder bottom mode selector bar.
+/// - Full Coding Agent Mode toggle (enable & disable) with the Coding Mode bottom selector bar.
 class PlaygroundScreen extends ConsumerStatefulWidget {
   /// Optional pre-existing task to initialise from.
   final WorkflowTask? task;
@@ -1060,7 +1060,7 @@ class _PlaygroundScreenState extends ConsumerState<PlaygroundScreen> {
   }
 
   // ─────────────────────────────────────────────────────────────
-  // Thiescoder Coding Mode Bottom Bar (Image 5)
+  // Coding Mode Bottom Bar
   // ─────────────────────────────────────────────────────────────
 
   Widget _buildSubModePill(String mode, String label, IconData icon) {
