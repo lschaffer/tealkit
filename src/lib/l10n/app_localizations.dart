@@ -6828,6 +6828,24 @@ abstract class L {
   /// In en, this message translates to:
   /// **'Configure Model & Provider'**
   String get configureModelAndProvider;
+
+  /// No description provided for @maxOutputTokens.
+  ///
+  /// In en, this message translates to:
+  /// **'Max Output Tokens'**
+  String get maxOutputTokens;
+
+  /// No description provided for @maxOutputTokensHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'Per response (0 = provider default)'**
+  String get maxOutputTokensHelper;
+
+  /// No description provided for @maxOutputTokensTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Maximum output (completion) tokens per LLM response.\n• OpenAI / OpenAI-compatible / Hetzner / Melious / Mistral / Gemini / Ollama: 0 uses the provider/model default (max_tokens is omitted, not capped at 4096).\n• Claude (Anthropic): API requires a positive value, so 0 falls back to 4096 (set e.g. 8192 or 16384 for longer responses).'**
+  String get maxOutputTokensTooltip;
 }
 
 class _LDelegate extends LocalizationsDelegate<L> {

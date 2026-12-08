@@ -2042,5 +2042,11 @@
   "assistantWelcomeSetupSubtitle": "To get started, configure your LLM provider (Gemini, Claude, OpenAI, Ollama, or Embedded) and model.",
   "@assistantWelcomeSetupSubtitle": {},
   "configureModelAndProvider": "Configure Model & Provider",
-  "@configureModelAndProvider": {}
+  "@configureModelAndProvider": {},
+  "maxOutputTokens": "Max Output Tokens",
+  "@maxOutputTokens": {},
+  "maxOutputTokensHelper": "Per response (0 = provider default)",
+  "@maxOutputTokensHelper": {},
+  "maxOutputTokensTooltip": "Maximum output (completion) tokens per LLM response.\n• OpenAI / OpenAI-compatible / Hetzner / Melious / Mistral / Gemini / Ollama: 0 uses the provider/model default (max_tokens is omitted, not capped at 4096).\n• Claude (Anthropic): API requires a positive value, so 0 falls back to 4096 (set e.g. 8192 or 16384 for longer responses).",
+  "@maxOutputTokensTooltip": {}
 }

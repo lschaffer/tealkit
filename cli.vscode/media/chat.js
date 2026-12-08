@@ -1422,7 +1422,7 @@
     llmInputApiKey.value = '';
     llmInputDefault.checked = false;
     if (llmInputTemp) llmInputTemp.value = '0.2';
-    if (llmInputMaxTokens) llmInputMaxTokens.value = '8192';
+    if (llmInputMaxTokens) llmInputMaxTokens.value = '0';
     if (llmInputContextSize) llmInputContextSize.value = '';
     if (llmInputTopP) llmInputTopP.value = '';
     if (llmInputTopK) llmInputTopK.value = '';
@@ -1514,7 +1514,7 @@
     }
 
     const tempVal = llmInputTemp && llmInputTemp.value ? parseFloat(llmInputTemp.value) : undefined;
-    const maxTokensVal = llmInputMaxTokens && llmInputMaxTokens.value ? parseInt(llmInputMaxTokens.value, 10) : undefined;
+    const maxTokensVal = llmInputMaxTokens && llmInputMaxTokens.value !== '' ? parseInt(llmInputMaxTokens.value, 10) : undefined;
     const ctxVal = llmInputContextSize && llmInputContextSize.value ? parseInt(llmInputContextSize.value, 10) : undefined;
     const topPVal = llmInputTopP && llmInputTopP.value ? parseFloat(llmInputTopP.value) : undefined;
     const topKVal = llmInputTopK && llmInputTopK.value ? parseInt(llmInputTopK.value, 10) : undefined;

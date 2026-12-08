@@ -205,7 +205,7 @@ export class TealKitYamlConfigManager {
       const rawLlms = doc.llms || [];
 
       const defaultTemp = doc.temperature ?? 0.2;
-      const defaultMaxTokens = doc.max_tokens ?? 8192;
+      const defaultMaxTokens = doc.max_tokens ?? 0;
 
       const profiles: LlmProfileItem[] = rawLlms.map((item: any) => {
         const specs = TealKitYamlConfigManager.inferModelSpecs(item.model || '', item.provider || '');

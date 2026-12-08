@@ -1830,8 +1830,8 @@ export class TealKitChatViewProvider implements vscode.WebviewViewProvider {
             <input type="number" id="llm-input-temp" step="0.05" min="0" max="2" placeholder="0.2" />
           </div>
           <div class="form-group">
-            <label for="llm-input-maxtokens">Max Tokens</label>
-            <input type="number" id="llm-input-maxtokens" step="256" min="256" max="32768" placeholder="8192" />
+            <label for="llm-input-maxtokens" title="Maximum output (completion) tokens per response. 0 = provider/model default (max_tokens omitted; Claude falls back to 4096).">Max Output Tokens</label>
+            <input type="number" id="llm-input-maxtokens" step="256" min="0" max="2000000" placeholder="0 (provider default)" />
           </div>
         </div>
         <div class="form-row-3col">

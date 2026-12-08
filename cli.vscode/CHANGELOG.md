@@ -2,6 +2,17 @@
 
 All notable changes to the TealKit Coder extension will be documented in this file.
 
+## 0.1.23
+
+### Session Overwrite Protection, Head+Tail Reload, Instant Memory Sync & Max Output Tokens (`tealkit_cli` 1.4.19)
+
+- **LLM Profile Editor — Max Output Tokens (`0 = provider default`)**:
+  - Renamed `Max Tokens` to **Max Output Tokens**, lowered `min` from `256` to `0`, defaulted new profiles to `0` (`0 = provider/model default`, omitting `max_tokens` for OpenAI-compatible/llama.cpp/Mistral/Gemini/Ollama; Anthropic Claude falls back to `4096`), and added a descriptive tooltip.
+- **Bundled `tealkit_cli` 1.4.19**:
+  - Atomic session writes + corrupted JSON recovery + shrink-protection guard preventing disconnects/retries from overwriting larger session files.
+  - Turn-safe **Head + Tail** fast session reloading (preserving original full session files on disk when trimmed).
+  - Immediate `.tealkit/memory/<archiveId>.json` persistence + `memory_archived` event on context compression so the **Memory** tab updates right away.
+
 ## 0.1.22
 
 ### Per-File Episodic Memory Delete (`tealkit_cli` 1.4.18)

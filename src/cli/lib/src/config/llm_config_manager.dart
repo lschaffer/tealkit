@@ -49,11 +49,11 @@ class LlmConfigManager {
     }
 
     // 1. Extract global parameters (defaults for all models)
+    // 0 = provider/model default (max_tokens omitted; Claude falls back to 4096)
     final globalTemp = (yaml['temperature'] as num?)?.toDouble() ?? 0.2;
-    var globalMaxTokens = (yaml['max_tokens'] as int?) ?? 8192;
-    // Protect against unreasonable max_tokens values that break LLM APIs (e.g. 1000000)
-    if (globalMaxTokens > 32768) {
-      globalMaxTokens = 8192;
+    var globalMaxTokens = (yaml['max_tokens'] as int?) ?? 0;
+    if (globalMaxTokens < 0 || globalMaxTokens > 2000000) {
+      globalMaxTokens = 0;
     }
     final globalMaxToolIterations =
         (yaml['max_tool_iterations'] as int?) ?? (yaml['max_tool_iteration'] as int?) ?? 100;
@@ -101,8 +101,8 @@ class LlmConfigManager {
             (providerStr == 'openai_compatible' ? model.split('/').last : providerStr);
 
         var itemMaxTokens = (item['max_tokens'] as int?) ?? globalMaxTokens;
-        if (itemMaxTokens > 32768) {
-          itemMaxTokens = 8192;
+        if (itemMaxTokens < 0 || itemMaxTokens > 2000000) {
+          itemMaxTokens = 0;
         }
 
         final itemMaxToolIterations = (item['max_tool_iterations'] as int?) ??
@@ -338,7 +338,7 @@ class LlmConfigManager {
       apiKey: apiKey,
       baseUrl: dotEnv['LLM_BASE_URL'] ?? '',
       temperature: 0.2,
-      maxTokens: 4096,
+      maxTokens: 0,
     );
 
     return NamedLlmProfile(name: name, config: config, isDefault: true);

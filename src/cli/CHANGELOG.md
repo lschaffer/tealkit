@@ -2,6 +2,18 @@
 
 All notable changes to the TealKit CLI package will be documented in this file.
 
+## 1.4.19
+
+- **Session Protection, Atomic Writes & Head + Tail Reload (`SessionManager`, `TealKitRpcEngine`)**:
+  - Upgraded `SessionManager.saveSession` to atomic `.tmp` + `flush` + rename writes and added automatic `_tryRepairCorruptedJson` recovery for concatenated `}{` session files.
+  - Added a **shrink-protection guard** in `TealKitRpcEngine._autoSaveActiveSession` so a disconnect/restart with 1–2 retry messages never overwrites a larger existing session file on disk (rotates to a fresh timestamped session file instead).
+  - Upgraded `SessionManager.trimForReload` to turn-safe **Head + Tail** reloading (`SessionReloadTrimResult`, keeping initial 2 user turns + recent tail turns up to `maxReloadMessages` / ~400 KB) and detached `_activeSessionFilePath` when trimmed so original full session files on disk remain untouched.
+  - Loaded sessions inside a background isolate (`Isolate.run`).
+- **Episodic Memory Sync on Context Compression**:
+  - `AgentContextCompressedEvent` now immediately persists compressed episodes as individual `.json` files in `<workspace>/.tealkit/memory/` and emits `memory_archived` so the VS Code **Memory** tab reflects compressed turns immediately.
+- **Max Output Tokens (`0 = provider default`)**:
+  - Changed default `max_tokens` in `LlmConfigManager` from `8192`/`4096` to `0` (`0 = provider/model default`, omitting `max_tokens` for OpenAI-compatible/llama.cpp/Mistral/Gemini/Ollama and falling back to `4096` only for Anthropic Claude), preventing premature mid-tool-call truncation on local `llama.cpp` models.
+
 ## 1.4.18
 
 - **Episodic Memory Interop & Maintenance Release**:

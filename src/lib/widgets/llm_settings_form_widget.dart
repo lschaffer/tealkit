@@ -221,11 +221,14 @@ class _LlmSettingsFormWidgetState extends State<LlmSettingsFormWidget> {
 
         // Background refresh price & context size for all fetched models
         for (final m in list) {
-          refreshModelTokenPrice(providerKey: provider.configKey, model: m).then((_) {
+          refreshModelTokenPrice(
+            providerKey: provider.configKey,
+            model: m,
+          ).then((_) {
             if (mounted) setState(() {});
           });
         }
-        
+
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Successfully fetched ${list.length} models!'),
@@ -390,7 +393,9 @@ class _LlmSettingsFormWidgetState extends State<LlmSettingsFormWidget> {
           break;
         case LlmProvider.mistral:
           var base = baseUrl.isEmpty ? 'https://api.mistral.ai/v1' : baseUrl;
-          if (base.contains('deepinfra') || base.contains('openai.com') || base.contains('localhost')) {
+          if (base.contains('deepinfra') ||
+              base.contains('openai.com') ||
+              base.contains('localhost')) {
             base = 'https://api.mistral.ai/v1';
           }
           final url = Uri.parse('$base/models');
@@ -431,7 +436,9 @@ class _LlmSettingsFormWidgetState extends State<LlmSettingsFormWidget> {
                     : 'HTTP ${resp.statusCode}: $err';
               } else {
                 final text = resp.body.trim();
-                final snippet = text.length > 120 ? '${text.substring(0, 120)}…' : text;
+                final snippet = text.length > 120
+                    ? '${text.substring(0, 120)}…'
+                    : text;
                 errorMsg = 'HTTP ${resp.statusCode}: $snippet';
               }
             } catch (_) {
@@ -513,7 +520,6 @@ class _LlmSettingsFormWidgetState extends State<LlmSettingsFormWidget> {
           const SizedBox(height: 16),
         ],
 
-
         if (widget.nameController != null) ...[
           Text(
             'Name',
@@ -548,11 +554,13 @@ class _LlmSettingsFormWidgetState extends State<LlmSettingsFormWidget> {
             final rawInitial = widget.providerKey.isNotEmpty
                 ? widget.providerKey
                 : (widget.showNoneOption ? '' : null);
-            final currentBaseUrl = widget.baseUrlController.text.trim().toLowerCase();
+            final currentBaseUrl = widget.baseUrlController.text
+                .trim()
+                .toLowerCase();
             String? resolvedInitial =
                 (!effectiveShowEmbedded && rawInitial == 'embedded')
-                    ? (widget.showNoneOption ? '' : 'hetzner')
-                    : rawInitial;
+                ? (widget.showNoneOption ? '' : 'hetzner')
+                : rawInitial;
             if (resolvedInitial == 'openai_compatible') {
               if (currentBaseUrl.contains('inference.hetzner.com')) {
                 resolvedInitial = 'hetzner';
@@ -569,7 +577,8 @@ class _LlmSettingsFormWidgetState extends State<LlmSettingsFormWidget> {
               decoration: InputDecoration(
                 prefixIcon: Icon(_providerIcon(provider)),
                 border: const OutlineInputBorder(),
-                helperText: provider == LlmProvider.embedded && effectiveShowEmbedded
+                helperText:
+                    provider == LlmProvider.embedded && effectiveShowEmbedded
                     ? 'Embedded models will be downloaded to server host storage (/data/models).'
                     : null,
                 helperMaxLines: 2,
@@ -692,58 +701,55 @@ class _LlmSettingsFormWidgetState extends State<LlmSettingsFormWidget> {
                   return;
                 }
 
-            if (newProvider == LlmProvider.none) {
-              widget.modelController.clear();
-              widget.apiKeyController.clear();
-              widget.baseUrlController.clear();
-              widget.temperatureController.text = '0.2';
-              widget.maxTokensController.text = '0';
-              widget.onModelChanged?.call('');
-              return;
-            }
-
-            widget.modelController.clear();
-            widget.onModelChanged?.call('');
-            setState(() {
-              _fetchedModels = const [];
-            });
-
-            final savedApiKey = widget.service.getApiKeyForProvider(
-              newProvider,
-            );
-            widget.apiKeyController.text = savedApiKey;
-
-            final providerNeedsBaseUrl =
-                newProvider == LlmProvider.ollama ||
-                newProvider == LlmProvider.openaiCompatible ||
-                newProvider == LlmProvider.mistral;
-            if (providerNeedsBaseUrl) {
-              var savedBaseUrl = widget.service.getBaseUrlForProvider(
-                newProvider,
-              );
-              if (newProvider == LlmProvider.mistral) {
-                if (savedBaseUrl.isEmpty ||
-                    savedBaseUrl.contains('deepinfra') ||
-                    savedBaseUrl.contains('openai.com') ||
-                    savedBaseUrl.contains('localhost')) {
-                  savedBaseUrl = 'https://api.mistral.ai/v1';
+                if (newProvider == LlmProvider.none) {
+                  widget.modelController.clear();
+                  widget.apiKeyController.clear();
+                  widget.baseUrlController.clear();
+                  widget.temperatureController.text = '0.2';
+                  widget.maxTokensController.text = '0';
+                  widget.onModelChanged?.call('');
+                  return;
                 }
-              } else if (newKey == 'openai_compatible' &&
-                  (savedBaseUrl.contains('inference.hetzner.com') ||
-                      savedBaseUrl.contains('api.melious.ai'))) {
-                savedBaseUrl = '';
-              }
-              widget.baseUrlController.text = savedBaseUrl;
-            } else {
-              widget.baseUrlController.clear();
-            }
 
-            widget.onMultiModalChanged(
-              LlmSettingsService.detectDefaultMultiModal(
-                newProvider,
-                '',
-              ),
-            );
+                widget.modelController.clear();
+                widget.onModelChanged?.call('');
+                setState(() {
+                  _fetchedModels = const [];
+                });
+
+                final savedApiKey = widget.service.getApiKeyForProvider(
+                  newProvider,
+                );
+                widget.apiKeyController.text = savedApiKey;
+
+                final providerNeedsBaseUrl =
+                    newProvider == LlmProvider.ollama ||
+                    newProvider == LlmProvider.openaiCompatible ||
+                    newProvider == LlmProvider.mistral;
+                if (providerNeedsBaseUrl) {
+                  var savedBaseUrl = widget.service.getBaseUrlForProvider(
+                    newProvider,
+                  );
+                  if (newProvider == LlmProvider.mistral) {
+                    if (savedBaseUrl.isEmpty ||
+                        savedBaseUrl.contains('deepinfra') ||
+                        savedBaseUrl.contains('openai.com') ||
+                        savedBaseUrl.contains('localhost')) {
+                      savedBaseUrl = 'https://api.mistral.ai/v1';
+                    }
+                  } else if (newKey == 'openai_compatible' &&
+                      (savedBaseUrl.contains('inference.hetzner.com') ||
+                          savedBaseUrl.contains('api.melious.ai'))) {
+                    savedBaseUrl = '';
+                  }
+                  widget.baseUrlController.text = savedBaseUrl;
+                } else {
+                  widget.baseUrlController.clear();
+                }
+
+                widget.onMultiModalChanged(
+                  LlmSettingsService.detectDefaultMultiModal(newProvider, ''),
+                );
               },
             );
           },
@@ -808,7 +814,9 @@ class _LlmSettingsFormWidgetState extends State<LlmSettingsFormWidget> {
                     ? _fetchedModels
                     : (defaultModels[provider] ?? const <String>[]);
 
-                final hasSelection = widget.modelController.text.trim().isNotEmpty;
+                final hasSelection = widget.modelController.text
+                    .trim()
+                    .isNotEmpty;
                 final displayText = hasSelection
                     ? widget.modelController.text.trim()
                     : 'Select or search model...';
@@ -830,13 +838,16 @@ class _LlmSettingsFormWidgetState extends State<LlmSettingsFormWidget> {
                       suffixIcon: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          if (provider != LlmProvider.none && provider != LlmProvider.embedded)
+                          if (provider != LlmProvider.none &&
+                              provider != LlmProvider.embedded)
                             IconButton(
                               icon: _fetchingModels
                                   ? const SizedBox(
                                       width: 16,
                                       height: 16,
-                                      child: CircularProgressIndicator(strokeWidth: 2),
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
                                     )
                                   : const Icon(Icons.refresh_rounded, size: 20),
                               tooltip: 'Fetch / Reload models from endpoint',
@@ -845,7 +856,8 @@ class _LlmSettingsFormWidgetState extends State<LlmSettingsFormWidget> {
                           IconButton(
                             icon: const Icon(Icons.arrow_drop_down, size: 22),
                             tooltip: 'Select model',
-                            onPressed: () => _openModelSearchPicker(context, models),
+                            onPressed: () =>
+                                _openModelSearchPicker(context, models),
                           ),
                         ],
                       ),
@@ -854,7 +866,9 @@ class _LlmSettingsFormWidgetState extends State<LlmSettingsFormWidget> {
                       displayText,
                       style: TextStyle(
                         fontSize: 14,
-                        fontWeight: hasSelection ? FontWeight.w600 : FontWeight.normal,
+                        fontWeight: hasSelection
+                            ? FontWeight.w600
+                            : FontWeight.normal,
                         color: hasSelection
                             ? Theme.of(context).textTheme.bodyMedium?.color
                             : Theme.of(context).hintColor,
@@ -880,7 +894,9 @@ class _LlmSettingsFormWidgetState extends State<LlmSettingsFormWidget> {
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
                         : const Icon(Icons.wifi_tethering, size: 18),
-                    label: Text(_testingConnection ? 'Testing…' : 'Test API Connection'),
+                    label: Text(
+                      _testingConnection ? 'Testing…' : 'Test API Connection',
+                    ),
                   ),
                 ),
               ],
@@ -1022,12 +1038,21 @@ class _LlmSettingsFormWidgetState extends State<LlmSettingsFormWidget> {
                       ),
                     ),
                     const SizedBox(height: 12),
-                    TextFormField(
-                      controller: widget.maxTokensController,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                        labelText: 'Max Tokens (0 = default)',
-                        border: OutlineInputBorder(),
+                    Tooltip(
+                      message: l.maxOutputTokensTooltip,
+                      waitDuration: const Duration(milliseconds: 350),
+                      child: TextFormField(
+                        controller: widget.maxTokensController,
+                        keyboardType: TextInputType.number,
+                        decoration: InputDecoration(
+                          labelText: l.maxOutputTokens,
+                          helperText: l.maxOutputTokensHelper,
+                          suffixIcon: Tooltip(
+                            message: l.maxOutputTokensTooltip,
+                            child: const Icon(Icons.info_outline, size: 16),
+                          ),
+                          border: const OutlineInputBorder(),
+                        ),
                       ),
                     ),
                     if (widget.timeoutSecondsController != null) ...[
@@ -1066,7 +1091,8 @@ class _LlmSettingsFormWidgetState extends State<LlmSettingsFormWidget> {
                         decoration: const InputDecoration(
                           labelText: 'Token Warning Threshold',
                           hintText: 'e.g. 1500000',
-                          helperText: 'Cleanup suggestion after this many tokens',
+                          helperText:
+                              'Cleanup suggestion after this many tokens',
                           border: OutlineInputBorder(),
                           prefixIcon: Icon(Icons.warning_amber_outlined),
                         ),
@@ -1089,15 +1115,16 @@ class _LlmSettingsFormWidgetState extends State<LlmSettingsFormWidget> {
                     if (widget.onReasoningEffortChanged != null) ...[
                       const SizedBox(height: 16),
                       DropdownButtonFormField<String?>(
-                        initialValue: const [
-                          'none',
-                          'minimal',
-                          'low',
-                          'medium',
-                          'high',
-                          'xhigh',
-                          'max',
-                        ].contains(widget.reasoningEffort)
+                        initialValue:
+                            const [
+                              'none',
+                              'minimal',
+                              'low',
+                              'medium',
+                              'high',
+                              'xhigh',
+                              'max',
+                            ].contains(widget.reasoningEffort)
                             ? widget.reasoningEffort
                             : null,
                         decoration: InputDecoration(
@@ -1230,10 +1257,7 @@ class _LlmSettingsFormWidgetState extends State<LlmSettingsFormWidget> {
             borderRadius: BorderRadius.circular(12),
           ),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(
-              maxWidth: 550,
-              maxHeight: 550,
-            ),
+            constraints: const BoxConstraints(maxWidth: 550, maxHeight: 550),
             child: _ModelSearchPickerContent(
               models: models,
               initialSelected: currentSelected,
@@ -1317,10 +1341,11 @@ class _ModelSearchPickerContentState extends State<_ModelSearchPickerContent> {
     final filtered = _filter.isEmpty
         ? _currentModels
         : _currentModels
-            .where((m) => m.toLowerCase().contains(_filter.toLowerCase()))
-            .toList();
+              .where((m) => m.toLowerCase().contains(_filter.toLowerCase()))
+              .toList();
 
-    final showCustomOption = _filter.trim().isNotEmpty &&
+    final showCustomOption =
+        _filter.trim().isNotEmpty &&
         !_currentModels.any(
           (m) => m.toLowerCase() == _filter.trim().toLowerCase(),
         );
@@ -1473,9 +1498,13 @@ class _ModelSearchPickerContentState extends State<_ModelSearchPickerContent> {
                                 ? 'Tap reload to fetch models from the endpoint, or type a custom name in the search box above.'
                                 : 'You can type this name in the search bar and select "Use custom" to use it.',
                             textAlign: TextAlign.center,
-                            style: const TextStyle(fontSize: 12, color: Colors.grey),
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: Colors.grey,
+                            ),
                           ),
-                          if (_currentModels.isEmpty && widget.onReload != null) ...[
+                          if (_currentModels.isEmpty &&
+                              widget.onReload != null) ...[
                             const SizedBox(height: 16),
                             FilledButton.tonalIcon(
                               onPressed: _isReloading ? null : _handleReload,
@@ -1483,10 +1512,14 @@ class _ModelSearchPickerContentState extends State<_ModelSearchPickerContent> {
                                   ? const SizedBox(
                                       width: 14,
                                       height: 14,
-                                      child: CircularProgressIndicator(strokeWidth: 2),
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
                                     )
                                   : const Icon(Icons.refresh_rounded, size: 16),
-                              label: Text(_isReloading ? 'Fetching...' : 'Reload Models'),
+                              label: Text(
+                                _isReloading ? 'Fetching...' : 'Reload Models',
+                              ),
                             ),
                           ],
                         ],
@@ -1515,14 +1548,20 @@ class _ModelSearchPickerContentState extends State<_ModelSearchPickerContent> {
                       title: Text(
                         model,
                         style: TextStyle(
-                          fontWeight:
-                              isSelected ? FontWeight.bold : FontWeight.w500,
+                          fontWeight: isSelected
+                              ? FontWeight.bold
+                              : FontWeight.w500,
                         ),
                       ),
-                      subtitle: price != null && price.formattedContextWindow.isNotEmpty
+                      subtitle:
+                          price != null &&
+                              price.formattedContextWindow.isNotEmpty
                           ? Text(
                               '${price.formattedContextWindow} • in \$${price.inputPer1MUsd.toStringAsFixed(2)} / out \$${price.outputPer1MUsd.toStringAsFixed(2)}',
-                              style: const TextStyle(fontSize: 11, fontFamily: 'monospace'),
+                              style: const TextStyle(
+                                fontSize: 11,
+                                fontFamily: 'monospace',
+                              ),
                             )
                           : null,
                       trailing: Row(
@@ -1563,10 +1602,7 @@ class _EuFlagIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     return ClipRRect(
       borderRadius: BorderRadius.circular(2),
-      child: const CustomPaint(
-        size: Size(20, 14),
-        painter: _EuFlagPainter(),
-      ),
+      child: const CustomPaint(size: Size(20, 14), painter: _EuFlagPainter()),
     );
   }
 }

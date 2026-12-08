@@ -347,7 +347,7 @@ class _TaskDetailScreenState extends ConsumerState<WorkflowDetailScreen> with Wi
               final effectiveProvider = isLlm2 ? (llm2!.provider2.label) : cfg.provider;
               final effectiveModel = isLlm2 ? (cfg.model.isNotEmpty ? cfg.model : llm2!.model2) : cfg.model;
               final effectiveTemp = isLlm2 ? (cfg.temperature != 0.7 ? cfg.temperature : llm2!.temperature2) : cfg.temperature;
-              final effectiveTokens = isLlm2 ? (cfg.maxTokens != 4096 ? cfg.maxTokens : llm2!.maxTokens2) : cfg.maxTokens;
+              final effectiveTokens = isLlm2 ? (cfg.maxTokens > 0 ? cfg.maxTokens : llm2!.maxTokens2) : cfg.maxTokens;
               final effectiveBaseUrl = isLlm2 ? (cfg.baseUrl ?? (llm2!.baseUrl2.isNotEmpty ? llm2.baseUrl2 : null)) : cfg.baseUrl;
               return _buildSection(
                 context,

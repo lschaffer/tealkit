@@ -1,8 +1,30 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:dart_mcp_core/dart_mcp_core.dart';
 import 'package:path/path.dart' as p;
+
+/// Result of turn-safe Head + Tail trimming when reloading a large session.
+class SessionReloadTrimResult {
+  final List<ChatMessage> messages;
+  final List<ChatMessage> omittedMessages;
+  final int originalCount;
+  final int keptHeadCount;
+  final int keptTailCount;
+  final int omittedCount;
+  final bool wasTrimmed;
+
+  const SessionReloadTrimResult({
+    required this.messages,
+    required this.omittedMessages,
+    required this.originalCount,
+    required this.keptHeadCount,
+    required this.keptTailCount,
+    required this.omittedCount,
+    required this.wasTrimmed,
+  });
+}
 
 /// Represents a serialized conversation session.
 class SessionData {
@@ -71,6 +93,8 @@ class SessionData {
 /// Helper for exporting, saving, loading, and continuing interactive sessions.
 class SessionManager {
   /// Saves a session to a JSON or Markdown file depending on extension.
+  /// Uses atomic write (.tmp + flush + rename) to prevent corruption during
+  /// concurrent saves or disconnects.
   static Future<File> saveSession(
     SessionData session,
     String targetPath,
@@ -80,26 +104,43 @@ class SessionManager {
       file.parent.createSync(recursive: true);
     }
 
+    final tmpFile = File(
+      '${file.path}.tmp_${DateTime.now().microsecondsSinceEpoch}',
+    );
     if (targetPath.endsWith('.md')) {
       final mdContent = exportMarkdown(session);
-      await file.writeAsString(mdContent);
+      await tmpFile.writeAsString(mdContent, flush: true);
     } else {
       final jsonStr = const JsonEncoder.withIndent(
         '  ',
       ).convert(session.toJson());
-      await file.writeAsString(jsonStr);
+      await tmpFile.writeAsString(jsonStr, flush: true);
+    }
+
+    if (file.existsSync()) {
+      try {
+        await file.delete();
+      } catch (_) {}
+    }
+    try {
+      await tmpFile.rename(file.path);
+    } catch (_) {
+      await tmpFile.copy(file.path);
+      try {
+        await tmpFile.delete();
+      } catch (_) {}
     }
     return file;
   }
 
-  /// Loads a session from a JSON or Markdown file.
-  static Future<SessionData> loadSession(String filePath) async {
+  /// Synchronous load helper safe to invoke inside a background `Isolate.run`.
+  static SessionData loadSessionSync(String filePath) {
     final file = File(p.normalize(filePath));
     if (!file.existsSync()) {
       throw FileSystemException('Session file not found', filePath);
     }
 
-    final content = await file.readAsString();
+    final content = file.readAsStringSync();
     if (filePath.endsWith('.md') || content.trim().startsWith('---')) {
       return importMarkdown(content, filePath: filePath);
     }
@@ -108,9 +149,32 @@ class SessionManager {
       final json = jsonDecode(content) as Map<String, dynamic>;
       return SessionData.fromJson(json);
     } catch (_) {
-      // Fallback: try markdown parsing if JSON decoding fails
-      return importMarkdown(content, filePath: filePath);
+      final repaired = _tryRepairCorruptedJson(content);
+      if (repaired != null) {
+        try {
+          final json = jsonDecode(repaired) as Map<String, dynamic>;
+          return SessionData.fromJson(json);
+        } catch (_) {}
+      }
+      if (!filePath.endsWith('.json')) {
+        return importMarkdown(content, filePath: filePath);
+      }
+      rethrow;
     }
+  }
+
+  /// Loads a session from a JSON or Markdown file (in a background isolate).
+  static Future<SessionData> loadSession(String filePath) {
+    return Isolate.run(() => loadSessionSync(filePath));
+  }
+
+  /// Attempts to repair JSON that has concatenated blocks (e.g. `}{`) from overlapping writes.
+  static String? _tryRepairCorruptedJson(String content) {
+    final match = RegExp(r'\}\s*\{').firstMatch(content);
+    if (match != null) {
+      return content.substring(0, match.start + 1).trim();
+    }
+    return null;
   }
 
   /// Exports a [SessionData] object to GitHub-flavored Markdown.
@@ -382,51 +446,187 @@ class SessionManager {
     } catch (_) {}
   }
 
-  /// Trims [messages] to a safe recent tail window for reloading into live context.
+  static int _estimateMessageChars(ChatMessage m) {
+    var chars = m.content.length;
+    if (m.toolName != null) chars += m.toolName!.length + 10;
+    if (m.toolResult != null) chars += m.toolResult!.text.length;
+    return chars;
+  }
+
+  /// Trims [messages] using turn-safe **Head + Tail** selection for fast,
+  /// responsive reloading of large sessions without dropping initial context.
   ///
-  /// Enforces both [maxMessages] (10–500) and optional [maxTokens] budget (~4 chars/token),
-  /// aligned cleanly on a `ChatRole.user` turn boundary so tool-call pairs are never split.
-  static List<ChatMessage> trimForReload(
+  /// Keeps up to [headUserTurns] initial user turns (task goal & setup) plus
+  /// the most recent tail turns fitting within [maxMessages] (10–500) and
+  /// [maxTotalChars] (~400 KB default), inserting a notice when middle turns
+  /// are omitted. The original full session file on disk is left untouched.
+  static SessionReloadTrimResult trimForReload(
     List<ChatMessage> messages, {
     int maxMessages = 100,
-    int? maxTokens,
+    int headUserTurns = 2,
+    int maxTotalChars = 400000,
   }) {
-    if (messages.isEmpty) return const [];
+    if (messages.isEmpty) {
+      return const SessionReloadTrimResult(
+        messages: [],
+        omittedMessages: [],
+        originalCount: 0,
+        keptHeadCount: 0,
+        keptTailCount: 0,
+        omittedCount: 0,
+        wasTrimmed: false,
+      );
+    }
+
     final msgLimit = maxMessages.clamp(10, 500);
-    var startIdx = messages.length > msgLimit ? messages.length - msgLimit : 0;
+    final totalChars = messages.fold<int>(
+      0,
+      (sum, m) => sum + _estimateMessageChars(m),
+    );
+    if (messages.length <= msgLimit && totalChars <= maxTotalChars) {
+      return SessionReloadTrimResult(
+        messages: List<ChatMessage>.from(messages),
+        omittedMessages: const [],
+        originalCount: messages.length,
+        keptHeadCount: 0,
+        keptTailCount: messages.length,
+        omittedCount: 0,
+        wasTrimmed: false,
+      );
+    }
 
-    if (maxTokens != null && maxTokens > 0) {
-      int estimateMsgTokens(ChatMessage m) {
-        var chars = m.content.length;
-        if (m.toolName != null) chars += m.toolName!.length + 10;
-        if (m.toolResult != null) chars += m.toolResult!.text.length;
-        return (chars / 4).ceil();
+    // Group messages into atomic turn blocks starting at each ChatRole.user message.
+    final turns = <List<ChatMessage>>[];
+    var currentTurn = <ChatMessage>[];
+    for (final msg in messages) {
+      if (msg.role == ChatRole.user && currentTurn.isNotEmpty) {
+        turns.add(currentTurn);
+        currentTurn = <ChatMessage>[];
       }
+      currentTurn.add(msg);
+    }
+    if (currentTurn.isNotEmpty) {
+      turns.add(currentTurn);
+    }
 
-      var totalTokens = 0;
-      for (var i = startIdx; i < messages.length; i++) {
-        totalTokens += estimateMsgTokens(messages[i]);
+    // Single long turn fallback: keep last N messages safely
+    if (turns.length <= 1) {
+      final tailSlice = messages.length > msgLimit
+          ? messages.sublist(messages.length - msgLimit)
+          : List<ChatMessage>.from(messages);
+      final omittedCount = messages.length - tailSlice.length;
+      return SessionReloadTrimResult(
+        messages: tailSlice,
+        omittedMessages: omittedCount > 0
+            ? messages.sublist(0, omittedCount)
+            : const [],
+        originalCount: messages.length,
+        keptHeadCount: 0,
+        keptTailCount: tailSlice.length,
+        omittedCount: omittedCount,
+        wasTrimmed: omittedCount > 0,
+      );
+    }
+
+    // 1. Select Head turns (up to headUserTurns, keeping at least 1 turn for Tail)
+    final maxHeadMessages = (msgLimit * 0.35).floor().clamp(1, msgLimit);
+    final maxHeadChars = (maxTotalChars * 0.35).floor();
+    final effectiveHeadLimit = headUserTurns.clamp(0, turns.length - 1);
+
+    var headEndTurnIdx = 0;
+    var headMsgCount = 0;
+    var headCharCount = 0;
+
+    for (var t = 0; t < effectiveHeadLimit; t++) {
+      final turn = turns[t];
+      final turnChars = turn.fold<int>(
+        0,
+        (sum, m) => sum + _estimateMessageChars(m),
+      );
+      final wouldExceedMsgs = headMsgCount + turn.length > maxHeadMessages;
+      final wouldExceedChars = headCharCount + turnChars > maxHeadChars;
+      if (t > 0 && (wouldExceedMsgs || wouldExceedChars)) {
+        break;
       }
-      while (totalTokens > maxTokens && startIdx < messages.length - 1) {
-        totalTokens -= estimateMsgTokens(messages[startIdx]);
-        startIdx++;
+      headMsgCount += turn.length;
+      headCharCount += turnChars;
+      headEndTurnIdx = t + 1;
+    }
+
+    // 2. Select Tail turns walking backward down to headEndTurnIdx
+    var tailStartTurnIdx = turns.length;
+    var tailMsgCount = 0;
+    var tailCharCount = 0;
+
+    for (var t = turns.length - 1; t >= headEndTurnIdx; t--) {
+      final turn = turns[t];
+      final turnChars = turn.fold<int>(
+        0,
+        (sum, m) => sum + _estimateMessageChars(m),
+      );
+      final wouldExceedMsgs =
+          headMsgCount + tailMsgCount + turn.length > msgLimit;
+      final wouldExceedChars =
+          headCharCount + tailCharCount + turnChars > maxTotalChars;
+      if (t < turns.length - 1 && (wouldExceedMsgs || wouldExceedChars)) {
+        break;
       }
+      tailMsgCount += turn.length;
+      tailCharCount += turnChars;
+      tailStartTurnIdx = t;
     }
 
-    if (startIdx == 0) return List<ChatMessage>.from(messages);
+    if (headEndTurnIdx >= tailStartTurnIdx) {
+      return SessionReloadTrimResult(
+        messages: List<ChatMessage>.from(messages),
+        omittedMessages: const [],
+        originalCount: messages.length,
+        keptHeadCount: 0,
+        keptTailCount: messages.length,
+        omittedCount: 0,
+        wasTrimmed: false,
+      );
+    }
 
-    var aligned = startIdx;
-    while (aligned < messages.length && messages[aligned].role != ChatRole.user) {
-      aligned++;
-    }
-    if (aligned < messages.length) {
-      return messages.sublist(aligned);
-    }
+    final headMessages = <ChatMessage>[
+      for (var t = 0; t < headEndTurnIdx; t++) ...turns[t],
+    ];
+    final omittedMessages = <ChatMessage>[
+      for (var t = headEndTurnIdx; t < tailStartTurnIdx; t++) ...turns[t],
+    ];
+    final tailMessages = <ChatMessage>[
+      for (var t = tailStartTurnIdx; t < turns.length; t++) ...turns[t],
+    ];
 
-    aligned = startIdx;
-    while (aligned > 0 && messages[aligned].role != ChatRole.user) {
-      aligned--;
-    }
-    return messages.sublist(aligned);
+    final omittedTurnsCount = tailStartTurnIdx - headEndTurnIdx;
+    final noticeMsg = ChatMessage(
+      id: 'session_trim_notice',
+      role: ChatRole.assistant,
+      timestamp: tailMessages.isNotEmpty
+          ? tailMessages.first.timestamp
+          : DateTime.now(),
+      content: '---\n'
+          '⚡ **Fast Session Reload Active**: Loaded **${headMessages.length}** initial message(s) '
+          'and **${tailMessages.length}** recent message(s). '
+          'Omitted **$omittedTurnsCount** middle turn(s) (**${omittedMessages.length}** messages) '
+          '*(original full session file on disk was left untouched)*.\n'
+          '---',
+    );
+
+    final combined = <ChatMessage>[
+      ...headMessages,
+      if (omittedMessages.isNotEmpty) noticeMsg,
+      ...tailMessages,
+    ];
+
+    return SessionReloadTrimResult(
+      messages: combined,
+      omittedMessages: omittedMessages,
+      originalCount: messages.length,
+      keptHeadCount: headMessages.length,
+      keptTailCount: tailMessages.length,
+      omittedCount: omittedMessages.length,
+      wasTrimmed: omittedMessages.isNotEmpty,
+    );
   }
 }

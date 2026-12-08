@@ -2,6 +2,23 @@
 
 This file tracks release changes by version.
 
+## v3.0.4 - Background Isolate Head+Tail Session Loader, CLI/VS Code Session & Memory Hardening, and Max Output Tokens Fixes
+
+### Highlights & Fixes
+- **Background-Isolate Head + Tail Session Loader (`SessionService`, `PlaygroundScreen`)**:
+  - Moved session JSON parsing and atomic auto-saving into background isolates (`Isolate.run`) so opening or saving large coding sessions never freezes the Flutter UI.
+  - Upgraded `trimForReload` to turn-safe **Head + Tail** reloading (`SessionReloadTrimResult`), keeping the first 2 user turns (initial task/context) plus the most recent tail turns up to `Max Reload Messages` (~400 KB), inserting a `⚡ Fast Session Reload Active` divider, and leaving the original full session file untouched on disk whenever trimmed.
+  - Added automatic corrupted-JSON (`}{`) repair on session load.
+- **TealKit CLI (`v1.4.19`) & VS Code Extension (`v0.1.23`) Session & Memory Hardening**:
+  - Added atomic `.tmp` + `flush` + rename session writes, corrupted-JSON recovery, and a **shrink-protection guard** in `TealKitRpcEngine` so disconnects or retry turns can never overwrite a larger existing session file.
+  - Upgraded CLI/VS Code session reload to Head + Tail (`SessionReloadTrimResult`) without aggressively dropping history on large tool outputs, preserving original full session files on disk when trimmed.
+  - Fixed empty **Memory** tab after context compression: `AgentContextCompressedEvent` now immediately writes per-file archives to `<workspace>/.tealkit/memory/<archiveId>.json` and emits `memory_archived`.
+- **Max Output Tokens (`0 = provider default`) & Localization**:
+  - Standardized `max_tokens` across App, CLI (`1.4.19`), and VS Code (`0.1.23`) so `0` means provider/model default (`max_tokens` omitted for OpenAI / OpenAI-compatible / Hetzner / Melious / Mistral / Gemini / Ollama; Anthropic Claude falls back to `4096`), preventing mid-tool-call truncation on local `llama.cpp` servers.
+  - Localized `Max Output Tokens` label, helper text, and tooltip in English & German (`app_en.arb`, `app_de.arb`) and fixed the remaining `!= 4096` check in `workflow_detail_screen.dart`.
+
+---
+
 ## v3.0.2+192 - Project-Scoped Coding Sessions, Session Retention & Safe Reload Limits, GPU/Rebuild Optimization & Memory Compression Fixes
 
 ### Highlights & Fixes

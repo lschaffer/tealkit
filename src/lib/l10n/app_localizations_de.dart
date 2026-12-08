@@ -3786,4 +3786,14 @@ class LDe extends L {
 
   @override
   String get configureModelAndProvider => 'Modell & Anbieter konfigurieren';
+
+  @override
+  String get maxOutputTokens => 'Max. Ausgabe-Token';
+
+  @override
+  String get maxOutputTokensHelper => 'Pro Antwort (0 = Anbieter-Standard)';
+
+  @override
+  String get maxOutputTokensTooltip =>
+      'Maximale Ausgabe-Token (Completion) pro LLM-Antwort.\n• OpenAI / OpenAI-kompatibel / Hetzner / Melious / Mistral / Gemini / Ollama: 0 verwendet den Anbieter-/Modell-Standard (max_tokens wird weggelassen, nicht auf 4096 begrenzt).\n• Claude (Anthropic): Die API erfordert einen positiven Wert, daher greift bei 0 der Standard 4096 (z. B. 8192 oder 16384 für längere Antworten setzen).';
 }

@@ -1650,5 +1650,8 @@
   "assistantWelcomeSetupTitle": "Willkommen im TealKit Assistenten",
   "assistantWelcomeSubtitle": "Geben Sie unten eine Nachricht ein, um die Unterhaltung zu starten. Sie können Bilder anhängen oder Inhalte aus der Zwischenablage einfügen.",
   "assistantWelcomeSetupSubtitle": "Konfigurieren Sie zum Starten Ihren LLM-Anbieter (Gemini, Claude, OpenAI, Ollama oder Embedded) und Ihr Modell.",
-  "configureModelAndProvider": "Modell & Anbieter konfigurieren"
+  "configureModelAndProvider": "Modell & Anbieter konfigurieren",
+  "maxOutputTokens": "Max. Ausgabe-Token",
+  "maxOutputTokensHelper": "Pro Antwort (0 = Anbieter-Standard)",
+  "maxOutputTokensTooltip": "Maximale Ausgabe-Token (Completion) pro LLM-Antwort.\n• OpenAI / OpenAI-kompatibel / Hetzner / Melious / Mistral / Gemini / Ollama: 0 verwendet den Anbieter-/Modell-Standard (max_tokens wird weggelassen, nicht auf 4096 begrenzt).\n• Claude (Anthropic): Die API erfordert einen positiven Wert, daher greift bei 0 der Standard 4096 (z. B. 8192 oder 16384 für längere Antworten setzen)."
 }

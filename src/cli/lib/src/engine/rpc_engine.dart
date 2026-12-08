@@ -66,6 +66,7 @@ class TealKitRpcEngine {
   DateTime _activeSessionCreatedAt = DateTime.now();
   String _activeSessionTitle = 'TealKit Coding Session';
   String? _activeSessionFilePath;
+  int _activeSessionMessageCount = 0;
 
   TealKitRpcEngine({
     required this.workspaceDir,
@@ -313,19 +314,21 @@ class TealKitRpcEngine {
       try {
         final loaded = await SessionManager.loadSession(initialSessionToLoad);
         if (loaded.messages.isNotEmpty) {
-          final trimmed = SessionManager.trimForReload(
+          final trimResult = SessionManager.trimForReload(
             loaded.messages,
             maxMessages: cliConfig.maxReloadMessages,
-            maxTokens: cliConfig.contextCompressionThreshold,
           );
-          history.addAll(trimmed);
+          history.addAll(trimResult.messages);
           _activeSessionId = loaded.id;
           _activeSessionCreatedAt = loaded.createdAt;
           _activeSessionTitle = loaded.title;
-          _activeSessionFilePath = initialSessionToLoad;
+          // Preserve original full file on disk when trimmed; continuing saves to a new file.
+          _activeSessionFilePath =
+              trimResult.wasTrimmed ? null : initialSessionToLoad;
+          _activeSessionMessageCount = trimResult.messages.length;
           _log(
-            trimmed.length < loaded.messages.length
-                ? 'Restored last ${trimmed.length} of ${loaded.messages.length} messages from $initialSessionToLoad'
+            trimResult.wasTrimmed
+                ? 'Fast-reloaded ${trimResult.keptHeadCount} initial + ${trimResult.keptTailCount} recent of ${loaded.messages.length} messages from $initialSessionToLoad (original file preserved)'
                 : 'Restored session from $initialSessionToLoad (${history.length} messages)',
           );
         }
@@ -339,7 +342,7 @@ class TealKitRpcEngine {
 
     // Send initial ready event
     _sendEvent('ready', {
-      'version': '1.4.6',
+      'version': '1.4.19',
       'workspace': workspaceDir,
       'mode': currentMode.name,
       'ragConfigured': _isRagConfigured(cliConfig),
@@ -1120,22 +1123,26 @@ class TealKitRpcEngine {
             if (targetPath != null && File(targetPath).existsSync()) {
               try {
                 final loaded = await SessionManager.loadSession(targetPath);
-                final trimmed = SessionManager.trimForReload(
+                final trimResult = SessionManager.trimForReload(
                   loaded.messages,
                   maxMessages: cliConfig.maxReloadMessages,
-                  maxTokens: cliConfig.contextCompressionThreshold,
                 );
                 history.clear();
-                history.addAll(trimmed);
+                history.addAll(trimResult.messages);
                 _activeSessionId = loaded.id;
                 _activeSessionCreatedAt = loaded.createdAt;
                 _activeSessionTitle = loaded.title;
-                _activeSessionFilePath = targetPath;
+                // Preserve original full file on disk when trimmed; continuing saves to a new file.
+                _activeSessionFilePath =
+                    trimResult.wasTrimmed ? null : targetPath;
+                _activeSessionMessageCount = trimResult.messages.length;
                 _sendEvent('session_loaded', {
                   'id': ?requestId,
                   'sessionId': _activeSessionId,
                   'title': _activeSessionTitle,
-                  'filePath': _activeSessionFilePath,
+                  'filePath': targetPath,
+                  'wasTrimmed': trimResult.wasTrimmed,
+                  'originalCount': trimResult.originalCount,
                   'isTurnActive': _isTurnActive,
                   'messages': _serializeHistoryForUi(history),
                 });
@@ -2050,11 +2057,21 @@ class TealKitRpcEngine {
                 :final compressedTurnCount,
               ):
                 _saveEpisodicMemoryToDisk(workspaceDir, episodicMemoryStore);
+                _persistCompressedEpisodesToMemoryDir(
+                  workspaceDir,
+                  episodicMemoryStore,
+                );
                 _sendEvent('context_compressed', {
                   'id': turnId,
                   'originalTokens': originalTokens,
                   'compressedTokens': compressedTokens,
                   'compressedTurnCount': compressedTurnCount,
+                });
+                _sendEvent('memory_archived', {
+                  'periodic': false,
+                  'compressed': true,
+                  'turnCount': compressedTurnCount,
+                  'timestamp': DateTime.now().toIso8601String(),
                 });
 
               case AgentMemoryRetrievedEvent(
@@ -2377,7 +2394,45 @@ class TealKitRpcEngine {
       messages: history,
     );
 
+    // Shrink-protection guard: never overwrite a larger existing session file
+    // (e.g. after a disconnect/restart with only 2 retry messages). Rotate to a
+    // brand-new timestamped file so the previous session stays intact on disk.
+    final existingFile = File(targetPath);
+    if (existingFile.existsSync()) {
+      try {
+        final existingBytes = existingFile.lengthSync();
+        final newBytes = utf8.encode(jsonEncode(sessionData.toJson())).length;
+        final shrankDramatically =
+            existingBytes > 4096 && newBytes < (existingBytes * 0.5);
+        final messageCountDropped =
+            _activeSessionMessageCount >= 6 &&
+            history.length < (_activeSessionMessageCount ~/ 2);
+        if (shrankDramatically || messageCountDropped) {
+          _log(
+            'Shrink-protection: rotating session file instead of overwriting '
+            '$targetPath ($existingBytes B -> $newBytes B, '
+            '$_activeSessionMessageCount -> ${history.length} msgs)',
+          );
+          final sessionsDir = Directory(
+            p.join(workspaceDir, '.tealkit', 'sessions'),
+          );
+          if (!sessionsDir.existsSync()) {
+            sessionsDir.createSync(recursive: true);
+          }
+          _activeSessionId =
+              'session_${DateTime.now().millisecondsSinceEpoch}';
+          _activeSessionCreatedAt = DateTime.now();
+          targetPath = p.join(
+            sessionsDir.path,
+            'tealkitcoder_$_activeSessionId.json',
+          );
+          _activeSessionFilePath = targetPath;
+        }
+      } catch (_) {}
+    }
+
     await SessionManager.saveSession(sessionData, targetPath);
+    _activeSessionMessageCount = history.length;
     SessionManager.pruneOldSessionFiles(
       File(targetPath).parent.path,
       maxFiles: maxSessionFiles,
@@ -2478,6 +2533,45 @@ class TealKitRpcEngine {
         f.parent.createSync(recursive: true);
       }
       f.writeAsStringSync(jsonEncode(store.toJson()));
+    } catch (_) {}
+  }
+
+  /// Persists compressed episodic memory entries as individual `.json` files in
+  /// `<workspace>/.tealkit/memory/` so the VS Code Memory tab and Desktop App
+  /// immediately display compressed episodes alongside manual archives.
+  static void _persistCompressedEpisodesToMemoryDir(
+    String workspaceDir,
+    EpisodicMemoryStore store,
+  ) {
+    try {
+      final memoryDir = Directory(p.join(workspaceDir, '.tealkit', 'memory'));
+      if (!memoryDir.existsSync()) {
+        memoryDir.createSync(recursive: true);
+      }
+      for (final entry in store.entries) {
+        final safeId = entry.archiveId.replaceAll(
+          RegExp(r'[^a-zA-Z0-9_\-]'),
+          '_',
+        );
+        final file = File(p.join(memoryDir.path, '$safeId.json'));
+        if (file.existsSync()) continue;
+        final payload = <String, dynamic>{
+          ...entry.toJson(),
+          'turnCount': entry.rawMessages.length,
+          'turns': entry.rawMessages
+              .map(
+                (m) => {
+                  'role': m.role.name,
+                  'content': m.content,
+                  'timestamp': m.timestamp.toIso8601String(),
+                },
+              )
+              .toList(),
+        };
+        file.writeAsStringSync(
+          const JsonEncoder.withIndent('  ').convert(payload),
+        );
+      }
     } catch (_) {}
   }
 

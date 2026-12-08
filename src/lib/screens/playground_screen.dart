@@ -716,12 +716,9 @@ class _PlaygroundScreenState extends ConsumerState<PlaygroundScreen> {
     if (filePath == null) return;
 
     try {
-      final session = await sessionService.loadSession(filePath);
-      final trimmed = sessionService.trimForReload(
-        session.messages,
-        maxTokens: CodingSettingsService.instance.compressionThreshold,
-      );
-      _controller.loadMessages(trimmed, clearExisting: true);
+      final (:session, :trimResult) =
+          await sessionService.loadSessionTrimmed(filePath);
+      _controller.loadMessages(trimResult.messages, clearExisting: true);
       if (session.episodicMemories.isNotEmpty) {
         _controller.episodicMemoryStore.loadEntries(
           session.episodicMemories,
@@ -729,9 +726,9 @@ class _PlaygroundScreenState extends ConsumerState<PlaygroundScreen> {
         );
       }
       if (mounted) {
-        final msg = trimmed.length < session.messages.length
-            ? 'Restored last ${trimmed.length} of ${session.messages.length} messages (older turns trimmed)'
-            : 'Restored session (${trimmed.length} messages loaded)';
+        final msg = trimResult.wasTrimmed
+            ? 'Fast-reloaded ${trimResult.keptHeadCount} initial + ${trimResult.keptTailCount} recent of ${trimResult.originalCount} messages (full file preserved)'
+            : 'Restored session (${trimResult.messages.length} messages loaded)';
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(msg),
@@ -764,12 +761,9 @@ class _PlaygroundScreenState extends ConsumerState<PlaygroundScreen> {
     }
 
     try {
-      final session = await sessionService.loadSession(lastFile.path);
-      final trimmed = sessionService.trimForReload(
-        session.messages,
-        maxTokens: CodingSettingsService.instance.compressionThreshold,
-      );
-      _controller.loadMessages(trimmed, clearExisting: true);
+      final (:session, :trimResult) =
+          await sessionService.loadSessionTrimmed(lastFile.path);
+      _controller.loadMessages(trimResult.messages, clearExisting: true);
       if (session.episodicMemories.isNotEmpty) {
         _controller.episodicMemoryStore.loadEntries(
           session.episodicMemories,
@@ -777,9 +771,9 @@ class _PlaygroundScreenState extends ConsumerState<PlaygroundScreen> {
         );
       }
       if (mounted) {
-        final msg = trimmed.length < session.messages.length
-            ? 'Continued ${p.basename(lastFile.path)}: last ${trimmed.length} of ${session.messages.length} messages (older turns trimmed)'
-            : 'Continued session from ${p.basename(lastFile.path)} (${trimmed.length} messages)';
+        final msg = trimResult.wasTrimmed
+            ? 'Continued ${p.basename(lastFile.path)}: ${trimResult.keptHeadCount} initial + ${trimResult.keptTailCount} recent of ${trimResult.originalCount} messages (full file preserved)'
+            : 'Continued session from ${p.basename(lastFile.path)} (${trimResult.messages.length} messages)';
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(msg),
