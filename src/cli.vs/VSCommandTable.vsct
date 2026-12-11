@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<CommandTable xmlns="http://schemas.microsoft.com/VisualStudio/2005-10-18/CommandTable" xmlns:xs="http://www.w3.org/2001/XMLSchema">
+  <Extern href="stdidcmd.h" />
+  <Extern href="vsshlids.h" />
+  <Include href="KnownImageIds.vsct" />
+
+  <Commands package="guidTealKitPackage">
+    <Groups>
+      <Group guid="guidTealKitPackageCmdSet" id="TealKitEditorContextGroup" priority="0x0600">
+        <Parent guid="guidSHLMainMenu" id="IDM_VS_CTXT_CODEWIN" />
+      </Group>
+    </Groups>
+
+    <Buttons>
+      <Button guid="guidTealKitPackageCmdSet" id="ShowToolWindowCommandId" priority="0x0100" type="Button">
+        <Parent guid="guidSHLMainMenu" id="IDG_VS_WNDO_OTRWNDWS1" />
+        <Icon guid="ImageCatalogGuid" id="Console" />
+        <CommandFlag>IconIsMoniker</CommandFlag>
+        <Strings>
+          <ButtonText>TealKit Coder</ButtonText>
+        </Strings>
+      </Button>
+
+      <Button guid="guidTealKitPackageCmdSet" id="ShowToolWindowToolsMenuId" priority="0x0100" type="Button">
+        <Parent guid="guidSHLMainMenu" id="IDG_VS_TOOLS_EXT_TOOLS" />
+        <Icon guid="ImageCatalogGuid" id="Console" />
+        <CommandFlag>IconIsMoniker</CommandFlag>
+        <Strings>
+          <ButtonText>TealKit Coder</ButtonText>
+        </Strings>
+      </Button>
+
+      <Button guid="guidTealKitPackageCmdSet" id="AskSelectionCommandId" priority="0x0100" type="Button">
+        <Parent guid="guidTealKitPackageCmdSet" id="TealKitEditorContextGroup" />
+        <Icon guid="ImageCatalogGuid" id="Console" />
+        <CommandFlag>IconIsMoniker</CommandFlag>
+        <Strings>
+          <ButtonText>Ask TealKit about Selection</ButtonText>
+        </Strings>
+      </Button>
+    </Buttons>
+  </Commands>
+
+  <Symbols>
+    <GuidSymbol name="guidTealKitPackage" value="{7f3a1d4b-9e2c-4a8f-b1e6-5c8d3a2f9e01}" />
+
+    <GuidSymbol name="guidTealKitPackageCmdSet" value="{8b4c2e5f-1a3d-4b90-c2f7-6d9e4b3a0f02}">
+      <IDSymbol name="TealKitEditorContextGroup" value="0x1020" />
+      <IDSymbol name="ShowToolWindowCommandId" value="0x0100" />
+      <IDSymbol name="ShowToolWindowToolsMenuId" value="0x0101" />
+      <IDSymbol name="AskSelectionCommandId" value="0x0102" />
+    </GuidSymbol>
+  </Symbols>
+</CommandTable>

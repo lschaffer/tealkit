@@ -1,0 +1,229 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Text;
+using System.Threading.Tasks;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+
+namespace TealKit.VisualStudio.Services
+{
+    /// <summary>
+    /// Spawns and manages the bundled tealkit.exe JSON-RPC process over stdio.
+    /// </summary>
+    public sealed class AgentProcessManager : IDisposable
+    {
+        private readonly object _sync = new object();
+        private Process? _process;
+        private string _workspaceDir = string.Empty;
+        private bool _disposed;
+
+        public event Action<JObject>? OnEvent;
+        public event Action<string>? OnStatusChanged;
+        public event Action<string>? OnLog;
+
+        public bool IsRunning
+        {
+            get
+            {
+                lock (_sync)
+                {
+                    return _process != null && !_process.HasExited;
+                }
+            }
+        }
+
+        public string WorkspaceDir => _workspaceDir;
+
+        public string ResolveExecutablePath()
+        {
+            var extDir = Path.GetDirectoryName(typeof(AgentProcessManager).Assembly.Location) ?? AppDomain.CurrentDomain.BaseDirectory;
+            var bundled = Path.Combine(extDir, "Resources", "bin", "tealkit.exe");
+            if (File.Exists(bundled))
+            {
+                return bundled;
+            }
+            return "tealkit.exe";
+        }
+
+        public void Start(string workspaceDir)
+        {
+            lock (_sync)
+            {
+                if (_disposed) return;
+                StopInternal();
+
+                _workspaceDir = string.IsNullOrWhiteSpace(workspaceDir)
+                    ? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
+                    : workspaceDir;
+
+                var exePath = ResolveExecutablePath();
+                var extDir = Path.GetDirectoryName(typeof(AgentProcessManager).Assembly.Location) ?? AppDomain.CurrentDomain.BaseDirectory;
+                var libDir = Path.Combine(extDir, "Resources", "lib");
+
+                var psi = new ProcessStartInfo
+                {
+                    FileName = exePath,
+                    Arguments = $"code --rpc --workspace \"{_workspaceDir}\"",
+                    WorkingDirectory = Directory.Exists(_workspaceDir) ? _workspaceDir : Environment.CurrentDirectory,
+                    UseShellExecute = false,
+                    RedirectStandardInput = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    CreateNoWindow = true,
+                    StandardOutputEncoding = Encoding.UTF8,
+                    StandardErrorEncoding = Encoding.UTF8
+                };
+
+                // Ensure bundled sqlite3.dll is discoverable on PATH
+                if (Directory.Exists(libDir))
+                {
+                    var existingPath = psi.EnvironmentVariables["PATH"] ?? string.Empty;
+                    psi.EnvironmentVariables["PATH"] = $"{libDir};{existingPath}";
+                }
+
+                try
+                {
+                    var proc = new Process { StartInfo = psi, EnableRaisingEvents = true };
+                    proc.Exited += (s, e) =>
+                    {
+                        OnStatusChanged?.Invoke("disconnected");
+                        OnLog?.Invoke($"[TealKit] Process exited with code {proc.ExitCode}");
+                    };
+
+                    proc.Start();
+                    _process = proc;
+                    OnStatusChanged?.Invoke("starting");
+                    OnLog?.Invoke($"[TealKit] Started {exePath} (PID {proc.Id}) in {_workspaceDir}");
+
+                    _ = Task.Run(() => ReadStdoutLoopAsync(proc));
+                    _ = Task.Run(() => ReadStderrLoopAsync(proc));
+                }
+                catch (Exception ex)
+                {
+                    OnStatusChanged?.Invoke("error");
+                    OnLog?.Invoke($"[TealKit] Failed to start tealkit.exe: {ex.Message}");
+                    OnEvent?.Invoke(new JObject
+                    {
+                        ["event"] = "error",
+                        ["message"] = $"Failed to start tealkit.exe ({exePath}): {ex.Message}"
+                    });
+                }
+            }
+        }
+
+        public void Restart(string? newWorkspaceDir = null)
+        {
+            var targetDir = !string.IsNullOrWhiteSpace(newWorkspaceDir) ? newWorkspaceDir! : _workspaceDir;
+            Start(targetDir);
+        }
+
+        public void SendCommand(object payload)
+        {
+            lock (_sync)
+            {
+                if (_process == null || _process.HasExited)
+                {
+                    OnLog?.Invoke("[TealKit] Cannot send command: process is not running.");
+                    return;
+                }
+
+                try
+                {
+                    var json = JsonConvert.SerializeObject(payload, Formatting.None);
+                    _process.StandardInput.WriteLine(json);
+                    _process.StandardInput.Flush();
+                }
+                catch (Exception ex)
+                {
+                    OnLog?.Invoke($"[TealKit] Failed writing stdin: {ex.Message}");
+                }
+            }
+        }
+
+        private async Task ReadStdoutLoopAsync(Process proc)
+        {
+            try
+            {
+                while (!proc.HasExited)
+                {
+                    var line = await proc.StandardOutput.ReadLineAsync().ConfigureAwait(false);
+                    if (line == null) break;
+                    var trimmed = line.Trim();
+                    if (trimmed.Length == 0) continue;
+
+                    if (trimmed.StartsWith("{"))
+                    {
+                        try
+                        {
+                            var obj = JObject.Parse(trimmed);
+                            OnEvent?.Invoke(obj);
+                            continue;
+                        }
+                        catch
+                        {
+                            // Fall through to log
+                        }
+                    }
+
+                    OnLog?.Invoke(trimmed);
+                }
+            }
+            catch (Exception ex)
+            {
+                OnLog?.Invoke($"[TealKit] stdout loop ended: {ex.Message}");
+            }
+        }
+
+        private async Task ReadStderrLoopAsync(Process proc)
+        {
+            try
+            {
+                while (!proc.HasExited)
+                {
+                    var line = await proc.StandardError.ReadLineAsync().ConfigureAwait(false);
+                    if (line == null) break;
+                    if (!string.IsNullOrWhiteSpace(line))
+                    {
+                        OnLog?.Invoke($"[stderr] {line}");
+                    }
+                }
+            }
+            catch
+            {
+                // Ignore stream close
+            }
+        }
+
+        private void StopInternal()
+        {
+            if (_process == null) return;
+            try
+            {
+                if (!_process.HasExited)
+                {
+                    _process.Kill();
+                }
+            }
+            catch
+            {
+                // Ignore kill race
+            }
+            finally
+            {
+                try { _process.Dispose(); } catch { }
+                _process = null;
+            }
+        }
+
+        public void Dispose()
+        {
+            lock (_sync)
+            {
+                if (_disposed) return;
+                _disposed = true;
+                StopInternal();
+            }
+        }
+    }
+}

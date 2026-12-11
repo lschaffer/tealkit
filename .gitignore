@@ -27,3 +27,22 @@ _test2.txt
 *.sqlite
 *.sqlite3
 
+# Visual Studio extension build outputs (cli.vs)
+cli.vs/bin/
+cli.vs/obj/
+cli.vs/.vs/
+cli.vs/Resources/bin/
+cli.vs/Resources/lib/
+cli.vs/Resources/skills/
+cli.vs/Resources/webview/
+src/cli.vs/bin/
+src/cli.vs/obj/
+src/cli.vs/.vs/
+src/cli.vs/Resources/bin/
+src/cli.vs/Resources/lib/
+src/cli.vs/Resources/skills/
+src/cli.vs/Resources/webview/
+*.vsix
+*.user
+*.suo
+

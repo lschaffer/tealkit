@@ -1,0 +1,11 @@
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.vsix
+Resources/bin/
+Resources/lib/
+Resources/skills/
+Resources/webview/
+Resources/icon.png
