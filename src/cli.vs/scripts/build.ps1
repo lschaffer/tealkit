@@ -31,16 +31,24 @@ $csproj = Join-Path $vsRoot 'TealKit.VisualStudio.csproj'
 & $msbuild $csproj /t:Restore /p:Configuration=$Configuration /v:minimal
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-& $msbuild $csproj /t:Build /p:Configuration=$Configuration /p:DeployExtension=false /v:minimal
+& $msbuild $csproj /t:Rebuild /p:Configuration=$Configuration /p:DeployExtension=false /v:minimal
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 $vsix = Get-ChildItem -Path (Join-Path $vsRoot "bin\$Configuration") -Recurse -Filter '*.vsix' | Select-Object -First 1
 if ($vsix) {
-    $mb = [math]::Round($vsix.Length / 1MB, 2)
+    $manifestPath = Join-Path $vsRoot 'source.extension.vsixmanifest'
+    $ver = '0.1.0'
+    if (Test-Path $manifestPath) {
+        $m = Select-String -Path $manifestPath -Pattern 'Identity[^>]*Version="([^"]+)"'
+        if ($m -and $m.Matches.Count -gt 0) { $ver = $m.Matches[0].Groups[1].Value }
+    }
+    $rootVsix = Join-Path $vsRoot "tealkit-vs-$ver.vsix"
+    Copy-Item -Path $vsix.FullName -Destination $rootVsix -Force
+    $mb = [math]::Round((Get-Item $rootVsix).Length / 1MB, 2)
     Write-Host ""
-    Write-Host "[OK] Built VSIX: $($vsix.FullName) ($mb MB)" -ForegroundColor Green
+    Write-Host "[OK] Built VSIX: $rootVsix ($mb MB)" -ForegroundColor Green
     Write-Host "Install in Visual Studio 2026/2022 by double-clicking the .vsix or running:" -ForegroundColor Yellow
-    Write-Host "  VSIXInstaller.exe `"$($vsix.FullName)`"" -ForegroundColor Yellow
+    Write-Host "  VSIXInstaller.exe `"$rootVsix`"" -ForegroundColor Yellow
 } else {
     Write-Warning "Build succeeded, but no .vsix file was found under bin\$Configuration."
 }

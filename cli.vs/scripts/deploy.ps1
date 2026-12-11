@@ -14,9 +14,12 @@ $vsRoot = Split-Path $PSScriptRoot -Parent
 
 & (Join-Path $PSScriptRoot 'build.ps1') -Configuration Release
 
-$vsix = Get-ChildItem -Path (Join-Path $vsRoot 'bin\Release') -Recurse -Filter '*.vsix' | Select-Object -First 1
+$vsix = Get-ChildItem -Path $vsRoot -Filter 'tealkit-vs-*.vsix' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
 if (-not $vsix) {
-    throw "TealKit.VisualStudio.vsix not found in bin\Release."
+    $vsix = Get-ChildItem -Path (Join-Path $vsRoot 'bin\Release') -Recurse -Filter '*.vsix' | Select-Object -First 1
+}
+if (-not $vsix) {
+    throw "tealkit-vs-*.vsix not found in $vsRoot."
 }
 
 if ($InstallLocal) {

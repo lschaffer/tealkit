@@ -34,11 +34,19 @@ namespace TealKit.VisualStudio.Services
 
         private void HandleAgentEvent(JObject ev)
         {
-            // Forward tealkit.exe RPC events directly to chat.js (same contract as cli.vscode)
+            // Wrap tealkit.exe RPC events in { type: 'agent_event', event: ev } matching cli.vscode chatViewProvider.ts
+            _postToWebView(new JObject
+            {
+                ["type"] = "agent_event",
+                ["event"] = ev
+            });
+
             var eventName = ev.Value<string>("event") ?? string.Empty;
-            var payload = (JObject)ev.DeepClone();
-            payload["type"] = eventName;
-            _postToWebView(payload);
+            if (eventName == "memory_archived")
+            {
+                var archives = _yaml.ListMemoryArchives(_agent.WorkspaceDir);
+                _postToWebView(new { type = "memory_archives_data", archives });
+            }
         }
 
         public async Task HandleWebViewMessageAsync(JObject message)
@@ -48,6 +56,26 @@ namespace TealKit.VisualStudio.Services
             {
                 case "ready_request":
                 {
+                    var llmCfg = _yaml.LoadLlmConfig(_agent.WorkspaceDir);
+                    llmCfg["type"] = "llm_config_data";
+                    _postToWebView(llmCfg);
+
+                    var mcpCfg = _yaml.LoadMcpConfig(_agent.WorkspaceDir);
+                    mcpCfg["type"] = "mcp_config_data";
+                    _postToWebView(mcpCfg);
+
+                    var cliCfg = _yaml.LoadCliConfig(_agent.WorkspaceDir);
+                    cliCfg["type"] = "cli_config_data";
+                    _postToWebView(cliCfg);
+
+                    var wsCfg = _yaml.LoadWebSearchConfig(_agent.WorkspaceDir);
+                    wsCfg["type"] = "web_search_config_data";
+                    _postToWebView(wsCfg);
+
+                    var srvCfg = _yaml.LoadServerConfig(_agent.WorkspaceDir);
+                    srvCfg["type"] = "server_config_data";
+                    _postToWebView(srvCfg);
+
                     if (!_agent.IsRunning)
                     {
                         var ws = await _ide.GetWorkspaceDirectoryAsync();
@@ -55,7 +83,7 @@ namespace TealKit.VisualStudio.Services
                     }
                     else
                     {
-                        _agent.SendCommand(new { action = "get_status" });
+                        _agent.SendCommand(new { action = "status" });
                     }
                     break;
                 }
@@ -65,6 +93,8 @@ namespace TealKit.VisualStudio.Services
                     {
                         action = "prompt",
                         text = message.Value<string>("text") ?? string.Empty,
+                        prompt = message.Value<string>("text") ?? string.Empty,
+                        images = message["images"],
                         attachments = message["attachments"],
                         contextFiles = message["contextFiles"]
                     });
@@ -76,7 +106,7 @@ namespace TealKit.VisualStudio.Services
 
                 case "clear":
                 case "new_session":
-                    _agent.SendCommand(new { action = "clear" });
+                    _agent.SendCommand(new { action = "clear_session" });
                     break;
 
                 case "set_mode":
@@ -143,14 +173,40 @@ namespace TealKit.VisualStudio.Services
                 case "get_llm_config":
                 {
                     var cfg = _yaml.LoadLlmConfig(_agent.WorkspaceDir);
-                    _postToWebView(new { type = "llm_config_data", config = cfg });
+                    cfg["type"] = "llm_config_data";
+                    _postToWebView(cfg);
+                    break;
+                }
+
+                case "get_mcp_config":
+                {
+                    var cfg = _yaml.LoadMcpConfig(_agent.WorkspaceDir);
+                    cfg["type"] = "mcp_config_data";
+                    _postToWebView(cfg);
+                    break;
+                }
+
+                case "get_web_search_config":
+                {
+                    var cfg = _yaml.LoadWebSearchConfig(_agent.WorkspaceDir);
+                    cfg["type"] = "web_search_config_data";
+                    _postToWebView(cfg);
+                    break;
+                }
+
+                case "get_server_config":
+                {
+                    var cfg = _yaml.LoadServerConfig(_agent.WorkspaceDir);
+                    cfg["type"] = "server_config_data";
+                    _postToWebView(cfg);
                     break;
                 }
 
                 case "get_cli_config":
                 {
                     var cfg = _yaml.LoadCliConfig(_agent.WorkspaceDir);
-                    _postToWebView(new { type = "cli_config_data", config = cfg });
+                    cfg["type"] = "cli_config_data";
+                    _postToWebView(cfg);
                     break;
                 }
 

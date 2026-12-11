@@ -2,6 +2,11 @@
 
 All notable changes to the TealKit CLI package will be documented in this file.
 
+## 1.4.21
+
+- **Early Stream Stop on Textual Tool Calls (`dart_mcp_core: ^1.5.23`)**:
+  - Upgraded to `dart_mcp_core: ^1.5.23`: when local models like **Qwen2.5-Coder 14B** on `llama.cpp` emit a complete fenced ```` ```json ```` or `<tool_call>` block mid-stream, `_streamOpenAIWithClient` immediately terminates the stream and executes the tool call instead of waiting minutes for the model to ramble through future steps.
+
 ## 1.4.20
 
 - **Local `llama.cpp` Tool-Calling Fixes (`dart_mcp_core: ^1.5.22`)**:

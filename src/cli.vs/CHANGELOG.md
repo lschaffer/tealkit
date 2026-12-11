@@ -2,6 +2,15 @@
 
 All notable changes to the Visual Studio 2022 & 2026 extension will be documented in this file.
 
+## 0.1.1
+
+### Bundled `tealkit_cli` 1.4.21 (`dart_mcp_core` 1.5.23) & Marketplace Alignment
+
+- **Bundled `tealkit_cli` 1.4.21 (`dart_mcp_core` 1.5.23)**:
+  - Immediate stream termination on completed textual tool calls (fixing Qwen2.5-Coder 14B multi-minute rambling on local `llama.cpp` servers).
+- **Visual Studio Marketplace Publisher Alignment**:
+  - Aligned `Publisher` / `Authors` metadata (`Tealkit`) for direct Visual Studio Marketplace publishing.
+
 ## 0.1.0
 
 ### Initial Release (Visual Studio 2022 & 2026)

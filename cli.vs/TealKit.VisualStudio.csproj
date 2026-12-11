@@ -18,7 +18,7 @@
     <DeployExtension>false</DeployExtension>
     <AssemblyName>TealKit.VisualStudio</AssemblyName>
     <RootNamespace>TealKit.VisualStudio</RootNamespace>
-    <Version>0.1.0</Version>
+    <Version>0.1.2</Version>
     <Authors>Tealkit</Authors>
     <Description>TealKit Coder — Privacy-First Autonomous AI Coding Agent for Visual Studio 2022 &amp; 2026</Description>
   </PropertyGroup>

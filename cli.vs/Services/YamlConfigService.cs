@@ -21,7 +21,7 @@ namespace TealKit.VisualStudio.Services
             get
             {
                 var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-                var dir = Path.Combine(home, ".tealkit");
+                var dir = Path.Combine(home, ".tealkitcoder");
                 Directory.CreateDirectory(dir);
                 return dir;
             }
@@ -31,6 +31,8 @@ namespace TealKit.VisualStudio.Services
         {
             if (!string.IsNullOrWhiteSpace(workspaceDir))
             {
+                var rootLocal = Path.Combine(workspaceDir!, fileName);
+                if (File.Exists(rootLocal)) return rootLocal;
                 var local = Path.Combine(workspaceDir!, ".tealkit", fileName);
                 if (File.Exists(local)) return local;
             }
@@ -88,8 +90,70 @@ namespace TealKit.VisualStudio.Services
             return new JObject
             {
                 ["filePath"] = path,
-                ["defaultName"] = defaultName,
+                ["defaultModel"] = defaultName,
                 ["profiles"] = profiles
+            };
+        }
+
+        public JObject LoadMcpConfig(string? workspaceDir)
+        {
+            var path = ResolveConfigPath("mcp.yaml", workspaceDir);
+            if (!File.Exists(path))
+            {
+                var alt = ResolveConfigPath("extern_mcp_tools.yaml", workspaceDir);
+                if (File.Exists(alt)) path = alt;
+            }
+            var servers = new JArray();
+            if (File.Exists(path))
+            {
+                try
+                {
+                    var raw = _deserializer.Deserialize<Dictionary<object, object>>(File.ReadAllText(path));
+                    if (raw != null && raw.TryGetValue("mcpServers", out var sObj) && sObj is IDictionary<object, object> map)
+                    {
+                        foreach (var kv in map)
+                        {
+                            if (kv.Value is not IDictionary<object, object> srv) continue;
+                            servers.Add(new JObject
+                            {
+                                ["name"] = kv.Key.ToString(),
+                                ["transport"] = GetStr(srv, "url") != null ? "sse" : "stdio",
+                                ["command"] = GetStr(srv, "command") ?? string.Empty,
+                                ["url"] = GetStr(srv, "url") ?? string.Empty,
+                                ["enabled"] = !(GetBool(srv, "disabled") ?? false)
+                            });
+                        }
+                    }
+                }
+                catch { }
+            }
+            return new JObject
+            {
+                ["filePath"] = path,
+                ["servers"] = servers,
+                ["preconfiguredTools"] = new JArray()
+            };
+        }
+
+        public JObject LoadWebSearchConfig(string? workspaceDir)
+        {
+            var path = ResolveConfigPath("web_search.yaml", workspaceDir);
+            return new JObject
+            {
+                ["filePath"] = path,
+                ["provider"] = "duckduckgo",
+                ["apiKey"] = string.Empty,
+                ["maxResults"] = 5
+            };
+        }
+
+        public JObject LoadServerConfig(string? workspaceDir)
+        {
+            var path = ResolveConfigPath("servers.yaml", workspaceDir);
+            return new JObject
+            {
+                ["filePath"] = path,
+                ["profiles"] = new JArray()
             };
         }
 
@@ -98,17 +162,14 @@ namespace TealKit.VisualStudio.Services
             var path = ResolveConfigPath("config.yaml", workspaceDir);
             var cfg = new JObject
             {
-                ["filePath"] = path,
+                ["configPath"] = path,
                 ["maxToolIterations"] = 0,
-                ["maxSessionTurns"] = 0,
+                ["maxTurns"] = 0,
                 ["maxSessionFiles"] = 10,
                 ["maxReloadMessages"] = 100,
                 ["compressionThreshold"] = 24000,
                 ["terminalShell"] = "powershell",
-                ["autoSave"] = true,
-                ["progressiveToolDiscovery"] = false,
-                ["episodicMemory"] = true,
-                ["specializedSubAgents"] = true
+                ["autoSave"] = true
             };
 
             if (File.Exists(path))

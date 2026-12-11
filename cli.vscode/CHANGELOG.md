@@ -2,6 +2,15 @@
 
 All notable changes to the TealKit Coder extension will be documented in this file.
 
+## 0.1.25
+
+### Early Stream Stop for Local `llama.cpp` Textual Tool Calls (`tealkit_cli` 1.4.21, `dart_mcp_core` 1.5.23)
+
+- **Bundled `tealkit_cli` 1.4.21 (`dart_mcp_core` 1.5.23)**:
+  - Immediately stops SSE streaming as soon as a valid, complete textual tool call (e.g. Qwen2.5-Coder 14B fenced JSON or `<tool_call>` XML/JSON) finishes mid-stream, eliminating multi-minute rambling before tool execution.
+- **Shared WebView Bridge (`ideBridge.js`)**:
+  - Added `media/ideBridge.js` enabling 100% shared WebView UI between VS Code and the new Visual Studio 2022/2026 extension (`cli.vs`).
+
 ## 0.1.24
 
 ### Local `llama.cpp` Tool Calling for Qwen3-Coder, Qwen2.5-Coder 14B, Gemma4 12B & OmniCoder (`tealkit_cli` 1.4.20, `dart_mcp_core` 1.5.22)

@@ -2,6 +2,21 @@
 
 This file tracks release changes by version.
 
+## v3.0.5 - TealKit Coder for Visual Studio 2022/2026 (`cli.vs`), Local `llama.cpp` Tool-Calling Fixes (`dart_mcp_core: ^1.5.23`) & Dependency Upgrades
+
+### Highlights & New Releases
+- **New: TealKit Coder for Visual Studio 2022 & 2026 (`cli.vs` `v0.1.1`)**:
+  - Launched a native Visual Studio 2022 (v17) & Visual Studio 2026 (v18) VSIX extension hosting the shared WebView2 coding agent UI (**View → Other Windows → TealKit Coder**, **Tools → TealKit Coder**, and editor right-click **Ask TealKit about Selection**).
+  - Bundles `tealkit.exe` (`1.4.21`), `sqlite3.dll`, and starter skills directly inside `TealKit.VisualStudio.vsix`, with automatic Solution folder detection, Visual Studio Dark/Light theme sync, and native side-by-side diff previews (`IVsDifferenceService`).
+- **Local `llama.cpp` Tool-Calling Reliability (`dart_mcp_core: ^1.5.23`, `flutter_ui_mcp*: ^1.5.28 / ^1.5.31`)**:
+  - Fixed streaming `delta.tool_calls` accumulation when `llama.cpp` sends empty `id`/`name` on subsequent chunks (resolving Qwen3-Coder / Gemma4 `"The model returned an empty response."`), added SSE line buffering across TCP chunks, `"type": null` sanitization, and double-encoded `arguments` JSON decoding.
+  - Added strict tool-name-validated textual tool-call fallback (Qwen2.5-Coder fenced JSON, `<tool_call>` XML/JSON, Gemma4 syntax) with **early mid-stream termination** (`1.5.23`) so Qwen2.5-Coder executes tool calls immediately without rambling into later steps.
+- **Core Dependency Modernization & Releases**:
+  - Upgraded 60 Flutter app dependencies (`http 1.7.0`, `file_picker 13.6.1`, `dartssh2 4.3.0`, `mailer 7.3.1`, `geolocator 14.2.0`, `permission_handler 13.1.1`, `material_ui 1.13.0`, `flutter_markdown_plus 1.1.0`, `flutter_widget_from_html 0.18.0`, `talker_flutter 5.3.0`, `uuid 4.7.0`, `provider 6.1.6`, `fl_chart 1.3.2`, etc.) and 14 CLI dependencies (`sqlite3 3.9.3`, `http 1.7.0`, `dartssh2 4.3.0`, `archive 4.7.1`).
+  - Shipped **`tealkit_cli` `1.4.21`**, **`tealkit-vscode` `0.1.25`**, **`TealKit.VisualStudio` `0.1.1`**, and updated Windows MSIX.
+
+---
+
 ## v3.0.4 - Background Isolate Head+Tail Session Loader, CLI/VS Code Session & Memory Hardening, and Max Output Tokens Fixes
 
 ### Highlights & Fixes

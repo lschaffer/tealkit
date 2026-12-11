@@ -43,6 +43,15 @@ namespace TealKit.VisualStudio.Services
             {
                 return bundled;
             }
+            var userBin = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                ".tealkitcoder",
+                "bin",
+                "tealkit.exe");
+            if (File.Exists(userBin))
+            {
+                return userBin;
+            }
             return "tealkit.exe";
         }
 
@@ -64,7 +73,7 @@ namespace TealKit.VisualStudio.Services
                 var psi = new ProcessStartInfo
                 {
                     FileName = exePath,
-                    Arguments = $"code --rpc --workspace \"{_workspaceDir}\"",
+                    Arguments = $"rpc --workspace \"{_workspaceDir}\" --mode code --auto-save-session --continue",
                     WorkingDirectory = Directory.Exists(_workspaceDir) ? _workspaceDir : Environment.CurrentDirectory,
                     UseShellExecute = false,
                     RedirectStandardInput = true,

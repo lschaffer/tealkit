@@ -9,7 +9,7 @@ using TealKit.VisualStudio.ToolWindows;
 namespace TealKit.VisualStudio
 {
     [PackageRegistration(UseManagedResourcesOnly = true, AllowsBackgroundLoading = true)]
-    [InstalledProductRegistration("TealKit Coder", "Privacy-First Autonomous AI Coding Agent for Visual Studio 2022 & 2026", "0.1.0")]
+    [InstalledProductRegistration("TealKit Coder", "Privacy-First Autonomous AI Coding Agent for Visual Studio 2022 & 2026", "0.1.2")]
     [ProvideToolWindow(typeof(TealKitToolWindow.Pane), Style = VsDockStyle.Tabbed, Window = WindowGuids.SolutionExplorer)]
     [ProvideMenuResource("Menus.ctmenu", 1)]
     [Guid(PackageGuids.PackageGuidString)]

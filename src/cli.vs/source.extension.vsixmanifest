@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011" xmlns:d="http://schemas.microsoft.com/developer/vsx-schema-design/2011">
   <Metadata>
-    <Identity Id="TealKit.VisualStudio.3E9B7D1A-8F24-4C6B-9E12-7A4D5F8C2E01" Version="0.1.0" Language="en-US" Publisher="Tealkit" />
+    <Identity Id="TealKit.VisualStudio.3E9B7D1A-8F24-4C6B-9E12-7A4D5F8C2E01" Version="0.1.2" Language="en-US" Publisher="Tealkit" />
     <DisplayName>TealKit Coder</DisplayName>
     <Description xml:space="preserve">Privacy-first autonomous AI Coding Agent powered by TealKit CLI with EU sovereign &amp; local LLMs, MCP servers, Skills, Episodic Memory, and full workspace control for Visual Studio 2022 &amp; 2026.</Description>
     <MoreInfo>https://tealkit.dev</MoreInfo>
