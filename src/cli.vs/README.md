@@ -4,7 +4,7 @@
 
 **[Install from Visual Studio Marketplace →](https://marketplace.visualstudio.com/items?itemName=tealkit.tealkit-vs)**
 
-**TealKit Coder** brings the privacy-first, autonomous **TealKit CLI** coding agent directly into **Visual Studio 2022 (v17)** and **Visual Studio 2026 (v18)** as a dockable WebView2 Tool Window — with zero subscription, BYOK, EU sovereign providers (`Hetzner AI`, `Melious AI`, `Mistral AI`), local `llama.cpp` / `Ollama` / `hypura` inference, MCP servers, Skills, Episodic Memory, and native Visual Studio side-by-side diffs.
+**TealKit Coder** brings the privacy-first, autonomous **TealKit CLI** coding agent directly into **Visual Studio 2022 (v17)** and **Visual Studio 2026 (v18)** as a dockable WebView2 Tool Window — with zero subscription, BYOK, EU sovereign providers (`Hetzner AI`, `Melious AI`, `Mistral AI`), `Anthropic`, `OpenAI`, `Google`, `OpenAI-compatible` endpoints, and local `llama.cpp` / `Ollama` inference, MCP servers, Skills, Episodic Memory, and native Visual Studio side-by-side diffs.
 
 ---
 
