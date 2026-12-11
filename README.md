@@ -31,6 +31,12 @@ TealKit is designed as a hybrid ecosystem: a Flutter-based client app that runs 
 
 ![TealKit Architecture](images/tealkit_architecture.png)
 
+### 🌐 AI & Flutter MCP Ecosystem
+
+TealKit is built on the open-source [**flutter_mcp_suite**](https://github.com/lschaffer/flutter_mcp_suite) foundations (`dart_mcp_core`, `flutter_ui_mcp_core`, `flutter_ui_mcp`, `flutter_ui_mcp_embedded`) — the same modular core powering enterprise applications in **ThiesCloud** alongside local beyond-RAM inference engines (`hypura` / `hypura_vk`).
+
+![AI & Flutter MCP Ecosystem](images/portfolio_ecosystem.jpg)
+
 ---
 
 ## 🎥 Latest Videos

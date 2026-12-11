@@ -2,6 +2,15 @@
 
 All notable changes to the TealKit Coder extension will be documented in this file.
 
+## 0.1.24
+
+### Local `llama.cpp` Tool Calling for Qwen3-Coder, Qwen2.5-Coder 14B, Gemma4 12B & OmniCoder (`tealkit_cli` 1.4.20, `dart_mcp_core` 1.5.22)
+
+- **Bundled `tealkit_cli` 1.4.20 (`dart_mcp_core` 1.5.22)**:
+  - Fixed Qwen3-Coder / Gemma4 `"The model returned an empty response."` caused by empty `id`/`name` strings in subsequent streaming `delta.tool_calls` chunks.
+  - Added strict tool-name-validated textual tool-call fallback for Qwen2.5-Coder fenced JSON, `<tool_call>` JSON/XML (OmniCoder), and Gemma4 tool syntax, plus SSE line buffering and double-encoded arguments decoding.
+  - Upgraded core dependencies (`http 1.7.0`, `sqlite3 3.9.3`, `dartssh2 4.3.0`, `archive 4.7.1`).
+
 ## 0.1.23
 
 ### Session Overwrite Protection, Head+Tail Reload, Instant Memory Sync & Max Output Tokens (`tealkit_cli` 1.4.19)

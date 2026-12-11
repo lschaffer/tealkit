@@ -342,7 +342,7 @@ class TealKitRpcEngine {
 
     // Send initial ready event
     _sendEvent('ready', {
-      'version': '1.4.19',
+      'version': '1.4.20',
       'workspace': workspaceDir,
       'mode': currentMode.name,
       'ragConfigured': _isRagConfigured(cliConfig),

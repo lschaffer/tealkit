@@ -2,6 +2,13 @@
 
 All notable changes to the TealKit CLI package will be documented in this file.
 
+## 1.4.20
+
+- **Local `llama.cpp` Tool-Calling Fixes (`dart_mcp_core: ^1.5.22`)**:
+  - Upgraded to `dart_mcp_core: ^1.5.22` fixing streaming `delta.tool_calls` accumulation when `llama.cpp` sends empty `id`/`name` on subsequent chunks (resolving Qwen3-Coder / Gemma4 `"The model returned an empty response."`), SSE line buffering across TCP chunks, `"type": null` sanitization, double-encoded `arguments` JSON decoding, and strict tool-name-validated textual tool-call fallback for Qwen2.5-Coder fenced JSON, `<tool_call>` XML/JSON, and Gemma4 tool syntax.
+- **Dependency Upgrades**:
+  - Updated `http` (`^1.7.0`), `sqlite3` (`^3.9.3`), `dartssh2` (`^4.3.0`), `archive` (`^4.7.1`), `crypto` (`^3.0.8`), `path` (`^1.9.1`), and `lints` (`^6.1.0`).
+
 ## 1.4.19
 
 - **Session Protection, Atomic Writes & Head + Tail Reload (`SessionManager`, `TealKitRpcEngine`)**:
