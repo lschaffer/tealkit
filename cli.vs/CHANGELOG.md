@@ -2,6 +2,18 @@
 
 All notable changes to the Visual Studio 2022 & 2026 extension will be documented in this file.
 
+## 0.1.5
+
+### WebView2 Dispatch Reliability, Process Crash Reporting & Full Config CRUD
+
+- **WebView2 & Connection Reliability**:
+  - Dispatched `OnWebMessageReceived` via `Dispatcher.BeginInvoke` + `ThreadHelper.JoinableTaskFactory.RunAsync` to prevent WebView2 COM callback reentrancy stalls.
+  - Added `LastReadyEvent` replay on `ready_request`, started `tealkit.exe` during tool window initialization, and guarded `StopInternal()` + `ReadStdoutLoopAsync` / `ReadStderrLoopAsync` with `IsCurrentProcess`.
+  - Forwarded `process_closed` and recent `stderr` error details as `agent_event` messages so startup failures (such as malformed `llm.yaml`) surface clearly instead of hanging on `Connecting...` / `Restarting...`.
+- **Full Settings, LLM, MCP, Web Search & Skills Parity**:
+  - Added full read/write support for LLM profiles (`save_llm_profile`, `set_default_llm_profile`, `delete_llm_profile`, `fetch_provider_models`, `test_llm_api`), MCP servers (`save_mcp_server`, `toggle_mcp_server`, `delete_mcp_server`), Web Search (`save_web_search_config`), Skills (`save_skill`, `skills_data`), and Markdown response export.
+  - Upgraded `VsIdeBridge.OpenFileAsync` with 3-level Visual Studio editor fallbacks, `createIfMissing` for config YAML files, and Explorer support for directories.
+
 ## 0.1.4
 
 ### Connection Reliability, Shared `~/.tealkitcoder` Configs & Visual Studio Polish

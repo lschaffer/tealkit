@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using Community.VisualStudio.Toolkit;
+using Microsoft.VisualStudio;
 using Microsoft.VisualStudio.Shell;
 using Microsoft.VisualStudio.Shell.Interop;
 using Microsoft.VisualStudio.Text;
@@ -13,7 +14,7 @@ namespace TealKit.VisualStudio.Services
 {
     /// <summary>
     /// Bridges Visual Studio IDE operations (solution folder, editor selection,
-    /// file opening, native side-by-side diff, and file picker).
+    /// file opening, native side-by-side diff, clipboard, and file picker).
     /// </summary>
     public sealed class VsIdeBridge
     {
@@ -64,13 +65,95 @@ namespace TealKit.VisualStudio.Services
             }
         }
 
-        public async Task OpenFileAsync(string filePath, int? line = null)
+        public async Task OpenFileAsync(string filePath, int? line = null, bool createIfMissing = false)
         {
-            if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath)) return;
+            if (string.IsNullOrWhiteSpace(filePath)) return;
             await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
             try
             {
-                var docView = await VS.Documents.OpenAsync(filePath);
+                if (Directory.Exists(filePath))
+                {
+                    System.Diagnostics.Process.Start("explorer.exe", $"\"{filePath}\"");
+                    return;
+                }
+                if (!File.Exists(filePath))
+                {
+                    if (!createIfMissing) return;
+                    var dir = Path.GetDirectoryName(filePath);
+                    if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                    File.WriteAllText(filePath, string.Empty);
+                }
+
+                DocumentView? docView = null;
+                var opened = false;
+
+                try
+                {
+                    docView = await VS.Documents.OpenAsync(filePath);
+                    opened = docView != null;
+                }
+                catch
+                {
+                    // Try VsShellUtilities fallback below
+                }
+
+                if (!opened)
+                {
+                    try
+                    {
+                        VsShellUtilities.OpenDocument(
+                            ServiceProvider.GlobalProvider,
+                            filePath,
+                            VSConstants.LOGVIEWID.TextView_guid,
+                            out _,
+                            out _,
+                            out IVsWindowFrame frame);
+                        if (frame != null)
+                        {
+                            ErrorHandler.ThrowOnFailure(frame.Show());
+                            opened = true;
+                        }
+                        docView = await VS.Documents.GetDocumentViewAsync(filePath);
+                    }
+                    catch
+                    {
+                        // Try explicit text editor fallback below
+                    }
+                }
+
+                if (!opened)
+                {
+                    try
+                    {
+                        VsShellUtilities.OpenDocumentWithSpecificEditor(
+                            ServiceProvider.GlobalProvider,
+                            filePath,
+                            VSConstants.VsEditorFactoryGuid.TextEditor_guid,
+                            VSConstants.LOGVIEWID.TextView_guid,
+                            out _,
+                            out _,
+                            out IVsWindowFrame editorFrame);
+                        if (editorFrame != null)
+                        {
+                            ErrorHandler.ThrowOnFailure(editorFrame.Show());
+                            opened = true;
+                        }
+                        docView = await VS.Documents.GetDocumentViewAsync(filePath);
+                    }
+                    catch
+                    {
+                        // Fallback to OS shell below
+                    }
+                }
+
+                if (!opened)
+                {
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(filePath)
+                    {
+                        UseShellExecute = true
+                    });
+                }
+
                 if (docView?.TextView != null && line.HasValue && line.Value > 0)
                 {
                     var snapshot = docView.TextView.TextSnapshot;
@@ -97,7 +180,9 @@ namespace TealKit.VisualStudio.Services
                 var rightPath = Path.Combine(tempDir, $"proposed_{Guid.NewGuid():N}{ext}");
                 File.WriteAllText(rightPath, proposedContent ?? string.Empty);
 
-                var leftPath = File.Exists(originalPath) ? originalPath : Path.Combine(tempDir, $"empty_{Guid.NewGuid():N}{ext}");
+                var leftPath = File.Exists(originalPath)
+                    ? originalPath
+                    : Path.Combine(tempDir, $"empty_{Guid.NewGuid():N}{ext}");
                 if (!File.Exists(leftPath))
                 {
                     File.WriteAllText(leftPath, string.Empty);
@@ -117,9 +202,29 @@ namespace TealKit.VisualStudio.Services
             }
             catch
             {
-                // Fallback: open original file
                 await OpenFileAsync(originalPath);
             }
+        }
+
+        public async Task<string?> ExportMarkdownAsync(string content, string? initialDir = null)
+        {
+            await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
+            var dialog = new Microsoft.Win32.SaveFileDialog
+            {
+                Title = "Export TealKit Response",
+                FileName = $"tealkit_response_{DateTime.Now:yyyyMMdd_HHmmss}.md",
+                InitialDirectory = !string.IsNullOrWhiteSpace(initialDir) && Directory.Exists(initialDir)
+                    ? initialDir
+                    : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+                Filter = "Markdown (*.md)|*.md|All Files (*.*)|*.*"
+            };
+            if (dialog.ShowDialog() == true)
+            {
+                File.WriteAllText(dialog.FileName, content ?? string.Empty);
+                await OpenFileAsync(dialog.FileName);
+                return dialog.FileName;
+            }
+            return null;
         }
 
         public async Task<List<string>> PickFilesAsync()
@@ -152,9 +257,9 @@ namespace TealKit.VisualStudio.Services
             }
         }
 
-        public List<string> SearchWorkspaceFiles(string workspaceDir, string query, int maxResults = 30)
+        public List<object> SearchWorkspaceFiles(string workspaceDir, string query, int maxResults = 30)
         {
-            var results = new List<string>();
+            var results = new List<object>();
             if (string.IsNullOrWhiteSpace(workspaceDir) || !Directory.Exists(workspaceDir))
             {
                 return results;
@@ -162,7 +267,11 @@ namespace TealKit.VisualStudio.Services
 
             var ignoredDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             {
-                ".git", ".vs", "bin", "obj", "node_modules", ".dart_tool", "build", ".venv", "packages"
+                ".git", ".vs", "bin", "obj", "node_modules", ".dart_tool", "build", ".venv", "packages", ".tealkit"
+            };
+            var imageExts = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"
             };
 
             var q = (query ?? string.Empty).Trim().ToLowerInvariant();
@@ -179,7 +288,14 @@ namespace TealKit.VisualStudio.Services
                         var rel = file.Substring(workspaceDir.Length).TrimStart('\\', '/').Replace('\\', '/');
                         if (string.IsNullOrEmpty(q) || rel.ToLowerInvariant().Contains(q))
                         {
-                            results.Add(rel);
+                            var ext = Path.GetExtension(file);
+                            results.Add(new
+                            {
+                                name = Path.GetFileName(file),
+                                path = file,
+                                relativePath = rel,
+                                isImage = imageExts.Contains(ext)
+                            });
                             if (results.Count >= maxResults) break;
                         }
                     }

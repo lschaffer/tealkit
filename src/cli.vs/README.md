@@ -1,5 +1,9 @@
 # TealKit Coder for Visual Studio 2022 & 2026 (`cli.vs`)
 
+[![Visual Studio Marketplace](https://img.shields.io/visual-studio-marketplace/v/tealkit.tealkit-vs?label=Visual%20Studio%20Marketplace&color=0d9488)](https://marketplace.visualstudio.com/items?itemName=tealkit.tealkit-vs)
+
+**[Install from Visual Studio Marketplace →](https://marketplace.visualstudio.com/items?itemName=tealkit.tealkit-vs)**
+
 **TealKit Coder** brings the privacy-first, autonomous **TealKit CLI** coding agent directly into **Visual Studio 2022 (v17)** and **Visual Studio 2026 (v18)** as a dockable WebView2 Tool Window — with zero subscription, BYOK, EU sovereign providers (`Hetzner AI`, `Melious AI`, `Mistral AI`), local `llama.cpp` / `Ollama` / `hypura` inference, MCP servers, Skills, Episodic Memory, and native Visual Studio side-by-side diffs.
 
 ---
@@ -13,7 +17,7 @@
   - Auto-detects the open Solution / Folder workspace.
   - Right-click any selected code → **Ask TealKit about Selection**.
   - Opens proposed file edits in Visual Studio's native side-by-side diff viewer (`IVsDifferenceService`).
-  - Shared `~/.tealkit/llm.yaml`, `config.yaml`, `extern_mcp_tools.yaml`, and `<project>/.tealkit/sessions` + `.tealkit/memory` with TealKit Desktop, CLI, and VS Code.
+  - Shared `~/.tealkitcoder/llm.yaml`, `config.yaml`, `extern_mcp_tools.yaml`, and `<project>/.tealkit/sessions` + `.tealkit/memory` with TealKit Desktop, CLI, and VS Code.
 
 ---
 
@@ -31,10 +35,10 @@
    ```powershell
    powershell -NoProfile -ExecutionPolicy Bypass -File cli.vs\scripts\build.ps1
    ```
-   Output: `cli.vs\bin\Release\TealKit.VisualStudio.vsix`
+   Output: `cli.vs\tealkit-vs-<version>.vsix`
 
 2. **Install directly into Visual Studio 2026 (or 2022)**:
-   - Double-click `cli.vs\bin\Release\TealKit.VisualStudio.vsix` (close Visual Studio first), **or** run:
+   - Double-click `cli.vs\tealkit-vs-<version>.vsix` (close Visual Studio first), **or** run:
      ```powershell
      powershell -NoProfile -ExecutionPolicy Bypass -File cli.vs\scripts\deploy.ps1 -InstallLocal
      ```
@@ -47,7 +51,7 @@
 1. **Manual Upload (easiest):**
    - Run `cli.vs\scripts\build.ps1` (Release).
    - Sign in at https://marketplace.visualstudio.com/manage under your publisher.
-   - Click **New extension → Visual Studio** (or **Update**) and upload `cli.vs\bin\Release\TealKit.VisualStudio.vsix`.
+   - Click **New extension → Visual Studio** (or **Update**) and upload `cli.vs\tealkit-vs-<version>.vsix`.
 2. **CLI Publish (`VsixPublisher.exe`):**
    - Create `cli.vs\publishManifest.json` with your Marketplace `internalName`, `publisher`, and `categories`.
    - Run:

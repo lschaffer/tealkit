@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
 
@@ -12,6 +14,7 @@ namespace TealKit.VisualStudio.Services
     /// </summary>
     public sealed class WebViewMessageRouter
     {
+        private static readonly HttpClient _http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
         private readonly AgentProcessManager _agent;
         private readonly VsIdeBridge _ide;
         private readonly YamlConfigService _yaml;
@@ -34,25 +37,48 @@ namespace TealKit.VisualStudio.Services
 
         private void HandleAgentEvent(JObject ev)
         {
+            var eventName = ev.Value<string>("event") ?? string.Empty;
+
             // Wrap tealkit.exe RPC events in { type: 'agent_event', event: ev } matching cli.vscode chatViewProvider.ts
             _postToWebView(new JObject
             {
                 ["type"] = "agent_event",
-                ["event"] = ev
+                ["event"] = (JObject)ev.DeepClone()
             });
 
-            var eventName = ev.Value<string>("event") ?? string.Empty;
-            if (eventName == "ready")
+            if (string.Equals(eventName, "ready", StringComparison.OrdinalIgnoreCase))
             {
                 _agent.SendCommand(new { action = "list_models" });
                 _agent.SendCommand(new { action = "list_skills" });
                 _agent.SendCommand(new { action = "get_session_history" });
                 _agent.SendCommand(new { action = "list_sessions" });
             }
-            else if (eventName == "memory_archived")
+            else if (string.Equals(eventName, "skills", StringComparison.OrdinalIgnoreCase))
+            {
+                _postToWebView(new JObject
+                {
+                    ["type"] = "skills_data",
+                    ["directory"] = ev["directory"] ?? _yaml.ResolveSkillsDir(_agent.WorkspaceDir),
+                    ["skills"] = ev["skills"] ?? new JArray(),
+                    ["activeSkills"] = ev["activeSkills"] ?? new JArray()
+                });
+            }
+            else if (string.Equals(eventName, "memory_archived", StringComparison.OrdinalIgnoreCase))
             {
                 var archives = _yaml.ListMemoryArchives(_agent.WorkspaceDir);
-                _postToWebView(new { type = "memory_archives_data", archives });
+                _postToWebView(new JObject
+                {
+                    ["type"] = "memory_archives_data",
+                    ["archives"] = archives
+                });
+            }
+            else if (string.Equals(eventName, "memory_archives", StringComparison.OrdinalIgnoreCase))
+            {
+                _postToWebView(new JObject
+                {
+                    ["type"] = "memory_archives_data",
+                    ["archives"] = ev["archives"] ?? new JArray()
+                });
             }
         }
 
@@ -95,6 +121,14 @@ namespace TealKit.VisualStudio.Services
                     }
                     else
                     {
+                        if (_agent.LastReadyEvent != null)
+                        {
+                            _postToWebView(new JObject
+                            {
+                                ["type"] = "agent_event",
+                                ["event"] = (JObject)_agent.LastReadyEvent.DeepClone()
+                            });
+                        }
                         _agent.SendCommand(new { action = "get_status" });
                         _agent.SendCommand(new { action = "list_models" });
                         _agent.SendCommand(new { action = "list_skills" });
@@ -121,6 +155,7 @@ namespace TealKit.VisualStudio.Services
                     break;
 
                 case "clear":
+                case "clear_session":
                 case "new_session":
                     _agent.SendCommand(new { action = "clear_session" });
                     break;
@@ -139,7 +174,9 @@ namespace TealKit.VisualStudio.Services
                         action = "permission_response",
                         id = message.Value<string>("id"),
                         approved = message.Value<bool?>("approved") ?? false,
-                        always = message.Value<bool?>("always") ?? false
+                        always = message.Value<bool?>("always") ?? false,
+                        tool = message.Value<string>("tool"),
+                        risk = message.Value<string>("risk")
                     });
                     break;
 
@@ -180,7 +217,7 @@ namespace TealKit.VisualStudio.Services
 
                 case "delete_memory_archive":
                 {
-                    var path = message.Value<string>("path") ?? string.Empty;
+                    var path = message.Value<string>("filePath") ?? message.Value<string>("path") ?? string.Empty;
                     _yaml.DeleteMemoryArchive(path, _agent.WorkspaceDir);
                     var archives = _yaml.ListMemoryArchives(_agent.WorkspaceDir);
                     _postToWebView(new { type = "memory_archives_data", archives });
@@ -195,8 +232,108 @@ namespace TealKit.VisualStudio.Services
                     break;
                 }
 
+                case "save_llm_profile":
+                {
+                    if (message["profile"] is JObject profObj)
+                    {
+                        _yaml.SaveLlmProfile(
+                            _agent.WorkspaceDir,
+                            profObj,
+                            message.Value<string>("originalName"),
+                            message.Value<int?>("originalIndex"),
+                            message.Value<bool?>("isDefault") ?? false);
+                        _agent.SendCommand(new { action = "list_models" });
+                        var cfg = _yaml.LoadLlmConfig(_agent.WorkspaceDir);
+                        cfg["type"] = "llm_config_data";
+                        _postToWebView(cfg);
+                    }
+                    break;
+                }
+
+                case "set_default_llm_profile":
+                {
+                    var name = message.Value<string>("name") ?? string.Empty;
+                    _yaml.SetDefaultLlmProfile(_agent.WorkspaceDir, name);
+                    _agent.SendCommand(new { action = "set_model", model = name });
+                    var cfg = _yaml.LoadLlmConfig(_agent.WorkspaceDir);
+                    cfg["type"] = "llm_config_data";
+                    _postToWebView(cfg);
+                    break;
+                }
+
+                case "delete_llm_profile":
+                {
+                    var name = message.Value<string>("name") ?? string.Empty;
+                    _yaml.DeleteLlmProfile(_agent.WorkspaceDir, name);
+                    _agent.SendCommand(new { action = "list_models" });
+                    var cfg = _yaml.LoadLlmConfig(_agent.WorkspaceDir);
+                    cfg["type"] = "llm_config_data";
+                    _postToWebView(cfg);
+                    break;
+                }
+
+                case "fetch_provider_models":
+                {
+                    var provider = message.Value<string>("provider") ?? "openai";
+                    var baseUrl = message.Value<string>("baseUrl") ?? string.Empty;
+                    var apiKey = message.Value<string>("apiKey") ?? string.Empty;
+                    var modelsResult = await FetchProviderModelsAsync(provider, baseUrl, apiKey);
+                    _postToWebView(modelsResult);
+                    break;
+                }
+
+                case "test_llm_api":
+                {
+                    var provider = message.Value<string>("provider") ?? "openai";
+                    var baseUrl = message.Value<string>("baseUrl") ?? string.Empty;
+                    var apiKey = message.Value<string>("apiKey") ?? string.Empty;
+                    var res = await FetchProviderModelsAsync(provider, baseUrl, apiKey);
+                    var ok = res.Value<bool?>("success") ?? false;
+                    var count = (res["models"] as JArray)?.Count ?? 0;
+                    _postToWebView(new
+                    {
+                        type = "test_llm_api_result",
+                        success = ok,
+                        message = ok ? $"Connected cleanly ({count} models reachable)" : (res.Value<string>("error") ?? "Connection failed")
+                    });
+                    break;
+                }
+
                 case "get_mcp_config":
                 {
+                    var cfg = _yaml.LoadMcpConfig(_agent.WorkspaceDir);
+                    cfg["type"] = "mcp_config_data";
+                    _postToWebView(cfg);
+                    break;
+                }
+
+                case "save_mcp_server":
+                {
+                    if (message["server"] is JObject srvObj)
+                    {
+                        _yaml.SaveMcpServer(_agent.WorkspaceDir, srvObj, message.Value<string>("originalName"));
+                        _agent.SendCommand(new { action = "reload_mcp" });
+                        var cfg = _yaml.LoadMcpConfig(_agent.WorkspaceDir);
+                        cfg["type"] = "mcp_config_data";
+                        _postToWebView(cfg);
+                    }
+                    break;
+                }
+
+                case "toggle_mcp_server":
+                {
+                    _yaml.ToggleMcpServer(
+                        _agent.WorkspaceDir,
+                        message.Value<string>("name") ?? string.Empty,
+                        message.Value<bool?>("enabled") ?? true);
+                    _agent.SendCommand(new { action = "reload_mcp" });
+                    break;
+                }
+
+                case "delete_mcp_server":
+                {
+                    _yaml.DeleteMcpServer(_agent.WorkspaceDir, message.Value<string>("name") ?? string.Empty);
+                    _agent.SendCommand(new { action = "reload_mcp" });
                     var cfg = _yaml.LoadMcpConfig(_agent.WorkspaceDir);
                     cfg["type"] = "mcp_config_data";
                     _postToWebView(cfg);
@@ -208,6 +345,24 @@ namespace TealKit.VisualStudio.Services
                     var cfg = _yaml.LoadWebSearchConfig(_agent.WorkspaceDir);
                     cfg["type"] = "web_search_config_data";
                     _postToWebView(cfg);
+                    break;
+                }
+
+                case "save_web_search_config":
+                {
+                    if (message["config"] is JObject wsObj)
+                    {
+                        var saved = _yaml.SaveWebSearchConfig(_agent.WorkspaceDir, wsObj);
+                        saved["type"] = "web_search_config_data";
+                        _postToWebView(saved);
+                    }
+                    break;
+                }
+
+                case "open_web_search_file":
+                {
+                    var path = _yaml.ResolveConfigPath("web_search.yaml", _agent.WorkspaceDir);
+                    await _ide.OpenFileAsync(path, createIfMissing: true);
                     break;
                 }
 
@@ -233,10 +388,53 @@ namespace TealKit.VisualStudio.Services
                     {
                         _yaml.SaveCliConfig(_agent.WorkspaceDir, cfgObj);
                         _agent.SendCommand(new { action = "reload_config" });
+                        if (cfgObj["permissions"] is JObject perms)
+                        {
+                            _agent.SendCommand(new
+                            {
+                                action = "set_permissions",
+                                autoApproveRead = perms.Value<bool?>("autoApproveRead") ?? true,
+                                autoApproveWrite = perms.Value<bool?>("autoApproveWrite") ?? false,
+                                autoApproveExecute = perms.Value<bool?>("autoApproveExecute") ?? false,
+                                autoApproveNetwork = perms.Value<bool?>("autoApproveNetwork") ?? false
+                            });
+                        }
+                        if (!(message.Value<bool?>("silent") ?? false))
+                        {
+                            var reloaded = _yaml.LoadCliConfig(_agent.WorkspaceDir);
+                            reloaded["type"] = "cli_config_data";
+                            reloaded["savedAt"] = DateTime.Now.ToString("HH:mm:ss");
+                            _postToWebView(reloaded);
+                        }
                         _postToWebView(new { type = "cli_config_saved", success = true });
                     }
                     break;
                 }
+
+                case "get_skills":
+                case "list_skills":
+                    _agent.SendCommand(new { action = "list_skills" });
+                    break;
+
+                case "save_skill":
+                {
+                    var name = message.Value<string>("name") ?? string.Empty;
+                    var content = message.Value<string>("content") ?? string.Empty;
+                    if (!string.IsNullOrWhiteSpace(name))
+                    {
+                        _yaml.SaveSkill(_agent.WorkspaceDir, name, content);
+                        _agent.SendCommand(new { action = "list_skills" });
+                    }
+                    break;
+                }
+
+                case "attach_skill":
+                    _agent.SendCommand(new { action = "attach_skill", name = message.Value<string>("name") });
+                    break;
+
+                case "detach_skill":
+                    _agent.SendCommand(new { action = "detach_skill", name = message.Value<string>("name") });
+                    break;
 
                 case "open_file":
                 {
@@ -247,14 +445,10 @@ namespace TealKit.VisualStudio.Services
                     var fullPath = Path.IsPathRooted(rawPath)
                         ? rawPath
                         : Path.Combine(_agent.WorkspaceDir, rawPath);
-                    if (Directory.Exists(fullPath))
-                    {
-                        try { System.Diagnostics.Process.Start("explorer.exe", fullPath); } catch { }
-                    }
-                    else
-                    {
-                        await _ide.OpenFileAsync(fullPath, message.Value<int?>("line"));
-                    }
+                    var createIfMissing = (fullPath.IndexOf(".tealkitcoder", StringComparison.OrdinalIgnoreCase) >= 0
+                        || fullPath.IndexOf(".tealkit", StringComparison.OrdinalIgnoreCase) >= 0)
+                        && fullPath.EndsWith(".yaml", StringComparison.OrdinalIgnoreCase);
+                    await _ide.OpenFileAsync(fullPath, message.Value<int?>("line"), createIfMissing: createIfMissing);
                     break;
                 }
 
@@ -262,14 +456,7 @@ namespace TealKit.VisualStudio.Services
                 {
                     var fileName = message.Value<string>("file") ?? "config.yaml";
                     var path = _yaml.ResolveConfigPath(fileName, _agent.WorkspaceDir);
-                    await _ide.OpenFileAsync(path);
-                    break;
-                }
-
-                case "open_web_search_file":
-                {
-                    var path = _yaml.ResolveConfigPath("web_search.yaml", _agent.WorkspaceDir);
-                    await _ide.OpenFileAsync(path);
+                    await _ide.OpenFileAsync(path, createIfMissing: true);
                     break;
                 }
 
@@ -280,13 +467,23 @@ namespace TealKit.VisualStudio.Services
                     break;
                 }
 
+                case "export_message":
+                {
+                    await _ide.ExportMarkdownAsync(
+                        message.Value<string>("content") ?? string.Empty,
+                        _agent.WorkspaceDir);
+                    break;
+                }
+
                 case "review_diff":
                 {
                     var rawPath = message.Value<string>("path") ?? string.Empty;
                     var fullPath = Path.IsPathRooted(rawPath)
                         ? rawPath
                         : Path.Combine(_agent.WorkspaceDir, rawPath);
-                    var proposed = message.Value<string>("content") ?? string.Empty;
+                    var proposed = message.Value<string>("modified")
+                        ?? message.Value<string>("content")
+                        ?? string.Empty;
                     await _ide.OpenDiffAsync(fullPath, proposed, $"TealKit Diff: {Path.GetFileName(fullPath)}");
                     break;
                 }
@@ -297,11 +494,11 @@ namespace TealKit.VisualStudio.Services
                     var fullPath = Path.IsPathRooted(rawPath)
                         ? rawPath
                         : Path.Combine(_agent.WorkspaceDir, rawPath);
-                    var content = message.Value<string>("content") ?? string.Empty;
+                    var content = message.Value<string>("content") ?? message.Value<string>("modified") ?? string.Empty;
                     var dir = Path.GetDirectoryName(fullPath);
                     if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
                     File.WriteAllText(fullPath, content);
-                    _postToWebView(new { type = "diff_applied", path = rawPath });
+                    _postToWebView(new { type = "diff_applied", path = rawPath, id = message.Value<string>("id") });
                     break;
                 }
 
@@ -309,7 +506,12 @@ namespace TealKit.VisualStudio.Services
                 {
                     var query = message.Value<string>("query") ?? string.Empty;
                     var files = _ide.SearchWorkspaceFiles(_agent.WorkspaceDir, query);
-                    _postToWebView(new { type = "workspace_files_result", files });
+                    _postToWebView(new
+                    {
+                        type = "workspace_files_result",
+                        requestId = message["requestId"],
+                        files
+                    });
                     break;
                 }
 
@@ -319,9 +521,18 @@ namespace TealKit.VisualStudio.Services
                     var items = new List<object>();
                     foreach (var p in picked)
                     {
-                        items.Add(new { name = Path.GetFileName(p), path = p });
+                        var ext = Path.GetExtension(p).ToLowerInvariant();
+                        var isImg = ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".webp" || ext == ".gif" || ext == ".bmp";
+                        items.Add(new
+                        {
+                            name = Path.GetFileName(p),
+                            path = p,
+                            relativePath = Path.GetFileName(p),
+                            isImage = isImg,
+                            mimeType = isImg ? "image/png" : "application/octet-stream"
+                        });
                     }
-                    _postToWebView(new { type = "attachments_picked", files = items });
+                    _postToWebView(new { type = "attachments_picked", items, files = items });
                     break;
                 }
 
@@ -335,9 +546,6 @@ namespace TealKit.VisualStudio.Services
                     break;
                 }
 
-                case "get_skills":
-                case "attach_skill":
-                case "detach_skill":
                 case "list_workflows":
                 case "run_workflow":
                 case "get_workflow_status":
@@ -349,6 +557,81 @@ namespace TealKit.VisualStudio.Services
                     _agent.SendCommand(rpc);
                     break;
                 }
+            }
+        }
+
+        private static async Task<JObject> FetchProviderModelsAsync(string provider, string baseUrl, string apiKey)
+        {
+            try
+            {
+                var p = provider.Trim().ToLowerInvariant();
+                var url = baseUrl.Trim().TrimEnd('/');
+                if (string.IsNullOrEmpty(url))
+                {
+                    url = p switch
+                    {
+                        "ollama" => "http://localhost:11434",
+                        "mistral" => "https://api.mistral.ai/v1",
+                        "hetzner" => "https://inference.hetzner.com/v1",
+                        "melious" => "https://api.melious.ai/v1",
+                        "gemini" => "https://generativelanguage.googleapis.com/v1beta/openai",
+                        "deepseek" => "https://api.deepseek.com/v1",
+                        "groq" => "https://api.groq.com/openai/v1",
+                        _ => "https://api.openai.com/v1"
+                    };
+                }
+
+                var endpoint = p == "ollama" && !url.EndsWith("/v1", StringComparison.OrdinalIgnoreCase)
+                    ? $"{url}/api/tags"
+                    : $"{url}/models";
+
+                using var req = new HttpRequestMessage(HttpMethod.Get, endpoint);
+                if (!string.IsNullOrWhiteSpace(apiKey))
+                {
+                    req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey.Trim());
+                }
+
+                using var resp = await _http.SendAsync(req);
+                var body = await resp.Content.ReadAsStringAsync();
+                if (!resp.IsSuccessStatusCode)
+                {
+                    return new JObject { ["type"] = "fetch_provider_models_result", ["success"] = false, ["error"] = $"HTTP {(int)resp.StatusCode}" };
+                }
+
+                var root = JObject.Parse(body);
+                var models = new JArray();
+                if (root["data"] is JArray dataArr)
+                {
+                    foreach (var m in dataArr)
+                    {
+                        var id = m["id"]?.ToString();
+                        if (!string.IsNullOrEmpty(id)) models.Add(id);
+                    }
+                }
+                else if (root["models"] is JArray ollamaArr)
+                {
+                    foreach (var m in ollamaArr)
+                    {
+                        var name = m["name"]?.ToString() ?? m["model"]?.ToString();
+                        if (!string.IsNullOrEmpty(name)) models.Add(name);
+                    }
+                }
+
+                return new JObject
+                {
+                    ["type"] = "fetch_provider_models_result",
+                    ["success"] = true,
+                    ["models"] = models
+                };
+            }
+            catch (Exception ex)
+            {
+                return new JObject
+                {
+                    ["type"] = "fetch_provider_models_result",
+                    ["success"] = false,
+                    ["error"] = ex.Message
+                };
             }
         }
     }

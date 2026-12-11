@@ -3,6 +3,7 @@ using System.IO;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Threading;
 using Community.VisualStudio.Toolkit;
 using Microsoft.VisualStudio.PlatformUI;
 using Microsoft.VisualStudio.Shell;
@@ -74,6 +75,9 @@ namespace TealKit.VisualStudio.ToolWindows
                 };
 
                 WebView.CoreWebView2.Navigate("https://tealkit.local/index.html");
+
+                var workspace = await _ide.GetWorkspaceDirectoryAsync();
+                _agent.Start(workspace);
             }
             catch (Exception ex)
             {
@@ -83,13 +87,27 @@ namespace TealKit.VisualStudio.ToolWindows
 
         private void OnWebMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
         {
-            if (_router == null) return;
+            var router = _router;
+            if (router == null) return;
             try
             {
                 var json = e.WebMessageAsJson;
                 if (string.IsNullOrWhiteSpace(json)) return;
                 var obj = JObject.Parse(json);
-                _ = _router.HandleWebViewMessageAsync(obj);
+                Dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(() =>
+                {
+                    ThreadHelper.JoinableTaskFactory.RunAsync(async () =>
+                    {
+                        try
+                        {
+                            await router.HandleWebViewMessageAsync(obj);
+                        }
+                        catch (Exception ex)
+                        {
+                            System.Diagnostics.Debug.WriteLine($"[TealKit] WebView message error: {ex}");
+                        }
+                    }).FireAndForget();
+                }));
             }
             catch
             {

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
@@ -14,9 +15,12 @@ namespace TealKit.VisualStudio.Services
     public sealed class AgentProcessManager : IDisposable
     {
         private readonly object _sync = new object();
+        private readonly Queue<string> _recentStderr = new Queue<string>();
         private Process? _process;
         private string _workspaceDir = string.Empty;
         private bool _disposed;
+
+        public JObject? LastReadyEvent { get; private set; }
 
         public event Action<JObject>? OnEvent;
         public event Action<string>? OnStatusChanged;
@@ -37,7 +41,8 @@ namespace TealKit.VisualStudio.Services
 
         public string ResolveExecutablePath()
         {
-            var extDir = Path.GetDirectoryName(typeof(AgentProcessManager).Assembly.Location) ?? AppDomain.CurrentDomain.BaseDirectory;
+            var extDir = Path.GetDirectoryName(typeof(AgentProcessManager).Assembly.Location)
+                ?? AppDomain.CurrentDomain.BaseDirectory;
             var bundled = Path.Combine(extDir, "Resources", "bin", "tealkit.exe");
             if (File.Exists(bundled))
             {
@@ -61,13 +66,16 @@ namespace TealKit.VisualStudio.Services
             {
                 if (_disposed) return;
                 StopInternal();
+                _recentStderr.Clear();
 
                 _workspaceDir = string.IsNullOrWhiteSpace(workspaceDir)
                     ? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
                     : workspaceDir;
 
                 var exePath = ResolveExecutablePath();
-                var extDir = Path.GetDirectoryName(typeof(AgentProcessManager).Assembly.Location) ?? AppDomain.CurrentDomain.BaseDirectory;
+                var extDir = Path.GetDirectoryName(typeof(AgentProcessManager).Assembly.Location)
+                    ?? AppDomain.CurrentDomain.BaseDirectory;
+                var binDir = Path.Combine(extDir, "Resources", "bin");
                 var libDir = Path.Combine(extDir, "Resources", "lib");
 
                 var psi = new ProcessStartInfo
@@ -84,11 +92,14 @@ namespace TealKit.VisualStudio.Services
                     StandardErrorEncoding = Encoding.UTF8
                 };
 
-                // Ensure bundled sqlite3.dll is discoverable on PATH
-                if (Directory.Exists(libDir))
+                // Ensure bundled native DLLs (sqlite3.dll, etc.) are discoverable on PATH
+                var pathAdditions = new StringBuilder();
+                if (Directory.Exists(libDir)) pathAdditions.Append(libDir).Append(';');
+                if (Directory.Exists(binDir)) pathAdditions.Append(binDir).Append(';');
+                if (pathAdditions.Length > 0)
                 {
                     var existingPath = psi.EnvironmentVariables["PATH"] ?? string.Empty;
-                    psi.EnvironmentVariables["PATH"] = $"{libDir};{existingPath}";
+                    psi.EnvironmentVariables["PATH"] = pathAdditions + existingPath;
                 }
 
                 try
@@ -96,16 +107,29 @@ namespace TealKit.VisualStudio.Services
                     var proc = new Process { StartInfo = psi, EnableRaisingEvents = true };
                     proc.Exited += (s, e) =>
                     {
-                        bool isCurrent;
+                        if (!IsCurrentProcess(proc)) return;
+                        var exitCode = 0;
+                        try { exitCode = proc.ExitCode; } catch { }
+                        string stderrSummary;
                         lock (_sync)
                         {
-                            isCurrent = ReferenceEquals(_process, proc);
+                            stderrSummary = string.Join("\n", _recentStderr);
                         }
-                        if (isCurrent)
+                        OnStatusChanged?.Invoke("disconnected");
+                        OnLog?.Invoke($"[TealKit] Process exited with code {exitCode}");
+                        if (exitCode != 0 && !string.IsNullOrWhiteSpace(stderrSummary))
                         {
-                            OnStatusChanged?.Invoke("disconnected");
-                            OnLog?.Invoke($"[TealKit] Process exited with code {proc.ExitCode}");
+                            OnEvent?.Invoke(new JObject
+                            {
+                                ["event"] = "error",
+                                ["message"] = $"tealkit.exe exited with code {exitCode}:\n{stderrSummary}"
+                            });
                         }
+                        OnEvent?.Invoke(new JObject
+                        {
+                            ["event"] = "process_closed",
+                            ["code"] = exitCode
+                        });
                     };
 
                     proc.Start();
@@ -123,6 +147,7 @@ namespace TealKit.VisualStudio.Services
                     OnEvent?.Invoke(new JObject
                     {
                         ["event"] = "error",
+                        ["code"] = "ENOENT",
                         ["message"] = $"Failed to start tealkit.exe ({exePath}): {ex.Message}"
                     });
                 }
@@ -158,14 +183,22 @@ namespace TealKit.VisualStudio.Services
             }
         }
 
+        private bool IsCurrentProcess(Process proc)
+        {
+            lock (_sync)
+            {
+                return ReferenceEquals(_process, proc);
+            }
+        }
+
         private async Task ReadStdoutLoopAsync(Process proc)
         {
             try
             {
-                while (!proc.HasExited)
+                while (true)
                 {
                     var line = await proc.StandardOutput.ReadLineAsync().ConfigureAwait(false);
-                    if (line == null) break;
+                    if (line == null || !IsCurrentProcess(proc)) break;
                     var trimmed = line.Trim();
                     if (trimmed.Length == 0) continue;
 
@@ -174,6 +207,11 @@ namespace TealKit.VisualStudio.Services
                         try
                         {
                             var obj = JObject.Parse(trimmed);
+                            if (!IsCurrentProcess(proc)) break;
+                            if (string.Equals(obj.Value<string>("event"), "ready", StringComparison.OrdinalIgnoreCase))
+                            {
+                                LastReadyEvent = (JObject)obj.DeepClone();
+                            }
                             OnEvent?.Invoke(obj);
                             continue;
                         }
@@ -183,12 +221,16 @@ namespace TealKit.VisualStudio.Services
                         }
                     }
 
+                    if (!IsCurrentProcess(proc)) break;
                     OnLog?.Invoke(trimmed);
                 }
             }
             catch (Exception ex)
             {
-                OnLog?.Invoke($"[TealKit] stdout loop ended: {ex.Message}");
+                if (IsCurrentProcess(proc))
+                {
+                    OnLog?.Invoke($"[TealKit] stdout loop ended: {ex.Message}");
+                }
             }
         }
 
@@ -196,12 +238,17 @@ namespace TealKit.VisualStudio.Services
         {
             try
             {
-                while (!proc.HasExited)
+                while (true)
                 {
                     var line = await proc.StandardError.ReadLineAsync().ConfigureAwait(false);
-                    if (line == null) break;
+                    if (line == null || !IsCurrentProcess(proc)) break;
                     if (!string.IsNullOrWhiteSpace(line))
                     {
+                        lock (_sync)
+                        {
+                            if (_recentStderr.Count >= 12) _recentStderr.Dequeue();
+                            _recentStderr.Enqueue(line);
+                        }
                         OnLog?.Invoke($"[stderr] {line}");
                     }
                 }
@@ -214,12 +261,15 @@ namespace TealKit.VisualStudio.Services
 
         private void StopInternal()
         {
-            if (_process == null) return;
+            var oldProc = _process;
+            _process = null;
+            LastReadyEvent = null;
+            if (oldProc == null) return;
             try
             {
-                if (!_process.HasExited)
+                if (!oldProc.HasExited)
                 {
-                    _process.Kill();
+                    oldProc.Kill();
                 }
             }
             catch
@@ -228,8 +278,7 @@ namespace TealKit.VisualStudio.Services
             }
             finally
             {
-                try { _process.Dispose(); } catch { }
-                _process = null;
+                try { oldProc.Dispose(); } catch { }
             }
         }
 
