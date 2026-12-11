@@ -2,6 +2,18 @@
 
 All notable changes to the Visual Studio 2022 & 2026 extension will be documented in this file.
 
+## 0.1.4
+
+### Connection Reliability, Shared `~/.tealkitcoder` Configs & Visual Studio Polish
+
+- **RPC Startup & Refresh Reliability**:
+  - Fixed CLI launch arguments (`rpc --workspace ... --mode code --auto-save-session --continue`), eliminated startup `ready` race by launching `tealkit.exe` on `ready_request`, fixed `get_status` + automatic `list_models` / `list_skills` / `get_session_history` / `list_sessions` sync, and moved `restart_agent` off the UI thread with stale-exit guards.
+- **Shared `~/.tealkitcoder` Configs & WebView Contract**:
+  - Aligned `YamlConfigService` with `~/.tealkitcoder` (matching `tealkit` CLI and `cli.vscode`) and added `mcp.yaml`, `web_search.yaml`, and `servers.yaml` loaders.
+  - Fixed `open_file` (`filePath` + folder Explorer support), `open_web_search_file`, and `"Open in Visual Studio Editor"` tooltips.
+- **Root VSIX Output**:
+  - `scripts/build.ps1` now outputs `cli.vs/tealkit-vs-<version>.vsix` directly in `cli.vs/` with `/t:Rebuild` to ensure manifest versions are always fresh.
+
 ## 0.1.1
 
 ### Bundled `tealkit_cli` 1.4.21 (`dart_mcp_core` 1.5.23) & Marketplace Alignment

@@ -74,9 +74,6 @@ namespace TealKit.VisualStudio.ToolWindows
                 };
 
                 WebView.CoreWebView2.Navigate("https://tealkit.local/index.html");
-
-                var workspace = await _ide.GetWorkspaceDirectoryAsync();
-                _agent.Start(workspace);
             }
             catch (Exception ex)
             {

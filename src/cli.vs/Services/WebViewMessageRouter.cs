@@ -42,11 +42,41 @@ namespace TealKit.VisualStudio.Services
             });
 
             var eventName = ev.Value<string>("event") ?? string.Empty;
-            if (eventName == "memory_archived")
+            if (eventName == "ready")
+            {
+                _agent.SendCommand(new { action = "list_models" });
+                _agent.SendCommand(new { action = "list_skills" });
+                _agent.SendCommand(new { action = "get_session_history" });
+                _agent.SendCommand(new { action = "list_sessions" });
+            }
+            else if (eventName == "memory_archived")
             {
                 var archives = _yaml.ListMemoryArchives(_agent.WorkspaceDir);
                 _postToWebView(new { type = "memory_archives_data", archives });
             }
+        }
+
+        private void PushAllConfigs()
+        {
+            var llmCfg = _yaml.LoadLlmConfig(_agent.WorkspaceDir);
+            llmCfg["type"] = "llm_config_data";
+            _postToWebView(llmCfg);
+
+            var mcpCfg = _yaml.LoadMcpConfig(_agent.WorkspaceDir);
+            mcpCfg["type"] = "mcp_config_data";
+            _postToWebView(mcpCfg);
+
+            var cliCfg = _yaml.LoadCliConfig(_agent.WorkspaceDir);
+            cliCfg["type"] = "cli_config_data";
+            _postToWebView(cliCfg);
+
+            var wsCfg = _yaml.LoadWebSearchConfig(_agent.WorkspaceDir);
+            wsCfg["type"] = "web_search_config_data";
+            _postToWebView(wsCfg);
+
+            var srvCfg = _yaml.LoadServerConfig(_agent.WorkspaceDir);
+            srvCfg["type"] = "server_config_data";
+            _postToWebView(srvCfg);
         }
 
         public async Task HandleWebViewMessageAsync(JObject message)
@@ -56,34 +86,20 @@ namespace TealKit.VisualStudio.Services
             {
                 case "ready_request":
                 {
-                    var llmCfg = _yaml.LoadLlmConfig(_agent.WorkspaceDir);
-                    llmCfg["type"] = "llm_config_data";
-                    _postToWebView(llmCfg);
-
-                    var mcpCfg = _yaml.LoadMcpConfig(_agent.WorkspaceDir);
-                    mcpCfg["type"] = "mcp_config_data";
-                    _postToWebView(mcpCfg);
-
-                    var cliCfg = _yaml.LoadCliConfig(_agent.WorkspaceDir);
-                    cliCfg["type"] = "cli_config_data";
-                    _postToWebView(cliCfg);
-
-                    var wsCfg = _yaml.LoadWebSearchConfig(_agent.WorkspaceDir);
-                    wsCfg["type"] = "web_search_config_data";
-                    _postToWebView(wsCfg);
-
-                    var srvCfg = _yaml.LoadServerConfig(_agent.WorkspaceDir);
-                    srvCfg["type"] = "server_config_data";
-                    _postToWebView(srvCfg);
+                    PushAllConfigs();
 
                     if (!_agent.IsRunning)
                     {
                         var ws = await _ide.GetWorkspaceDirectoryAsync();
-                        _agent.Start(ws);
+                        await Task.Run(() => _agent.Start(ws));
                     }
                     else
                     {
-                        _agent.SendCommand(new { action = "status" });
+                        _agent.SendCommand(new { action = "get_status" });
+                        _agent.SendCommand(new { action = "list_models" });
+                        _agent.SendCommand(new { action = "list_skills" });
+                        _agent.SendCommand(new { action = "get_session_history" });
+                        _agent.SendCommand(new { action = "list_sessions" });
                     }
                     break;
                 }
@@ -130,7 +146,8 @@ namespace TealKit.VisualStudio.Services
                 case "restart_agent":
                 {
                     var ws = await _ide.GetWorkspaceDirectoryAsync();
-                    _agent.Restart(ws);
+                    await Task.Run(() => _agent.Restart(ws));
+                    PushAllConfigs();
                     break;
                 }
 
@@ -223,18 +240,35 @@ namespace TealKit.VisualStudio.Services
 
                 case "open_file":
                 {
-                    var rawPath = message.Value<string>("path") ?? string.Empty;
+                    var rawPath = message.Value<string>("filePath")
+                        ?? message.Value<string>("path")
+                        ?? string.Empty;
+                    if (string.IsNullOrWhiteSpace(rawPath)) break;
                     var fullPath = Path.IsPathRooted(rawPath)
                         ? rawPath
                         : Path.Combine(_agent.WorkspaceDir, rawPath);
-                    await _ide.OpenFileAsync(fullPath, message.Value<int?>("line"));
+                    if (Directory.Exists(fullPath))
+                    {
+                        try { System.Diagnostics.Process.Start("explorer.exe", fullPath); } catch { }
+                    }
+                    else
+                    {
+                        await _ide.OpenFileAsync(fullPath, message.Value<int?>("line"));
+                    }
                     break;
                 }
 
                 case "open_config_file":
                 {
-                    var fileName = message.Value<string>("file") ?? "llm.yaml";
+                    var fileName = message.Value<string>("file") ?? "config.yaml";
                     var path = _yaml.ResolveConfigPath(fileName, _agent.WorkspaceDir);
+                    await _ide.OpenFileAsync(path);
+                    break;
+                }
+
+                case "open_web_search_file":
+                {
+                    var path = _yaml.ResolveConfigPath("web_search.yaml", _agent.WorkspaceDir);
                     await _ide.OpenFileAsync(path);
                     break;
                 }

@@ -96,8 +96,16 @@ namespace TealKit.VisualStudio.Services
                     var proc = new Process { StartInfo = psi, EnableRaisingEvents = true };
                     proc.Exited += (s, e) =>
                     {
-                        OnStatusChanged?.Invoke("disconnected");
-                        OnLog?.Invoke($"[TealKit] Process exited with code {proc.ExitCode}");
+                        bool isCurrent;
+                        lock (_sync)
+                        {
+                            isCurrent = ReferenceEquals(_process, proc);
+                        }
+                        if (isCurrent)
+                        {
+                            OnStatusChanged?.Invoke("disconnected");
+                            OnLog?.Invoke($"[TealKit] Process exited with code {proc.ExitCode}");
+                        }
                     };
 
                     proc.Start();

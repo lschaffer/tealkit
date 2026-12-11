@@ -71,6 +71,8 @@ $html = $tsContent.Substring($startIdx, ($endIdx + 7) - $startIdx)
 $html = [System.Text.RegularExpressions.Regex]::Replace($html, '<meta http-equiv="Content-Security-Policy"[^>]*>', '')
 $html = $html.Replace('${styleUri}', 'chat.css')
 $html = $html.Replace('${iconUri}', 'icon.png')
+$html = $html.Replace('in VS Code Editor', 'in Visual Studio Editor')
+$html = $html.Replace('in VS Code', 'in Visual Studio')
 $html = $html.Replace('<script src="${scriptUri}"></script>', "<script src=`"ideBridge.js`"></script>`r`n  <script src=`"chat.js`"></script>")
 
 [System.IO.File]::WriteAllText((Join-Path $webviewDir 'index.html'), $html, [System.Text.UTF8Encoding]::new($false))
