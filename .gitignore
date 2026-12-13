@@ -46,3 +46,17 @@ src/cli.vs/Resources/webview/
 *.user
 *.suo
 
+
+# Exclude large binaries, archives, and legacy DuckDB files from git tree
+# (tealkit.exe is uploaded as a GitHub Release asset instead)
+*.exe
+*.dll
+*.zip
+*.tar.gz
+*.dill
+*.duckdb
+*.duckdb.*
+cli/setup/
+src/cli/setup/
+src/server_light/dist/
+src/third_party/dart_duckdb/
