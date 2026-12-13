@@ -167,6 +167,54 @@ class _LlmSettingsFormWidgetState extends State<LlmSettingsFormWidget> {
             .where((n) => n.isNotEmpty)
             .toList();
         list.addAll(fetched);
+      } else if (provider == LlmProvider.gemini) {
+        final base = (baseUrl.isEmpty
+                ? 'https://generativelanguage.googleapis.com/v1beta'
+                : baseUrl)
+            .replaceAll(RegExp(r'/+$'), '');
+        final url = Uri.parse('$base/models');
+        final headers = <String, String>{
+          'Accept': 'application/json',
+          if (apiKey.isNotEmpty) 'x-goog-api-key': apiKey,
+        };
+        final resp = await http
+            .get(url, headers: headers)
+            .timeout(const Duration(seconds: 15));
+        if (resp.statusCode < 200 || resp.statusCode >= 300) {
+          throw Exception('HTTP ${resp.statusCode}');
+        }
+        final data = jsonDecode(resp.body) as Map<String, dynamic>;
+        final fetched = (data['models'] as List<dynamic>? ?? [])
+            .map((m) {
+              final raw = (m as Map<String, dynamic>)['name'] as String? ?? '';
+              return raw.startsWith('models/') ? raw.substring(7) : raw;
+            })
+            .where((n) => n.isNotEmpty)
+            .toList();
+        list.addAll(fetched);
+      } else if (provider == LlmProvider.claude) {
+        final base = (baseUrl.isEmpty ? 'https://api.anthropic.com' : baseUrl)
+            .replaceAll(RegExp(r'/+$'), '');
+        final url = Uri.parse(
+          base.endsWith('/v1') ? '$base/models' : '$base/v1/models',
+        );
+        final headers = <String, String>{
+          'Accept': 'application/json',
+          'anthropic-version': '2023-06-01',
+          if (apiKey.isNotEmpty) 'x-api-key': apiKey,
+        };
+        final resp = await http
+            .get(url, headers: headers)
+            .timeout(const Duration(seconds: 15));
+        if (resp.statusCode < 200 || resp.statusCode >= 300) {
+          throw Exception('HTTP ${resp.statusCode}');
+        }
+        final data = jsonDecode(resp.body) as Map<String, dynamic>;
+        final fetched = (data['data'] as List<dynamic>? ?? [])
+            .map((m) => (m as Map<String, dynamic>)['id'] as String? ?? '')
+            .where((n) => n.isNotEmpty)
+            .toList();
+        list.addAll(fetched);
       } else {
         var resolvedBaseUrl = baseUrl;
         if (provider == LlmProvider.mistral) {
@@ -341,7 +389,15 @@ class _LlmSettingsFormWidgetState extends State<LlmSettingsFormWidget> {
           }
           break;
         case LlmProvider.openai:
-          final url = Uri.parse('https://api.openai.com/v1/models');
+          final openAiBase = (baseUrl.isEmpty
+                  ? 'https://api.openai.com/v1'
+                  : baseUrl)
+              .replaceAll(RegExp(r'/+$'), '');
+          final url = Uri.parse(
+            openAiBase.endsWith('/v1')
+                ? '$openAiBase/models'
+                : '$openAiBase/v1/models',
+          );
           final resp = await http
               .get(url, headers: {'Authorization': 'Bearer $apiKey'})
               .timeout(const Duration(seconds: 15));
@@ -370,15 +426,41 @@ class _LlmSettingsFormWidgetState extends State<LlmSettingsFormWidget> {
           }
           break;
         case LlmProvider.gemini:
-          final url = Uri.parse(
-            'https://generativelanguage.googleapis.com/v1beta/models?key=$apiKey',
-          );
-          final resp = await http.get(url).timeout(const Duration(seconds: 15));
+          final geminiBase = (baseUrl.isEmpty
+                  ? 'https://generativelanguage.googleapis.com/v1beta'
+                  : baseUrl)
+              .replaceAll(RegExp(r'/+$'), '');
+          final url = Uri.parse('$geminiBase/models');
+          final resp = await http
+              .get(url, headers: {'x-goog-api-key': apiKey})
+              .timeout(const Duration(seconds: 15));
           success = resp.statusCode >= 200 && resp.statusCode < 300;
-          if (!success) errorMsg = 'HTTP ${resp.statusCode}';
+          if (success) {
+            try {
+              final data = jsonDecode(resp.body) as Map<String, dynamic>;
+              final list = (data['models'] as List<dynamic>? ?? [])
+                  .map((m) {
+                    final raw = (m as Map<String, dynamic>)['name'] as String? ?? '';
+                    return raw.startsWith('models/') ? raw.substring(7) : raw;
+                  })
+                  .where((n) => n.isNotEmpty)
+                  .toList();
+              if (mounted && list.isNotEmpty) setState(() => _fetchedModels = list);
+            } catch (_) {}
+          } else {
+            errorMsg = 'HTTP ${resp.statusCode}';
+          }
           break;
         case LlmProvider.claude:
-          final url = Uri.parse('https://api.anthropic.com/v1/models');
+          final claudeBase = (baseUrl.isEmpty
+                  ? 'https://api.anthropic.com'
+                  : baseUrl)
+              .replaceAll(RegExp(r'/+$'), '');
+          final url = Uri.parse(
+            claudeBase.endsWith('/v1')
+                ? '$claudeBase/models'
+                : '$claudeBase/v1/models',
+          );
           final resp = await http
               .get(
                 url,
@@ -389,7 +471,20 @@ class _LlmSettingsFormWidgetState extends State<LlmSettingsFormWidget> {
               )
               .timeout(const Duration(seconds: 15));
           success = resp.statusCode >= 200 && resp.statusCode < 300;
-          if (!success) errorMsg = 'HTTP ${resp.statusCode}';
+          if (success) {
+            try {
+              final data = jsonDecode(resp.body) as Map<String, dynamic>;
+              final list = (data['data'] as List<dynamic>? ?? [])
+                  .map(
+                    (m) => (m as Map<String, dynamic>)['id'] as String? ?? '',
+                  )
+                  .where((n) => n.isNotEmpty)
+                  .toList();
+              if (mounted && list.isNotEmpty) setState(() => _fetchedModels = list);
+            } catch (_) {}
+          } else {
+            errorMsg = 'HTTP ${resp.statusCode}';
+          }
           break;
         case LlmProvider.mistral:
           var base = baseUrl.isEmpty ? 'https://api.mistral.ai/v1' : baseUrl;
@@ -492,10 +587,7 @@ class _LlmSettingsFormWidgetState extends State<LlmSettingsFormWidget> {
     final isEmbedded = provider == LlmProvider.embedded;
 
     final requiresBaseUrl =
-        provider == LlmProvider.ollama ||
-        provider == LlmProvider.openaiCompatible ||
-        provider == LlmProvider.openai ||
-        provider == LlmProvider.mistral;
+        provider != LlmProvider.none && provider != LlmProvider.embedded;
 
     final hasDedicatedApiKeyField =
         provider != LlmProvider.none && provider != LlmProvider.embedded;
@@ -722,30 +814,9 @@ class _LlmSettingsFormWidgetState extends State<LlmSettingsFormWidget> {
                 );
                 widget.apiKeyController.text = savedApiKey;
 
-                final providerNeedsBaseUrl =
-                    newProvider == LlmProvider.ollama ||
-                    newProvider == LlmProvider.openaiCompatible ||
-                    newProvider == LlmProvider.mistral;
-                if (providerNeedsBaseUrl) {
-                  var savedBaseUrl = widget.service.getBaseUrlForProvider(
-                    newProvider,
-                  );
-                  if (newProvider == LlmProvider.mistral) {
-                    if (savedBaseUrl.isEmpty ||
-                        savedBaseUrl.contains('deepinfra') ||
-                        savedBaseUrl.contains('openai.com') ||
-                        savedBaseUrl.contains('localhost')) {
-                      savedBaseUrl = 'https://api.mistral.ai/v1';
-                    }
-                  } else if (newKey == 'openai_compatible' &&
-                      (savedBaseUrl.contains('inference.hetzner.com') ||
-                          savedBaseUrl.contains('api.melious.ai'))) {
-                    savedBaseUrl = '';
-                  }
-                  widget.baseUrlController.text = savedBaseUrl;
-                } else {
-                  widget.baseUrlController.clear();
-                }
+                // Reset Base URL to provider's canonical default (empty for ollama/openai_compatible)
+                final defaultUrl = _defaultBaseUrlForProvider(newProvider);
+                widget.baseUrlController.text = defaultUrl;
 
                 widget.onMultiModalChanged(
                   LlmSettingsService.detectDefaultMultiModal(newProvider, ''),
@@ -1196,17 +1267,28 @@ class _LlmSettingsFormWidgetState extends State<LlmSettingsFormWidget> {
     }
   }
 
-  String _baseUrlHint(LlmProvider p) {
+  static String _defaultBaseUrlForProvider(LlmProvider p) {
     switch (p) {
-      case LlmProvider.ollama:
-        return 'http://localhost:11434';
-      case LlmProvider.openaiCompatible:
-        return 'http://localhost:8080/v1';
+      case LlmProvider.openai:
+        return 'https://api.openai.com/v1';
+      case LlmProvider.claude:
+        return 'https://api.anthropic.com';
+      case LlmProvider.gemini:
+        return 'https://generativelanguage.googleapis.com/v1beta';
       case LlmProvider.mistral:
         return 'https://api.mistral.ai/v1';
-      default:
-        return 'https://...';
+      case LlmProvider.ollama:
+      case LlmProvider.openaiCompatible:
+      case LlmProvider.embedded:
+      case LlmProvider.none:
+        return '';
     }
+  }
+
+  String _baseUrlHint(LlmProvider p) {
+    final def = _defaultBaseUrlForProvider(p);
+    if (def.isNotEmpty) return def;
+    return 'e.g. https://api.example.com/v1 or http://localhost:11434/api';
   }
 
   void _openModelSearchPicker(BuildContext context, List<String> models) {

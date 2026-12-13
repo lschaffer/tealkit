@@ -574,19 +574,43 @@ namespace TealKit.VisualStudio.Services
                         "mistral" => "https://api.mistral.ai/v1",
                         "hetzner" => "https://inference.hetzner.com/v1",
                         "melious" => "https://api.melious.ai/v1",
-                        "gemini" => "https://generativelanguage.googleapis.com/v1beta/openai",
+                        "gemini" => "https://generativelanguage.googleapis.com/v1beta",
+                        "anthropic" or "claude" => "https://api.anthropic.com",
                         "deepseek" => "https://api.deepseek.com/v1",
                         "groq" => "https://api.groq.com/openai/v1",
                         _ => "https://api.openai.com/v1"
                     };
                 }
 
-                var endpoint = p == "ollama" && !url.EndsWith("/v1", StringComparison.OrdinalIgnoreCase)
-                    ? $"{url}/api/tags"
-                    : $"{url}/models";
+                string endpoint;
+                if (p == "ollama" && !url.EndsWith("/v1", StringComparison.OrdinalIgnoreCase))
+                {
+                    endpoint = $"{url}/api/tags";
+                }
+                else if (p == "anthropic" || p == "claude")
+                {
+                    endpoint = url.EndsWith("/v1", StringComparison.OrdinalIgnoreCase)
+                        ? $"{url}/models"
+                        : $"{url}/v1/models";
+                }
+                else
+                {
+                    endpoint = $"{url}/models";
+                }
 
                 using var req = new HttpRequestMessage(HttpMethod.Get, endpoint);
-                if (!string.IsNullOrWhiteSpace(apiKey))
+                if (p == "gemini")
+                {
+                    if (!string.IsNullOrWhiteSpace(apiKey))
+                        req.Headers.TryAddWithoutValidation("x-goog-api-key", apiKey.Trim());
+                }
+                else if (p == "anthropic" || p == "claude")
+                {
+                    req.Headers.TryAddWithoutValidation("anthropic-version", "2023-06-01");
+                    if (!string.IsNullOrWhiteSpace(apiKey))
+                        req.Headers.TryAddWithoutValidation("x-api-key", apiKey.Trim());
+                }
+                else if (!string.IsNullOrWhiteSpace(apiKey))
                 {
                     req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey.Trim());
                 }
@@ -613,7 +637,12 @@ namespace TealKit.VisualStudio.Services
                     foreach (var m in ollamaArr)
                     {
                         var name = m["name"]?.ToString() ?? m["model"]?.ToString();
-                        if (!string.IsNullOrEmpty(name)) models.Add(name);
+                        if (!string.IsNullOrEmpty(name))
+                        {
+                            if (name.StartsWith("models/", StringComparison.OrdinalIgnoreCase))
+                                name = name.Substring(7);
+                            models.Add(name);
+                        }
                     }
                 }
 

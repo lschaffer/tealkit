@@ -2,6 +2,16 @@
 
 All notable changes to the Visual Studio 2022 & 2026 extension will be documented in this file.
 
+## 0.1.6
+
+### Provider Default Base URLs, Provider-Switch Reset & `tealkit_cli` 1.4.22 (`dart_mcp_core` 1.5.24)
+
+- **LLM Profile Editor — Default URL by Provider & Clean Reset on Switch**:
+  - Auto-fills canonical Base Endpoint URLs when switching providers (`OpenAI`, `Anthropic Claude`, `Google Gemini`, `Hetzner AI`, `Melious AI`, `Mistral AI`, `DeepSeek`, `Groq`) and clears Base URL, Model ID, and fetched model list for `Ollama` / `OpenAI-compatible` / `Custom`.
+  - Updated `FetchProviderModelsAsync` in `WebViewMessageRouter` with native Google Gemini (`x-goog-api-key`, `models/` stripping) and Anthropic Claude (`x-api-key`, `anthropic-version: 2023-06-01`, `/v1` normalization) support.
+- **Bundled `tealkit_cli` 1.4.22 (`dart_mcp_core` 1.5.24)**:
+  - Non-blocking isolate-backed `fs_grep` & `fs_find`, Anthropic/OpenAI/Gemini provider fixes, multimodal `ChatMessage.parts` forwarding, and `openai_dart` `^14.0.0`.
+
 ## 0.1.5
 
 ### WebView2 Dispatch Reliability, Process Crash Reporting & Full Config CRUD

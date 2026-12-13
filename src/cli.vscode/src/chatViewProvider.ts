@@ -931,9 +931,10 @@ export class TealKitChatViewProvider implements vscode.WebviewViewProvider {
         }
       }
 
-      if (p === 'anthropic') {
-        const url = effectiveBase || 'https://api.anthropic.com/v1';
-        const res = await fetch(`${url}/messages`, {
+      if (p === 'anthropic' || p === 'claude') {
+        const base = effectiveBase || 'https://api.anthropic.com';
+        const url = base.endsWith('/v1') ? `${base}/messages` : `${base}/v1/messages`;
+        const res = await fetch(url, {
           method: 'POST',
           headers: {
             'content-type': 'application/json',
@@ -941,7 +942,7 @@ export class TealKitChatViewProvider implements vscode.WebviewViewProvider {
             'anthropic-version': '2023-06-01',
           },
           body: JSON.stringify({
-            model: model || 'claude-3-5-sonnet-20241022',
+            model: model || 'claude-sonnet-4-6',
             max_tokens: 1,
             messages: [{ role: 'user', content: 'hi' }],
           }),
@@ -953,6 +954,21 @@ export class TealKitChatViewProvider implements vscode.WebviewViewProvider {
         } else {
           const errText = await res.text().catch(() => '');
           return { success: false, message: `Anthropic HTTP ${res.status}: ${errText.substring(0, 150)}` };
+        }
+      }
+
+      if (p === 'gemini') {
+        const base = effectiveBase || 'https://generativelanguage.googleapis.com/v1beta';
+        const res = await fetch(`${base}/models`, {
+          headers: key ? { 'x-goog-api-key': key } : {},
+          signal: AbortSignal.timeout(10000),
+        });
+        const latencyMs = Date.now() - startTime;
+        if (res.ok) {
+          return { success: true, latencyMs, message: `Connected to Google Gemini (${latencyMs}ms)` };
+        } else {
+          const errText = await res.text().catch(() => '');
+          return { success: false, message: `Gemini HTTP ${res.status}: ${errText.substring(0, 150)}` };
         }
       }
 
@@ -1027,6 +1043,36 @@ export class TealKitChatViewProvider implements vscode.WebviewViewProvider {
         if (!res.ok) throw new Error(`Ollama returned HTTP ${res.status}`);
         const data: any = await res.json();
         const models = (data.models || []).map((m: any) => m.name || m.model).filter(Boolean);
+        return { success: true, models };
+      }
+
+      if (p === 'gemini') {
+        const base = effectiveBase || 'https://generativelanguage.googleapis.com/v1beta';
+        const res = await fetch(`${base}/models`, {
+          headers: key ? { 'x-goog-api-key': key } : {},
+          signal: AbortSignal.timeout(10000),
+        });
+        if (!res.ok) throw new Error(`Gemini returned HTTP ${res.status}`);
+        const data: any = await res.json();
+        const models = (data.models || [])
+          .map((m: any) => String(m.name || '').replace(/^models\//, ''))
+          .filter(Boolean);
+        return { success: true, models };
+      }
+
+      if (p === 'anthropic' || p === 'claude') {
+        const base = effectiveBase || 'https://api.anthropic.com';
+        const url = base.endsWith('/v1') ? `${base}/models` : `${base}/v1/models`;
+        const res = await fetch(url, {
+          headers: {
+            'anthropic-version': '2023-06-01',
+            ...(key ? { 'x-api-key': key } : {}),
+          },
+          signal: AbortSignal.timeout(10000),
+        });
+        if (!res.ok) throw new Error(`Anthropic returned HTTP ${res.status}`);
+        const data: any = await res.json();
+        const models = (data.data || []).map((m: any) => m.id).filter(Boolean);
         return { success: true, models };
       }
 

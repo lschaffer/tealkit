@@ -1436,18 +1436,34 @@
     llmModal.classList.remove('hidden');
   });
 
+  function defaultBaseUrlForProvider(p) {
+    switch ((p || '').toLowerCase()) {
+      case 'hetzner': return 'https://inference.hetzner.com/v1';
+      case 'melious': return 'https://api.melious.ai/v1';
+      case 'mistral': return 'https://api.mistral.ai/v1';
+      case 'openai': return 'https://api.openai.com/v1';
+      case 'anthropic':
+      case 'claude': return 'https://api.anthropic.com';
+      case 'gemini': return 'https://generativelanguage.googleapis.com/v1beta';
+      case 'deepseek': return 'https://api.deepseek.com/v1';
+      case 'groq': return 'https://api.groq.com/openai/v1';
+      case 'ollama':
+      case 'openai_compatible':
+      case 'custom':
+      default: return '';
+    }
+  }
+
   if (llmInputProvider) {
     llmInputProvider.addEventListener('change', () => {
       const p = llmInputProvider.value;
       if (llmInputModel) llmInputModel.value = '';
-      if (p === 'hetzner') {
-        if (llmInputBaseUrl) llmInputBaseUrl.value = 'https://inference.hetzner.com/v1';
-      } else if (p === 'melious') {
-        if (llmInputBaseUrl) llmInputBaseUrl.value = 'https://api.melious.ai/v1';
-      } else if (p === 'mistral') {
-        if (llmInputBaseUrl && !llmInputBaseUrl.value.trim()) {
-          llmInputBaseUrl.value = 'https://api.mistral.ai/v1';
-        }
+      if (llmModelDatalist) llmModelDatalist.innerHTML = '';
+      clearLlmFeedback();
+      const defUrl = defaultBaseUrlForProvider(p);
+      if (llmInputBaseUrl) {
+        llmInputBaseUrl.value = defUrl;
+        llmInputBaseUrl.placeholder = defUrl || 'e.g. https://api.example.com/v1 or http://localhost:11434';
       }
     });
   }

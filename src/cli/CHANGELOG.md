@@ -2,6 +2,13 @@
 
 All notable changes to the TealKit CLI package will be documented in this file.
 
+## 1.4.22
+
+- **Isolate-Backed `fs_grep`/`fs_find`, Anthropic/OpenAI/Gemini Fixes & `openai_dart` 14 (`dart_mcp_core: ^1.5.24`)**:
+  - Upgraded to `dart_mcp_core: ^1.5.24`: non-blocking isolate-backed `FsGrepTool` & `FsFindTool` with pre-descent directory pruning, expanded binary/ignore lists, and safety time/size budgets.
+  - Added Anthropic (`2023-06-01` header, `/v1` normalization, Claude 4.7+/5.x+ sampling omission + HTTP 400 fallback), OpenAI (reasoning models `o1`/`o3`/`o4`/`gpt-5` with `max_completion_tokens`, `/v1` normalization), and Gemini (`x-goog-api-key`, `models/` prefix stripping, `thinkingBudget`/`thinkingLevel`, `thoughtSignature` echo, transient `503`/`429` retry) fixes.
+  - Added multimodal `ChatMessage.parts` forwarding with magic-byte MIME sniffing and upgraded `openai_dart` to `^14.0.0`.
+
 ## 1.4.21
 
 - **Early Stream Stop on Textual Tool Calls (`dart_mcp_core: ^1.5.23`)**:

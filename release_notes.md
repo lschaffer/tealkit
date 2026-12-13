@@ -2,6 +2,22 @@
 
 This file tracks release changes by version.
 
+## v3.0.6 - Core Suite Upgrade (`dart_mcp_core: ^1.5.24`, `flutter_ui_mcp*: ^1.5.29 / ^1.5.32`), Provider Default URLs & Reset UX, and `llamadart ^0.28.0`
+
+### Highlights & New Releases
+- **LLM Settings UX Across Desktop/Mobile App, VS Code (`0.1.26`) & Visual Studio (`0.1.6`)**:
+  - Enabled editable **Base Endpoint URL** for all API providers (including **OpenAI**, **Anthropic Claude**, and **Google Gemini**) with canonical default URLs (`https://api.openai.com/v1`, `https://api.anthropic.com`, `https://generativelanguage.googleapis.com/v1beta`, `https://api.mistral.ai/v1`, `https://inference.hetzner.com/v1`, `https://api.melious.ai/v1`).
+  - Switching providers now cleanly resets the Base URL to the provider's canonical default (empty for `Ollama` / `OpenAI-compatible`) and clears the **Model** field and fetched model cache; updated 2026 model presets (`gpt-5.2`, `claude-opus-4-7`, `claude-sonnet-4-6`, `gemini-3.8-*`, etc.) and added native Gemini (`x-goog-api-key`) & Anthropic (`x-api-key` + `anthropic-version: 2023-06-01`) model fetching & connection testing.
+- **Core Package Upgrades (`dart_mcp_core: ^1.5.24`, `flutter_ui_mcp_core: ^1.5.29`, `flutter_ui_mcp: ^1.5.29`, `flutter_ui_mcp_embedded: ^1.5.32`)**:
+  - **Non-blocking isolate-backed `fs_grep` & `fs_find`** with pre-descent directory pruning, expanded ignore/binary lists, and time/size budgets so workspace search never blocks the UI.
+  - **Anthropic, OpenAI & Gemini provider fixes**: Claude 4.7+/5.x+ sampling omission + HTTP 400 retry fallback, OpenAI reasoning models (`o1`/`o3`/`o4`/`gpt-5`) with `max_completion_tokens`, Gemini `x-goog-api-key` + `thinkingBudget`/`thinkingLevel` + `thoughtSignature` echo + transient `503`/`429` retry.
+  - **Multimodal `ChatMessage.parts` forwarding & previews**: magic-byte MIME sniffing, `ImagePart.resolvedBytes` thumbnails in chat bubbles and pending attachment cards, and low-GPU `SteppedThinkingSpinner` in evaluation benchmarks.
+  - Upgraded **`openai_dart`** to `^14.0.0` and **`llamadart`** to `^0.28.0`.
+- **New Extension & CLI Releases**:
+  - Shipped **`tealkit_cli` `1.4.22`**, **`tealkit-vscode` `0.1.26`**, **`TealKit.VisualStudio` `0.1.6`**, and Windows MSIX `3.0.6`.
+
+---
+
 ## v3.0.5 - TealKit Coder for Visual Studio 2022/2026 (`cli.vs`), Local `llama.cpp` Tool-Calling Fixes (`dart_mcp_core: ^1.5.23`) & Dependency Upgrades
 
 ### Highlights & New Releases

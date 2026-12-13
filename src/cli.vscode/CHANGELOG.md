@@ -2,6 +2,16 @@
 
 All notable changes to the TealKit Coder extension will be documented in this file.
 
+## 0.1.26
+
+### Provider Default Base URLs, Provider-Switch Reset & `tealkit_cli` 1.4.22 (`dart_mcp_core` 1.5.24)
+
+- **LLM Profile Editor — Default URL by Provider & Clean Reset on Switch**:
+  - Auto-fills canonical Base Endpoint URLs when switching providers (`OpenAI`: `https://api.openai.com/v1`, `Anthropic Claude`: `https://api.anthropic.com`, `Google Gemini`: `https://generativelanguage.googleapis.com/v1beta`, `Hetzner AI`, `Melious AI`, `Mistral AI`, `DeepSeek`, `Groq`) and clears Base URL, Model ID, model suggestions, and status for `Ollama` / `OpenAI-compatible` / `Custom`.
+  - Updated **Load Models** and **Test API Connection** to support Google Gemini (`x-goog-api-key`) and Anthropic Claude (`x-api-key` + `anthropic-version: 2023-06-01` + `/v1` normalization).
+- **Bundled `tealkit_cli` 1.4.22 (`dart_mcp_core` 1.5.24)**:
+  - Non-blocking isolate-backed `fs_grep` & `fs_find` with pre-descent directory pruning, Anthropic/OpenAI/Gemini provider fixes, multimodal `ChatMessage.parts` forwarding, and `openai_dart` `^14.0.0`.
+
 ## 0.1.25
 
 ### Early Stream Stop for Local `llama.cpp` Textual Tool Calls (`tealkit_cli` 1.4.21, `dart_mcp_core` 1.5.23)
