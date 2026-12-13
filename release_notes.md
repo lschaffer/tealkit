@@ -2,6 +2,20 @@
 
 This file tracks release changes by version.
 
+## v3.0.7 - Direct PDF & DOCX Chat Attachment Extraction (`flutter_ui_mcp*: ^1.5.30`) & Coding Mode RAG Tool Isolation
+
+### Highlights & Fixes
+- **Direct PDF & DOCX Attachment Reading (`flutter_ui_mcp_core: ^1.5.30`, `flutter_ui_mcp: ^1.5.30`, `flutter_ui_mcp_embedded: ^1.5.33`)**:
+  - Wired TealKit's `pdfrx` PDFium and `.docx` XML text extractors into `PlaygroundController.attachmentTextExtractor` (`PlaygroundScreen`), so attaching a `.pdf` or `.docx` file directly in Assistant or Coding Mode extracts its full text and forwards it cleanly to **every** LLM provider (including local / OpenAI-compatible and text-only models) instead of silently dropping binary attachments.
+  - Restricted `ModelPricingService` host `/models` pricing queries to `LlmProvider.openaiCompatible` to prevent spurious browser CORS errors on official API providers.
+- **Coding Mode RAG Tool Isolation (`PlaygroundScreen`)**:
+  - Explicitly disabled `_kRagToolNames` (`list_documents`, `search_documents`, `get_document_content`, etc.) in `/code`, `/plan`, and `/ask` sub-modes so Coding Mode stays focused on the active workspace and no longer leaks global Document Root searches.
+- **Documentation & Releases**:
+  - Modernized `USAGE_EXAMPLES.md` with EU AI Act (Regulation (EU) 2024/1689) & GDPR-ready providers (`Hetzner AI`, `Melious AI`, `Mistral AI`), international & local Ollama/Hypura tiers, and Autonomous Coding Agent workflows across Desktop, CLI, VS Code, and Visual Studio 2022/2026.
+  - Shipped **`tealkit_cli` `1.4.23`**, **`tealkit-vscode` `0.1.27`**, **`TealKit.VisualStudio` `0.1.7`**, and Windows MSIX `3.0.7`.
+
+---
+
 ## v3.0.6 - Core Suite Upgrade (`dart_mcp_core: ^1.5.24`, `flutter_ui_mcp*: ^1.5.29 / ^1.5.32`), Provider Default URLs & Reset UX, and `llamadart ^0.28.0`
 
 ### Highlights & New Releases

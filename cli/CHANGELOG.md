@@ -2,6 +2,11 @@
 
 All notable changes to the TealKit CLI package will be documented in this file.
 
+## 1.4.23
+
+- **Synchronized Suite Build (`v3.0.7`)**:
+  - Rebuilt native `tealkit.exe` against `dart_mcp_core: ^1.5.24` for pairing with `tealkit-vscode` `0.1.27`, `TealKit.VisualStudio` `0.1.7`, and TealKit App `3.0.7` (`flutter_ui_mcp_core: ^1.5.30`).
+
 ## 1.4.22
 
 - **Isolate-Backed `fs_grep`/`fs_find`, Anthropic/OpenAI/Gemini Fixes & `openai_dart` 14 (`dart_mcp_core: ^1.5.24`)**:

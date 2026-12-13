@@ -14,7 +14,7 @@ For European organizations and privacy-conscious developers who require **EU dat
 
 | Provider | Endpoint | Recommended Models | Best For |
 |----------|----------|--------------------|----------|
-| **🇪🇺 Hetzner AI** | `https://inference.hetzner.com/v1` | `GLM-5.4-Flash` | Fast, cost-effective EU-hosted inference for daily assistant tasks, multi-step workflows, and autonomous coding |
+| **🇪🇺 Hetzner AI** | `https://inference.hetzner.com/v1` | `GLM-5.4-Flash`, `GLM-5.4` | Fast, cost-effective EU-hosted inference for daily assistant tasks, multi-step workflows, autonomous coding, and complex reasoning |
 | **🇪🇺 Melious AI** | `https://api.melious.ai/v1` | `Gemma 4 31B` | Sovereign European inference with strong reasoning, tool calling, and multimodal support |
 | **🇪🇺 Mistral AI** | `https://api.mistral.ai/v1` | `mistral-medium-latest` | European frontier provider for multilingual drafting, analysis, and structured tool use |
 
@@ -40,10 +40,10 @@ Example hardware profile: **Mac Mini M4 Pro (24 GB Unified Memory)** — or equi
 
 | Workload | Expected Context | Recommended Tier |
 |----------|-----------------|------------------|
-| Quick lookup (weather, Home Assistant, SSH check, email triage) | 8K – 16K | Local Ollama (`Ministral 14B`, `Qwen 3.8 9B`) or `GLM-5.4-Flash` |
-| Web research, RAG over PDFs/docs, CSV/Python analysis | 32K – 128K | `GLM-5.4-Flash`, `Gemma 4 31B`, `mistral-medium-latest`, `DeepSeek-V4.1-Flash`, `gemini-3.8-flash` |
-| Autonomous Coding Agent (multi-file edits, builds, test loops) | 64K – 256K+ | `GLM-5.4-Flash`, `Gemma 4 31B`, `claude-sonnet-4-6`, `gpt-5.2`, or Local Hypura (`Qwen 3.8 27B`, `Gemma 4 26B IT`) |
-| Executive synthesis & complex multi-agent orchestration | 64K – 1M | `claude-opus-4-7`, `gemini-3.8-pro`, `gpt-5.2`, `mistral-medium-latest` |
+| Quick lookup (weather, Home Assistant, SSH check, email triage) | 8K – 16K | Local Ollama (`Ministral 14B`, `Qwen 3.8 9B`), `claude-haiku-4-5`, `gpt-5-mini` |
+| Web research, RAG over PDFs/docs, CSV/Python analysis | 32K – 128K | `GLM-5.4-Flash`, `mistral-medium-latest`, `DeepSeek-V4.1-Flash`, `gemini-3.8-flash` |
+| Autonomous Coding Agent (multi-file edits, builds, test loops) | 64K – 256K+ | `Gemma 4 31B`, `claude-sonnet-4-6`, `o4-mini`, Local Hypura (`Qwen 3.8 27B`, `Gemma 4 26B IT`) |
+| Executive synthesis & complex multi-agent orchestration | 64K – 1M | `GLM-5.4`, `claude-opus-4-7`, `gemini-3.8-pro`, `gpt-5.2` |
 
 ---
 

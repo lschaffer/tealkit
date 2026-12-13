@@ -2,6 +2,20 @@
 
 All notable changes to the Visual Studio 2022 & 2026 extension will be documented in this file.
 
+## 0.1.8
+
+### Fix `${ENV_VAR}` & `.env` API Key Resolution in Load Models / Test API
+
+- **Resolved `HTTP 401` on `Load Models` & `Test API`**:
+  - Added `ResolveApiKey` in `WebViewMessageRouter` to expand `${VAR_NAME}` placeholders and load fallback provider keys from `~/.tealkitcoder/.env`, `<workspace>/.tealkit/.env`, `<workspace>/.env`, and OS environment variables before calling provider `/models` endpoints.
+
+## 0.1.7
+
+### Synchronized Release (`tealkit_cli` 1.4.23)
+
+- **Bundled `tealkit_cli` 1.4.23**:
+  - Rebuilt and synchronized with TealKit `v3.0.7` (`flutter_ui_mcp_core: ^1.5.30`, `dart_mcp_core: ^1.5.24`).
+
 ## 0.1.6
 
 ### Provider Default Base URLs, Provider-Switch Reset & `tealkit_cli` 1.4.22 (`dart_mcp_core` 1.5.24)

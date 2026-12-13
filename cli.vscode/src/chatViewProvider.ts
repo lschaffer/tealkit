@@ -908,6 +908,54 @@ export class TealKitChatViewProvider implements vscode.WebviewViewProvider {
     return results;
   }
 
+  private resolveApiKey(provider?: string, rawApiKey?: string): string {
+    const envMap: Record<string, string> = {};
+    const homeDir = os.homedir();
+    const envFiles = [path.join(homeDir, '.tealkitcoder', '.env')];
+    const ws = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    if (ws) {
+      envFiles.push(path.join(ws, '.tealkit', '.env'), path.join(ws, '.env'));
+    }
+    for (const ef of envFiles) {
+      if (!fs.existsSync(ef)) continue;
+      try {
+        for (const rawLine of fs.readFileSync(ef, 'utf8').split(/\r?\n/)) {
+          const line = rawLine.trim();
+          if (!line || line.startsWith('#')) continue;
+          const eq = line.indexOf('=');
+          if (eq <= 0) continue;
+          const k = line.slice(0, eq).trim();
+          const v = line.slice(eq + 1).trim().replace(/^["']|["']$/g, '');
+          if (k) envMap[k] = v;
+        }
+      } catch (_) {}
+    }
+
+    const lookup = (varName: string): string =>
+      (envMap[varName] || process.env[varName] || '').trim();
+
+    const trimmed = (rawApiKey || '').trim();
+    const placeholder = trimmed.match(/^\$\{([^}]+)\}$/);
+    if (placeholder) {
+      return lookup(placeholder[1].trim());
+    }
+    if (trimmed) return trimmed;
+
+    const p = (provider || '').toLowerCase();
+    const fallbackMap: Record<string, string> = {
+      hetzner: 'HETZNER_API_KEY',
+      melious: 'MELIOUS_API_KEY',
+      mistral: 'MISTRAL_API_KEY',
+      openai: 'OPENAI_API_KEY',
+      anthropic: 'ANTHROPIC_API_KEY',
+      claude: 'ANTHROPIC_API_KEY',
+      gemini: 'GEMINI_API_KEY',
+      deepseek: 'DEEPSEEK_API_KEY',
+      groq: 'GROQ_API_KEY',
+    };
+    return fallbackMap[p] ? lookup(fallbackMap[p]) : '';
+  }
+
   private async testLlmApiConnection(
     provider?: string,
     model?: string,
@@ -918,7 +966,7 @@ export class TealKitChatViewProvider implements vscode.WebviewViewProvider {
     try {
       const p = (provider || 'openai_compatible').toLowerCase();
       const effectiveBase = (baseUrl || '').trim().replace(/\/+$/, '');
-      const key = (apiKey || '').trim();
+      const key = this.resolveApiKey(p, apiKey);
 
       if (p === 'ollama') {
         const url = effectiveBase || 'http://localhost:11434';
@@ -1035,7 +1083,7 @@ export class TealKitChatViewProvider implements vscode.WebviewViewProvider {
     try {
       const p = (provider || 'openai_compatible').toLowerCase();
       const effectiveBase = (baseUrl || '').trim().replace(/\/+$/, '');
-      const key = (apiKey || '').trim();
+      const key = this.resolveApiKey(p, apiKey);
 
       if (p === 'ollama') {
         const url = effectiveBase || 'http://localhost:11434';

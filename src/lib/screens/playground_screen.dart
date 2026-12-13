@@ -2,10 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:archive/archive.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_ui_mcp/flutter_ui_mcp.dart' hide Agent;
 import 'package:file_picker/file_picker.dart';
+import 'package:pdfrx/pdfrx.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
@@ -13,7 +15,7 @@ import '../config/app_theme.dart';
 import '../config/build_flavor.dart';
 import '../l10n/app_localizations.dart';
 import '../mcp/internal_mcp_registry.dart';
-import '../models/workflow_task.dart' hide ChatRole;
+import '../models/workflow_task.dart' hide ChatRole, MessageAttachment;
 import '../providers/database_providers.dart';
 import '../providers/server_mode_provider.dart';
 import '../providers/sidebar_provider.dart';
@@ -126,6 +128,7 @@ class _PlaygroundScreenState extends ConsumerState<PlaygroundScreen> {
       initialLlmConfig: initialLlm,
       customLocalTools: _localTools,
     );
+    _controller.attachmentTextExtractor = _extractAttachmentText;
     _controller.workspaceDirectory = _workspaceDirectory;
     _controller.codingSubMode = _codingSubMode;
     _controller.permissions.reload();
@@ -911,6 +914,84 @@ class _PlaygroundScreenState extends ConsumerState<PlaygroundScreen> {
     }
   }
 
+  static bool _pdfEngineInitialized = false;
+
+  static Future<String?> _extractAttachmentText(
+    MessageAttachment attachment,
+  ) async {
+    final bytes = attachment.bytes;
+    if (bytes == null || bytes.isEmpty) return null;
+
+    final mime = attachment.mimeType.toLowerCase();
+    final lowerName = attachment.name.toLowerCase();
+
+    if (mime == 'application/pdf' || lowerName.endsWith('.pdf')) {
+      if (!_pdfEngineInitialized) {
+        try {
+          pdfrxFlutterInitialize();
+          _pdfEngineInitialized = true;
+        } catch (e) {
+          debugPrint('[Playground] PDF engine init failed: $e');
+          return null;
+        }
+      }
+      PdfDocument? doc;
+      try {
+        doc = await PdfDocument.openData(bytes);
+        if (doc.pages.isEmpty) return '[PDF has no pages]';
+        final buffer = StringBuffer();
+        for (int i = 0; i < doc.pages.length; i++) {
+          final pageText = await doc.pages[i].loadText();
+          if (pageText != null && pageText.fullText.trim().isNotEmpty) {
+            if (doc.pages.length > 1) {
+              buffer.writeln('--- Page ${i + 1} ---');
+            }
+            buffer.writeln(pageText.fullText.trim());
+          }
+        }
+        final text = buffer.toString().trim();
+        return text.isNotEmpty
+            ? text
+            : '[PDF text content is empty or scanned image]';
+      } catch (e) {
+        debugPrint('[Playground] PDF text extraction failed: $e');
+        return '[Error extracting text from PDF: $e]';
+      } finally {
+        await doc?.dispose();
+      }
+    }
+
+    if (mime ==
+            'application/vnd.openxmlformats-officedocument.wordprocessingml.document' ||
+        lowerName.endsWith('.docx')) {
+      try {
+        final archive = ZipDecoder().decodeBytes(bytes);
+        final docXml = archive.findFile('word/document.xml');
+        if (docXml == null) return null;
+        final rawXml = utf8.decode(
+          docXml.content as List<int>,
+          allowMalformed: true,
+        );
+        final text = rawXml
+            .replaceAll(RegExp(r'</w:p>'), '\n')
+            .replaceAll(RegExp(r'<w:tab\s*/>'), '\t')
+            .replaceAll(RegExp(r'<[^>]+>'), '')
+            .replaceAll('&amp;', '&')
+            .replaceAll('&lt;', '<')
+            .replaceAll('&gt;', '>')
+            .replaceAll('&quot;', '"')
+            .replaceAll('&apos;', "'")
+            .trim();
+        return text.isNotEmpty ? text : null;
+      } catch (e) {
+        debugPrint('[Playground] DOCX text extraction failed: $e');
+        return null;
+      }
+    }
+
+    return null;
+  }
+
   void _enterCodingMode(BuildContext context, {bool showSnackbar = true}) {
     if (_isCodingMode) return;
     _previousSystemPrompt = _controller.systemPrompt;
@@ -1008,6 +1089,10 @@ class _PlaygroundScreenState extends ConsumerState<PlaygroundScreen> {
     }
 
     if (mode == '/ask') {
+      // Disable RAG Document/Web-Crawl tools in non-RAG coding sub-modes
+      for (final t in _kRagToolNames) {
+        _controller.toggleToolEnabled(t, false);
+      }
       // Exploration / Q&A: Disable file modifications & terminal commands
       for (final t in ['fs_write_file', 'fs_replace_text', 'terminal_exec', 'execute_command', 'git_commit']) {
         _controller.toggleToolEnabled(t, false);
@@ -1025,7 +1110,10 @@ class _PlaygroundScreenState extends ConsumerState<PlaygroundScreen> {
       return;
     }
 
-    // For non-RAG, non-ask modes (/code, /plan): ensure coding tools are active
+    // For non-RAG, non-ask modes (/code, /plan): disable RAG tools and ensure coding tools are active
+    for (final t in _kRagToolNames) {
+      _controller.toggleToolEnabled(t, false);
+    }
     for (final t in _kCodingToolNames) {
       _controller.toggleToolEnabled(t, true);
     }

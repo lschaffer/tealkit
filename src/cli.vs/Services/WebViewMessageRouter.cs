@@ -276,7 +276,8 @@ namespace TealKit.VisualStudio.Services
                 {
                     var provider = message.Value<string>("provider") ?? "openai";
                     var baseUrl = message.Value<string>("baseUrl") ?? string.Empty;
-                    var apiKey = message.Value<string>("apiKey") ?? string.Empty;
+                    var rawKey = message.Value<string>("apiKey") ?? string.Empty;
+                    var apiKey = ResolveApiKey(provider, rawKey, _agent.WorkspaceDir);
                     var modelsResult = await FetchProviderModelsAsync(provider, baseUrl, apiKey);
                     _postToWebView(modelsResult);
                     break;
@@ -286,7 +287,8 @@ namespace TealKit.VisualStudio.Services
                 {
                     var provider = message.Value<string>("provider") ?? "openai";
                     var baseUrl = message.Value<string>("baseUrl") ?? string.Empty;
-                    var apiKey = message.Value<string>("apiKey") ?? string.Empty;
+                    var rawKey = message.Value<string>("apiKey") ?? string.Empty;
+                    var apiKey = ResolveApiKey(provider, rawKey, _agent.WorkspaceDir);
                     var res = await FetchProviderModelsAsync(provider, baseUrl, apiKey);
                     var ok = res.Value<bool?>("success") ?? false;
                     var count = (res["models"] as JArray)?.Count ?? 0;
@@ -558,6 +560,68 @@ namespace TealKit.VisualStudio.Services
                     break;
                 }
             }
+        }
+
+        private string ResolveApiKey(string provider, string rawApiKey, string? workspaceDir)
+        {
+            var envMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var envFiles = new List<string>
+            {
+                Path.Combine(_yaml.GlobalConfigDir, ".env")
+            };
+            if (!string.IsNullOrWhiteSpace(workspaceDir))
+            {
+                envFiles.Add(Path.Combine(workspaceDir!, ".tealkit", ".env"));
+                envFiles.Add(Path.Combine(workspaceDir!, ".env"));
+            }
+            foreach (var ef in envFiles)
+            {
+                if (!File.Exists(ef)) continue;
+                try
+                {
+                    foreach (var rawLine in File.ReadAllLines(ef))
+                    {
+                        var line = rawLine.Trim();
+                        if (line.Length == 0 || line.StartsWith("#")) continue;
+                        var eq = line.IndexOf('=');
+                        if (eq <= 0) continue;
+                        var k = line.Substring(0, eq).Trim();
+                        var v = line.Substring(eq + 1).Trim().Trim('"', '\'');
+                        if (!string.IsNullOrEmpty(k)) envMap[k] = v;
+                    }
+                }
+                catch { }
+            }
+
+            string LookupEnv(string varName)
+            {
+                if (envMap.TryGetValue(varName, out var fromFile) && !string.IsNullOrWhiteSpace(fromFile))
+                    return fromFile;
+                return Environment.GetEnvironmentVariable(varName) ?? string.Empty;
+            }
+
+            var trimmed = (rawApiKey ?? string.Empty).Trim();
+            if (trimmed.StartsWith("${") && trimmed.EndsWith("}") && trimmed.Length > 3)
+            {
+                var varName = trimmed.Substring(2, trimmed.Length - 3).Trim();
+                return LookupEnv(varName);
+            }
+            if (!string.IsNullOrEmpty(trimmed)) return trimmed;
+
+            var p = (provider ?? string.Empty).Trim().ToLowerInvariant();
+            var fallbackVar = p switch
+            {
+                "hetzner" => "HETZNER_API_KEY",
+                "melious" => "MELIOUS_API_KEY",
+                "mistral" => "MISTRAL_API_KEY",
+                "openai" => "OPENAI_API_KEY",
+                "anthropic" or "claude" => "ANTHROPIC_API_KEY",
+                "gemini" => "GEMINI_API_KEY",
+                "deepseek" => "DEEPSEEK_API_KEY",
+                "groq" => "GROQ_API_KEY",
+                _ => string.Empty
+            };
+            return string.IsNullOrEmpty(fallbackVar) ? string.Empty : LookupEnv(fallbackVar);
         }
 
         private static async Task<JObject> FetchProviderModelsAsync(string provider, string baseUrl, string apiKey)
