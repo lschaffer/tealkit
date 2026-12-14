@@ -9,6 +9,7 @@
   const tabBtnSkills = document.getElementById('tab-btn-skills');
   const tabBtnMemory = document.getElementById('tab-btn-memory');
   const tabBtnServer = document.getElementById('tab-btn-server');
+  const tabBtnEnv = document.getElementById('tab-btn-env');
 
   const panelChat = document.getElementById('panel-chat');
   const panelLlms = document.getElementById('panel-llms');
@@ -17,6 +18,15 @@
   const panelSkills = document.getElementById('panel-skills');
   const panelMemory = document.getElementById('panel-memory');
   const panelServer = document.getElementById('panel-server');
+  const panelEnv = document.getElementById('panel-env');
+
+  // .env Panel Elements
+  const envFilePathEl = document.getElementById('env-file-path');
+  const openEnvFileBtn = document.getElementById('open-env-file-btn');
+  const envFileEditor = document.getElementById('env-file-editor');
+  const btnSaveEnv = document.getElementById('btn-save-env');
+  const btnReloadEnv = document.getElementById('btn-reload-env');
+  const envSaveStatus = document.getElementById('env-save-status');
 
   // Chat Elements
   const messagesContainer = document.getElementById('messages');
@@ -318,8 +328,8 @@
 
   // Tab Switching Function
   window.switchTab = function (tabName) {
-    const tabs = [tabBtnChat, tabBtnLlms, tabBtnMcp, tabBtnWebSearch, tabBtnSkills, tabBtnMemory, tabBtnServer, tabBtnSettings];
-    const panels = [panelChat, panelLlms, panelMcp, panelWebSearch, panelSkills, panelMemory, panelServer, panelSettings];
+    const tabs = [tabBtnChat, tabBtnLlms, tabBtnMcp, tabBtnWebSearch, tabBtnSkills, tabBtnMemory, tabBtnServer, tabBtnSettings, tabBtnEnv];
+    const panels = [panelChat, panelLlms, panelMcp, panelWebSearch, panelSkills, panelMemory, panelServer, panelSettings, panelEnv];
 
     tabs.forEach((b) => b && b.classList.remove('active'));
     panels.forEach((p) => p && p.classList.add('hidden'));
@@ -356,8 +366,40 @@
       tabBtnSettings.classList.add('active');
       panelSettings.classList.remove('hidden');
       vscode.postMessage({ type: 'get_cli_config' });
+    } else if (tabName === 'env' && tabBtnEnv && panelEnv) {
+      tabBtnEnv.classList.add('active');
+      panelEnv.classList.remove('hidden');
+      vscode.postMessage({ type: 'get_env_file' });
     }
   };
+
+  if (tabBtnEnv) tabBtnEnv.addEventListener('click', () => window.switchTab('env'));
+  if (openEnvFileBtn) {
+    openEnvFileBtn.addEventListener('click', () => {
+      const fp = envFilePathEl ? envFilePathEl.textContent.trim() : '';
+      if (fp && !fp.startsWith('...')) {
+        vscode.postMessage({ type: 'open_file', filePath: fp });
+      }
+    });
+  }
+  if (btnReloadEnv) {
+    btnReloadEnv.addEventListener('click', () => {
+      if (envSaveStatus) {
+        envSaveStatus.textContent = '🔄 Reloading .env...';
+        envSaveStatus.className = 'hint-status loading';
+      }
+      vscode.postMessage({ type: 'get_env_file' });
+    });
+  }
+  if (btnSaveEnv && envFileEditor) {
+    btnSaveEnv.addEventListener('click', () => {
+      if (envSaveStatus) {
+        envSaveStatus.textContent = '💾 Saving .env...';
+        envSaveStatus.className = 'hint-status loading';
+      }
+      vscode.postMessage({ type: 'save_env_file', content: envFileEditor.value });
+    });
+  }
 
   if (tabBtnChat) tabBtnChat.addEventListener('click', () => window.switchTab('chat'));
   if (tabBtnLlms) tabBtnLlms.addEventListener('click', () => window.switchTab('llms'));
@@ -2531,6 +2573,28 @@ system_prompt: |
 
     if (message.type === 'web_search_config_data') {
       populateWebSearchForm(message);
+      return;
+    }
+
+    if (message.type === 'env_file_data') {
+      if (envFilePathEl && message.filePath) {
+        envFilePathEl.textContent = message.filePath;
+      }
+      if (envFileEditor && typeof message.content === 'string') {
+        envFileEditor.value = message.content;
+      }
+      if (envSaveStatus) {
+        if (message.error) {
+          envSaveStatus.textContent = `✖ Failed: ${message.error}`;
+          envSaveStatus.className = 'hint-status error';
+        } else if (message.savedAt) {
+          envSaveStatus.textContent = `✔ Saved .env at ${message.savedAt}`;
+          envSaveStatus.className = 'hint-status success';
+        } else {
+          envSaveStatus.textContent = '';
+          envSaveStatus.className = 'hint-status';
+        }
+      }
       return;
     }
 

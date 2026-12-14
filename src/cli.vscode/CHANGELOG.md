@@ -2,6 +2,13 @@
 
 All notable changes to the TealKit Coder extension will be documented in this file.
 
+## 0.1.29
+
+### New `.env` Variables Editor Tab
+
+- **🔑 `.env` Tab**:
+  - Added a dedicated **🔑 `.env`** tab next to **Settings** for viewing, editing, reloading, and saving `~/.tealkitcoder/.env` directly inside VS Code so `${...}` API key placeholders can be updated without leaving the IDE.
+
 ## 0.1.28
 
 ### Fix `${ENV_VAR}` & `.env` API Key Resolution in Load Models / Test API

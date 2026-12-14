@@ -542,6 +542,47 @@ export class TealKitChatViewProvider implements vscode.WebviewViewProvider {
           break;
         }
 
+        // .env Variables Management
+        case 'get_env_file': {
+          const envPath = path.join(os.homedir(), '.tealkitcoder', '.env');
+          let content = '';
+          try {
+            if (fs.existsSync(envPath)) {
+              content = fs.readFileSync(envPath, 'utf8');
+            }
+          } catch (_) {}
+          this._view?.webview.postMessage({
+            type: 'env_file_data',
+            filePath: envPath,
+            content,
+          });
+          break;
+        }
+        case 'save_env_file': {
+          const envDir = path.join(os.homedir(), '.tealkitcoder');
+          const envPath = path.join(envDir, '.env');
+          try {
+            if (!fs.existsSync(envDir)) fs.mkdirSync(envDir, { recursive: true });
+            const content = typeof message.content === 'string' ? message.content : '';
+            fs.writeFileSync(envPath, content, 'utf8');
+            const now = new Date();
+            const savedAt = now.toTimeString().slice(0, 8);
+            this._view?.webview.postMessage({
+              type: 'env_file_data',
+              filePath: envPath,
+              content,
+              savedAt,
+            });
+          } catch (e: any) {
+            this._view?.webview.postMessage({
+              type: 'env_file_data',
+              filePath: envPath,
+              error: e?.message || String(e),
+            });
+          }
+          break;
+        }
+
         // Memory Archive Management
         case 'archive_memory': {
           this._agent.archiveMemory();
@@ -1382,6 +1423,7 @@ export class TealKitChatViewProvider implements vscode.WebviewViewProvider {
         <button id="tab-btn-memory" class="tab-btn" data-tab="memory">🧠 Memory</button>
         <button id="tab-btn-server" class="tab-btn" data-tab="server">☁️ Server</button>
         <button id="tab-btn-settings" class="tab-btn" data-tab="settings">⚙ Settings</button>
+        <button id="tab-btn-env" class="tab-btn" data-tab="env">🔑 .env</button>
       </div>
     </div>
 
@@ -1867,6 +1909,42 @@ export class TealKitChatViewProvider implements vscode.WebviewViewProvider {
           <button id="btn-save-cli-settings" class="primary-btn" style="width: 100%;">💾 Save & Sync Settings</button>
         </div>
       </div>
+    </div>
+
+    <!-- TAB 8: .env Variables Editor Panel -->
+    <div id="panel-env" class="tab-panel hidden">
+      <div class="config-banner">
+        <div class="config-path-box">
+          <span class="config-label">SOURCE:</span>
+          <span id="env-file-path" class="config-path">...loading</span>
+        </div>
+        <button id="open-env-file-btn" class="secondary-btn" title="Open .env in VS Code Editor">📄 Open</button>
+      </div>
+
+      <div class="section-header" style="margin-bottom: 6px;">
+        <h3>Environment Variables (.env)</h3>
+        <div class="action-group">
+          <button id="btn-reload-env" class="icon-btn" title="Reload .env from disk">🔄</button>
+        </div>
+      </div>
+      <div class="hint-status" style="margin-bottom: 10px; opacity: 0.85;">
+        Modified <code>\${...}</code> variables take effect immediately for Load Models / Test API when saved (click Refresh in the header to reload into the running CLI engine).
+      </div>
+
+      <div class="form-group">
+        <textarea
+          id="env-file-editor"
+          rows="16"
+          spellcheck="false"
+          placeholder="HETZNER_API_KEY=...&#10;MELIOUS_API_KEY=...&#10;MISTRAL_API_KEY=...&#10;OPENAI_API_KEY=...&#10;ANTHROPIC_API_KEY=...&#10;GEMINI_API_KEY=...&#10;DEEPSEEK_API_KEY=..."
+          style="width: 100%; font-family: var(--vscode-editor-font-family, monospace); font-size: 12px; line-height: 1.5; resize: vertical; padding: 10px; background: var(--vscode-input-background); color: var(--vscode-input-foreground); border: 1px solid var(--vscode-input-border); border-radius: 6px;"
+        ></textarea>
+      </div>
+
+      <div style="display: flex; align-items: center; gap: 10px; padding: 6px 0;">
+        <button id="btn-save-env" class="primary-btn" style="flex: 1;">💾 Save .env</button>
+      </div>
+      <div id="env-save-status" class="hint-status"></div>
     </div>
   </div>
 

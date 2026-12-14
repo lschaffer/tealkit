@@ -1,9 +1,14 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
 namespace TealKit.VisualStudio.Services
@@ -342,6 +347,21 @@ namespace TealKit.VisualStudio.Services
                     break;
                 }
 
+                case "test_mcp_server":
+                {
+                    if (message["server"] is JObject srvObj)
+                    {
+                        var serverName = srvObj.Value<string>("name") ?? string.Empty;
+                        var fromModal = message.Value<bool?>("fromModal") ?? false;
+                        var result = await TestMcpServerToolsAsync(srvObj).ConfigureAwait(false);
+                        result["type"] = "test_mcp_server_result";
+                        result["serverName"] = serverName;
+                        result["fromModal"] = fromModal;
+                        _postToWebView(result);
+                    }
+                    break;
+                }
+
                 case "get_web_search_config":
                 {
                     var cfg = _yaml.LoadWebSearchConfig(_agent.WorkspaceDir);
@@ -373,6 +393,47 @@ namespace TealKit.VisualStudio.Services
                     var cfg = _yaml.LoadServerConfig(_agent.WorkspaceDir);
                     cfg["type"] = "server_config_data";
                     _postToWebView(cfg);
+                    break;
+                }
+
+                case "get_env_file":
+                {
+                    var envPath = Path.Combine(_yaml.GlobalConfigDir, ".env");
+                    var content = File.Exists(envPath) ? File.ReadAllText(envPath) : string.Empty;
+                    _postToWebView(new
+                    {
+                        type = "env_file_data",
+                        filePath = envPath,
+                        content
+                    });
+                    break;
+                }
+
+                case "save_env_file":
+                {
+                    var envPath = Path.Combine(_yaml.GlobalConfigDir, ".env");
+                    try
+                    {
+                        Directory.CreateDirectory(_yaml.GlobalConfigDir);
+                        var content = message.Value<string>("content") ?? string.Empty;
+                        File.WriteAllText(envPath, content, Encoding.UTF8);
+                        _postToWebView(new
+                        {
+                            type = "env_file_data",
+                            filePath = envPath,
+                            content,
+                            savedAt = DateTime.Now.ToString("HH:mm:ss")
+                        });
+                    }
+                    catch (Exception ex)
+                    {
+                        _postToWebView(new
+                        {
+                            type = "env_file_data",
+                            filePath = envPath,
+                            error = ex.Message
+                        });
+                    }
                     break;
                 }
 
@@ -449,7 +510,8 @@ namespace TealKit.VisualStudio.Services
                         : Path.Combine(_agent.WorkspaceDir, rawPath);
                     var createIfMissing = (fullPath.IndexOf(".tealkitcoder", StringComparison.OrdinalIgnoreCase) >= 0
                         || fullPath.IndexOf(".tealkit", StringComparison.OrdinalIgnoreCase) >= 0)
-                        && fullPath.EndsWith(".yaml", StringComparison.OrdinalIgnoreCase);
+                        && (fullPath.EndsWith(".yaml", StringComparison.OrdinalIgnoreCase)
+                            || fullPath.EndsWith(".env", StringComparison.OrdinalIgnoreCase));
                     await _ide.OpenFileAsync(fullPath, message.Value<int?>("line"), createIfMissing: createIfMissing);
                     break;
                 }
@@ -558,6 +620,195 @@ namespace TealKit.VisualStudio.Services
                     rpc["action"] = type;
                     _agent.SendCommand(rpc);
                     break;
+                }
+            }
+        }
+
+        private async Task<JObject> TestMcpServerToolsAsync(JObject serverObj)
+        {
+            var rawCmd = (serverObj.Value<string>("command") ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(rawCmd))
+            {
+                return new JObject { ["success"] = false, ["error"] = "Command is empty." };
+            }
+
+            var argTokens = new List<string>();
+            if (serverObj["args"] is JArray argsArr)
+            {
+                foreach (var a in argsArr)
+                {
+                    var s = a?.ToString();
+                    if (!string.IsNullOrWhiteSpace(s)) argTokens.Add(s!);
+                }
+            }
+
+            var fullCommand = argTokens.Count > 0
+                ? $"{rawCmd} {string.Join(" ", argTokens.Select(a => a.Contains(' ') ? $"\"{a}\"" : a))}"
+                : rawCmd;
+
+            var psi = new ProcessStartInfo
+            {
+                FileName = "cmd.exe",
+                Arguments = $"/c {fullCommand}",
+                WorkingDirectory = Directory.Exists(_agent.WorkspaceDir) ? _agent.WorkspaceDir : Environment.CurrentDirectory,
+                UseShellExecute = false,
+                RedirectStandardInput = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true,
+                StandardOutputEncoding = Encoding.UTF8,
+                StandardErrorEncoding = Encoding.UTF8
+            };
+
+            if (serverObj["env"] is JObject envObj)
+            {
+                foreach (var prop in envObj.Properties())
+                {
+                    var val = prop.Value?.ToString();
+                    if (!string.IsNullOrWhiteSpace(val))
+                    {
+                        psi.EnvironmentVariables[prop.Name] = val!;
+                    }
+                }
+            }
+
+            Process? proc = null;
+            try
+            {
+                proc = new Process { StartInfo = psi };
+                proc.Start();
+
+                var stderrLines = new List<string>();
+                var stderrTask = Task.Run(async () =>
+                {
+                    try
+                    {
+                        while (true)
+                        {
+                            var line = await proc.StandardError.ReadLineAsync().ConfigureAwait(false);
+                            if (line == null) break;
+                            if (!string.IsNullOrWhiteSpace(line) && stderrLines.Count < 15)
+                                stderrLines.Add(line.Trim());
+                        }
+                    }
+                    catch { }
+                });
+
+                // 1. Send MCP JSON-RPC initialize
+                var initReq = JsonConvert.SerializeObject(new
+                {
+                    jsonrpc = "2.0",
+                    id = 1,
+                    method = "initialize",
+                    @params = new
+                    {
+                        protocolVersion = "2024-11-05",
+                        capabilities = new { },
+                        clientInfo = new { name = "TealKit.VisualStudio", version = "0.1.9" }
+                    }
+                });
+                await proc.StandardInput.WriteLineAsync(initReq).ConfigureAwait(false);
+                await proc.StandardInput.FlushAsync().ConfigureAwait(false);
+
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+                var initialized = false;
+                var toolsOut = new JArray();
+
+                var readTask = Task.Run(async () =>
+                {
+                    while (!cts.IsCancellationRequested)
+                    {
+                        var line = await proc.StandardOutput.ReadLineAsync().ConfigureAwait(false);
+                        if (line == null) break;
+                        var trimmed = line.Trim();
+                        if (!trimmed.StartsWith("{")) continue;
+
+                        JObject msg;
+                        try { msg = JObject.Parse(trimmed); }
+                        catch { continue; }
+
+                        var idToken = msg["id"];
+                        if (!initialized && idToken != null && idToken.ToString() == "1")
+                        {
+                            if (msg["error"] != null)
+                            {
+                                return new JObject
+                                {
+                                    ["success"] = false,
+                                    ["error"] = msg["error"]?["message"]?.ToString() ?? msg["error"]!.ToString()
+                                };
+                            }
+                            initialized = true;
+                            var notif = JsonConvert.SerializeObject(new
+                            {
+                                jsonrpc = "2.0",
+                                method = "notifications/initialized"
+                            });
+                            var listReq = JsonConvert.SerializeObject(new
+                            {
+                                jsonrpc = "2.0",
+                                id = 2,
+                                method = "tools/list",
+                                @params = new { }
+                            });
+                            await proc.StandardInput.WriteLineAsync(notif).ConfigureAwait(false);
+                            await proc.StandardInput.WriteLineAsync(listReq).ConfigureAwait(false);
+                            await proc.StandardInput.FlushAsync().ConfigureAwait(false);
+                        }
+                        else if (idToken != null && idToken.ToString() == "2")
+                        {
+                            if (msg["error"] != null)
+                            {
+                                return new JObject
+                                {
+                                    ["success"] = false,
+                                    ["error"] = msg["error"]?["message"]?.ToString() ?? msg["error"]!.ToString()
+                                };
+                            }
+                            if (msg["result"]?["tools"] is JArray rawTools)
+                            {
+                                foreach (var t in rawTools)
+                                {
+                                    toolsOut.Add(new JObject
+                                    {
+                                        ["name"] = t["name"]?.ToString() ?? string.Empty,
+                                        ["description"] = t["description"]?.ToString() ?? string.Empty
+                                    });
+                                }
+                            }
+                            return new JObject
+                            {
+                                ["success"] = true,
+                                ["tools"] = toolsOut
+                            };
+                        }
+                    }
+                    return null;
+                });
+
+                var completed = await Task.WhenAny(readTask, Task.Delay(TimeSpan.FromSeconds(20))).ConfigureAwait(false);
+                if (completed == readTask)
+                {
+                    var res = await readTask.ConfigureAwait(false);
+                    if (res != null) return res;
+                }
+
+                await Task.WhenAny(stderrTask, Task.Delay(200)).ConfigureAwait(false);
+                var errDetail = stderrLines.Count > 0
+                    ? string.Join(" | ", stderrLines.Take(4))
+                    : "MCP server timed out (20s) or exited before responding to tools/list.";
+                return new JObject { ["success"] = false, ["error"] = errDetail };
+            }
+            catch (Exception ex)
+            {
+                return new JObject { ["success"] = false, ["error"] = ex.Message };
+            }
+            finally
+            {
+                if (proc != null)
+                {
+                    try { if (!proc.HasExited) proc.Kill(); } catch { }
+                    try { proc.Dispose(); } catch { }
                 }
             }
         }

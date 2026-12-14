@@ -2,6 +2,15 @@
 
 All notable changes to the Visual Studio 2022 & 2026 extension will be documented in this file.
 
+## 0.1.9
+
+### New `.env` Variables Editor Tab & MCP `Test / Show Tools` Handshake
+
+- **🔑 `.env` Tab**:
+  - Added a dedicated **🔑 `.env`** tab next to **Settings** for viewing, editing, reloading, and saving `~/.tealkitcoder/.env` directly inside Visual Studio 2022 & 2026 so `${...}` API key placeholders can be updated without leaving the IDE.
+- **Implemented `test_mcp_server` in `WebViewMessageRouter`**:
+  - Spawns the configured stdio MCP server, performs the MCP JSON-RPC `initialize` → `notifications/initialized` → `tools/list` handshake with a 20s timeout, and returns discovered tool names/descriptions (`test_mcp_server_result`) so **Test / Show Tools** works in Visual Studio 2022 & 2026 just like VS Code.
+
 ## 0.1.8
 
 ### Fix `${ENV_VAR}` & `.env` API Key Resolution in Load Models / Test API
