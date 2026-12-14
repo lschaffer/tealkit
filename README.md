@@ -31,6 +31,12 @@ TealKit is designed as a hybrid ecosystem: a Flutter-based client app that runs 
 
 ![TealKit Architecture](images/tealkit_architecture.png)
 
+### 🧩 TealKit Coder Ecosystem Architecture
+
+TealKit's autonomous coding agent runs seamlessly across four synchronized surfaces — **TealKit App (Desktop & Mobile)**, **TealKit CLI (`tealkit.exe`)**, **VS Code Extension (`cli.vscode`)**, and **Visual Studio 2022 & 2026 Extension ([Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=tealkit.tealkit-vs))** — all sharing `~/.tealkitcoder/` configs, `.env` variables, project-scoped `.tealkit/` sessions & episodic memory, and the native `dart_mcp_core` engine.
+
+![TealKit Coder Ecosystem Architecture](images/tealkit_coder_ecosystem.jpg)
+
 ### 🌐 AI & Flutter MCP Ecosystem
 
 TealKit is built on the open-source [**flutter_mcp_suite**](https://github.com/lschaffer/flutter_mcp_suite) foundations (`dart_mcp_core`, `flutter_ui_mcp_core`, `flutter_ui_mcp`, `flutter_ui_mcp_embedded`) — the same modular core powering enterprise applications in **ThiesCloud** alongside local beyond-RAM inference engines (`hypura` / `hypura_vk`).
