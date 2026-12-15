@@ -270,7 +270,7 @@ packages:
       path: "../mcp_playground/dart_mcp_core"
       relative: true
     source: path
-    version: "1.5.24"
+    version: "1.5.26"
   dartssh2:
     dependency: "direct main"
     description:
@@ -676,21 +676,21 @@ packages:
       path: "../mcp_playground/flutter_ui_mcp"
       relative: true
     source: path
-    version: "1.5.30"
+    version: "1.5.32"
   flutter_ui_mcp_core:
     dependency: "direct main"
     description:
       path: "../mcp_playground/flutter_ui_mcp_core"
       relative: true
     source: path
-    version: "1.5.30"
+    version: "1.5.32"
   flutter_ui_mcp_embedded:
     dependency: "direct main"
     description:
       path: "../mcp_playground/flutter_ui_mcp_embedded"
       relative: true
     source: path
-    version: "1.5.33"
+    version: "1.5.35"
   flutter_web_auth_2:
     dependency: "direct main"
     description:
@@ -1971,14 +1971,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.4.0"
-  universal_io:
-    dependency: transitive
-    description:
-      name: universal_io
-      sha256: f63cbc48103236abf48e345e07a03ce5757ea86285ed313a6a032596ed9301e2
-      url: "https://pub.dev"
-    source: hosted
-    version: "2.3.1"
   unorm_dart:
     dependency: transitive
     description:

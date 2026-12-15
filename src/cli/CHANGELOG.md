@@ -2,6 +2,12 @@
 
 All notable changes to the TealKit CLI package will be documented in this file.
 
+## 1.4.24
+
+- **Anthropic Tool-Turn Sanitization & `[tool call]` Recognition (`dart_mcp_core: ^1.5.26`)**:
+  - Upgraded to `dart_mcp_core: ^1.5.26`: fixes Anthropic HTTP 400 errors on resumed/interrupted sessions by converting orphan `ChatRole.tool` entries to text, ensuring conversations start with `user`, and injecting synthetic `tool_result` blocks for interrupted `tool_use` turns.
+  - Added balanced-brace `[tool call] <name>({...})` parsing in `extractTextualToolCalls` with early mid-stream termination on `})`, and neutral prose transcript formatting in `ContextCompressor` & `RetrieveMemoryTool` to prevent models from imitating `[tool call]` text after context compression.
+
 ## 1.4.23
 
 - **Synchronized Suite Build (`v3.0.7`)**:

@@ -2,6 +2,14 @@
 
 All notable changes to the Visual Studio 2022 & 2026 extension will be documented in this file.
 
+## 0.1.10
+
+### Anthropic Session Sanitization & `[tool call]` Fallback (`tealkit_cli` 1.4.24, `dart_mcp_core` 1.5.26)
+
+- **Bundled `tealkit_cli` 1.4.24 (`dart_mcp_core` 1.5.26)**:
+  - Fixes Anthropic HTTP 400 (`unexpected tool_use_id`) errors when resuming or switching models mid-session.
+  - Automatically recognizes and executes `[tool call] <name>({...})` textual tool calls (with early stream termination on `})`) and uses neutral prose in `ContextCompressor` / `RetrieveMemoryTool` to stop imitation drift on long sessions and local `llama.cpp` models.
+
 ## 0.1.9
 
 ### New `.env` Variables Editor Tab & MCP `Test / Show Tools` Handshake

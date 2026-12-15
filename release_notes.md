@@ -2,6 +2,20 @@
 
 This file tracks release changes by version.
 
+## v3.0.8 - Anthropic Tool-Turn Sanitization, `[tool call]` Fallback & Anti-Imitation Drift (`dart_mcp_core: ^1.5.26`, `flutter_ui_mcp*: ^1.5.32`)
+
+### Highlights & Fixes
+- **Anthropic `tool_use` / `tool_result` Turn Sanitization (`dart_mcp_core: ^1.5.26`)**:
+  - Tracks `tool_use` IDs strictly from the immediately preceding `assistant` turn in `_buildAnthropicMessages`, converts orphan `ChatRole.tool` entries to plain text, ensures conversations always begin with `user`, and injects synthetic `tool_result` blocks for interrupted `tool_use` turns — eliminating HTTP 400 errors when resuming or switching models mid-session with Claude.
+- **Bracketed `[tool call] <name>({...})` Recognition & Imitation Drift Prevention**:
+  - Added balanced-brace parsing for `[tool call] <name>({...})` textual tool calls in `LLMService.extractTextualToolCalls` with early stream termination on `})` in `_streamOpenAIWithClient`.
+  - Updated `ContextCompressor` and `RetrieveMemoryTool` to format past tool invocations as neutral prose (`Executed tool <name>`) so both large models after long compression and smaller local `llama.cpp` models (Qwen2.5/3, Gemma) no longer imitate bracketed tool-call text.
+- **IDE Extensions & Ecosystem**:
+  - Shipped **🔑 `.env` Variables Editor Tab** in both **VS Code (`0.1.30`)** and **Visual Studio 2022/2026 (`0.1.10`)**, plus Visual Studio MCP **Test / Show Tools** handshake and `${ENV_VAR}` / `.env` API key resolution.
+  - Shipped **`tealkit_cli` `1.4.24`**, **`tealkit-vscode` `0.1.30`**, **`TealKit.VisualStudio` `0.1.10`**, and Windows MSIX `3.0.8+213` (`flutter_ui_mcp_core: ^1.5.32`, `flutter_ui_mcp: ^1.5.32`, `flutter_ui_mcp_embedded: ^1.5.35`).
+
+---
+
 ## v3.0.7 - Direct PDF & DOCX Chat Attachment Extraction (`flutter_ui_mcp*: ^1.5.30`) & Coding Mode RAG Tool Isolation
 
 ### Highlights & Fixes
