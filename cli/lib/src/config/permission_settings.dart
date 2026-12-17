@@ -9,12 +9,14 @@ import 'global_config.dart';
 class ToolPermissionSettings {
   bool autoApproveRead;
   bool autoApproveWrite;
+  bool autoApproveDelete;
   bool autoApproveExecute;
   bool autoApproveNetwork;
 
   ToolPermissionSettings({
     this.autoApproveRead = true,
     this.autoApproveWrite = false,
+    this.autoApproveDelete = false,
     this.autoApproveExecute = false,
     this.autoApproveNetwork = false,
   });
@@ -24,6 +26,7 @@ class ToolPermissionSettings {
     return switch (risk) {
       ToolRiskLevel.read => autoApproveRead,
       ToolRiskLevel.write => autoApproveWrite,
+      ToolRiskLevel.delete => autoApproveDelete,
       ToolRiskLevel.execute => autoApproveExecute,
       ToolRiskLevel.network => autoApproveNetwork,
     };
@@ -46,6 +49,7 @@ class ToolPermissionSettings {
           return ToolPermissionSettings(
             autoApproveRead: (pMap['auto_approve_read'] as bool?) ?? true,
             autoApproveWrite: (pMap['auto_approve_write'] as bool?) ?? false,
+            autoApproveDelete: (pMap['auto_approve_delete'] as bool?) ?? false,
             autoApproveExecute: (pMap['auto_approve_execute'] as bool?) ?? false,
             autoApproveNetwork: (pMap['auto_approve_network'] as bool?) ?? false,
           );
@@ -68,6 +72,7 @@ class ToolPermissionSettings {
       return ToolPermissionSettings(
         autoApproveRead: (yaml['auto_approve_read'] as bool?) ?? true,
         autoApproveWrite: (yaml['auto_approve_write'] as bool?) ?? false,
+        autoApproveDelete: (yaml['auto_approve_delete'] as bool?) ?? false,
         autoApproveExecute: (yaml['auto_approve_execute'] as bool?) ?? false,
         autoApproveNetwork: (yaml['auto_approve_network'] as bool?) ?? false,
       );
@@ -85,6 +90,7 @@ class ToolPermissionSettings {
       file.writeAsStringSync('''# TealKit Human-in-the-loop Tool Approval Settings
 auto_approve_read: $autoApproveRead
 auto_approve_write: $autoApproveWrite
+auto_approve_delete: $autoApproveDelete
 auto_approve_execute: $autoApproveExecute
 auto_approve_network: $autoApproveNetwork
 ''');
@@ -97,6 +103,7 @@ auto_approve_network: $autoApproveNetwork
         var content = cfgFile.readAsStringSync();
         content = _replaceYamlBoolKey(content, 'auto_approve_read', autoApproveRead);
         content = _replaceYamlBoolKey(content, 'auto_approve_write', autoApproveWrite);
+        content = _replaceYamlBoolKey(content, 'auto_approve_delete', autoApproveDelete);
         content = _replaceYamlBoolKey(content, 'auto_approve_execute', autoApproveExecute);
         content = _replaceYamlBoolKey(content, 'auto_approve_network', autoApproveNetwork);
         cfgFile.writeAsStringSync(content);

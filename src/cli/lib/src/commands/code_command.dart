@@ -2481,6 +2481,7 @@ Commands:
                     final autoApproved = switch (riskLevel) {
                       ToolRiskLevel.read => permissions.autoApproveRead,
                       ToolRiskLevel.write => permissions.autoApproveWrite,
+                      ToolRiskLevel.delete => permissions.autoApproveDelete,
                       ToolRiskLevel.execute => permissions.autoApproveExecute,
                       ToolRiskLevel.network => permissions.autoApproveNetwork,
                     };
@@ -2514,6 +2515,8 @@ Commands:
                           permissions.autoApproveRead = true;
                         case ToolRiskLevel.write:
                           permissions.autoApproveWrite = true;
+                        case ToolRiskLevel.delete:
+                          permissions.autoApproveDelete = true;
                         case ToolRiskLevel.execute:
                           permissions.autoApproveExecute = true;
                         case ToolRiskLevel.network:

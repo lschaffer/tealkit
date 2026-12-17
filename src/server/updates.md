@@ -1,5 +1,12 @@
 # Server Updates
 
+> Note: Ongoing server release history is now maintained in [`CHANGELOG.md`](CHANGELOG.md).
+
+## v1.0.233
+
+### Changes
+- **Native Linux `systemd` Service Migration**: Added `scripts/migrate-server-to-systemd.sh` and `scripts/deploy-server-systemd.ps1` to run `tealkit_server` natively on `tealkit.dev` via `systemd` (`tealkit-server.service`) instead of Docker, preserving `/data`, `/tealkit`, `/tealkit/files`, `/home/tealkit/upload`, SQLite DB, and Nginx HTTPS routing while giving Coding Mode (`terminal_exec`) direct access to host `git`, `dart`, `flutter`, `node`/`npm`, `python3`, and `uv`/`uvx`.
+
 ## v1.0.52
 
 ### Changes

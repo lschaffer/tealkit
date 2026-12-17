@@ -2,6 +2,20 @@
 
 All notable changes to the TealKit CLI package will be documented in this file.
 
+## 1.4.26
+
+- **Refined Human-in-the-Loop Policy & Separate `delete` Risk Level (`dart_mcp_core: ^1.5.28`)**:
+  - Upgraded to `dart_mcp_core: ^1.5.28`: separated destructive file deletions (`fs_delete` / `*delete*` / `*remove*`) into `ToolRiskLevel.delete` while keeping file creation/editing (`fs_write_file`, `fs_replace_text`, `fs_patch_file`, `fs_create_dir`) as `ToolRiskLevel.write`, and introduced `PermissionMode` (`ask`, `acceptEdits`, `fullAuto`, `custom`) + `ToolPermissionPolicy` with allowed workspace root validation.
+  - Added dedicated `auto_approve_delete` support (default `false`) across `ToolPermissionSettings`, interactive `/code` approvals, and IDE RPC permission requests (`rpc_engine.dart`).
+
+## 1.4.25
+
+- **Reasoning Exhaustion (`finish_reason: "length"`) Recovery & `enable_thinking: false` Control (`dart_mcp_core: ^1.5.27`)**:
+  - Upgraded to `dart_mcp_core: ^1.5.27`: added `finishReason` and `hadReasoning` tracking to `LLMResponse` across OpenAI/OpenAI-compatible, Anthropic, Gemini, and Ollama adapters.
+  - Eliminated redundant non-streaming fallback calls in `_streamOpenAIWithClient` when a stream finishes cleanly with `finish_reason: "length"` / `"max_tokens"` after reasoning-only output.
+  - Updated `McpAgentEngine` to emit an actionable truncation warning, perform one automatic nudge retry per step, and surface a clear truncation message instead of silently exiting on empty reasoning-truncated turns.
+  - Injected `chat_template_kwargs: {'enable_thinking': false}` on OpenAI-compatible requests when `reasoning_effort` is set to `'none'`.
+
 ## 1.4.24
 
 - **Anthropic Tool-Turn Sanitization & `[tool call]` Recognition (`dart_mcp_core: ^1.5.26`)**:

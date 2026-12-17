@@ -1,5 +1,6 @@
 import 'package:args/command_runner.dart';
 
+import 'src/commands/auth_command.dart';
 import 'src/commands/auto_discover_command.dart';
 import 'src/commands/chat_command.dart';
 import 'src/commands/code_command.dart';
@@ -12,6 +13,7 @@ import 'src/commands/skill_command.dart';
 import 'src/commands/workflow_command.dart';
 
 export 'src/commands/agent_command.dart';
+export 'src/commands/auth_command.dart';
 export 'src/commands/auto_discover_command.dart';
 export 'src/commands/chat_command.dart';
 export 'src/commands/code_command.dart';
@@ -59,6 +61,9 @@ CommandRunner<void> buildTealKitCommandRunner() {
   runner.addCommand(McpCommand());
   runner.addCommand(DirectMcpServeCommand());
   runner.addCommand(RagCommand());
+  runner.addCommand(LoginCommand());
+  runner.addCommand(LogoutCommand());
+  runner.addCommand(AuthCommand());
 
   return runner;
 }

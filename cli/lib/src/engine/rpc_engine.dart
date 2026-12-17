@@ -1022,6 +1022,7 @@ class TealKitRpcEngine {
                 'read' => ToolRiskLevel.read,
                 'write' => ToolRiskLevel.write,
                 'network' => ToolRiskLevel.network,
+                'delete' => ToolRiskLevel.delete,
                 'execute' => ToolRiskLevel.execute,
                 _ => _resolveEffectiveToolAndRisk(
                   toolName,
@@ -1033,15 +1034,13 @@ class TealKitRpcEngine {
               switch (resolvedRisk) {
                 case ToolRiskLevel.read:
                   permissions.autoApproveRead = true;
-                  permissions.autoApproveRead = true;
                 case ToolRiskLevel.write:
                   permissions.autoApproveWrite = true;
-                  permissions.autoApproveWrite = true;
+                case ToolRiskLevel.delete:
+                  permissions.autoApproveDelete = true;
                 case ToolRiskLevel.execute:
                   permissions.autoApproveExecute = true;
-                  permissions.autoApproveExecute = true;
                 case ToolRiskLevel.network:
-                  permissions.autoApproveNetwork = true;
                   permissions.autoApproveNetwork = true;
               }
               permissions.save();
@@ -1051,6 +1050,7 @@ class TealKitRpcEngine {
               _sendEvent('permissions_updated', {
                 'autoApproveRead': permissions.autoApproveRead,
                 'autoApproveWrite': permissions.autoApproveWrite,
+                'autoApproveDelete': permissions.autoApproveDelete,
                 'autoApproveExecute': permissions.autoApproveExecute,
                 'autoApproveNetwork': permissions.autoApproveNetwork,
               });
@@ -2179,6 +2179,7 @@ class TealKitRpcEngine {
               final autoApproved = switch (effectiveRisk) {
                 ToolRiskLevel.read => permissions.autoApproveRead,
                 ToolRiskLevel.write => permissions.autoApproveWrite,
+                ToolRiskLevel.delete => permissions.autoApproveDelete,
                 ToolRiskLevel.execute => permissions.autoApproveExecute,
                 ToolRiskLevel.network => permissions.autoApproveNetwork,
               };

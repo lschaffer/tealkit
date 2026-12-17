@@ -2,6 +2,21 @@
 
 All notable changes to the Visual Studio 2022 & 2026 extension will be documented in this file.
 
+## 0.1.12
+
+### Refined Human-in-the-Loop Policy & Separate `delete` Risk (`tealkit_cli` 1.4.26, `dart_mcp_core` 1.5.28)
+
+- **Bundled `tealkit_cli` 1.4.26 (`dart_mcp_core` 1.5.28)**:
+  - Separates destructive file deletion (`ToolRiskLevel.delete`) from normal file writes/edits (`ToolRiskLevel.write`) with dedicated `auto_approve_delete` (default `false`) in CLI & RPC permission handling, backed by `dart_mcp_core`'s `ToolPermissionPolicy` and workspace-scoped `PermissionMode`.
+
+## 0.1.11
+
+### Reasoning Exhaustion Recovery & `enable_thinking: false` (`tealkit_cli` 1.4.25, `dart_mcp_core` 1.5.27)
+
+- **Bundled `tealkit_cli` 1.4.25 (`dart_mcp_core` 1.5.27)**:
+  - Detects `finish_reason: "length"` / `"max_tokens"` when reasoning models (e.g. GLM-5.3) exhaust output tokens during internal reasoning, stops redundant double-calls during streaming, logs an actionable truncation warning, and performs one automatic nudge retry before surfacing a clear truncation message.
+  - Sends `chat_template_kwargs: {"enable_thinking": false}` on OpenAI-compatible providers when `reasoning_effort` is set to `none`.
+
 ## 0.1.10
 
 ### Anthropic Session Sanitization & `[tool call]` Fallback (`tealkit_cli` 1.4.24, `dart_mcp_core` 1.5.26)

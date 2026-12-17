@@ -22,6 +22,8 @@ export interface LlmProfileItem {
   isSlm?: boolean;
   thinking?: boolean;
   useStreaming?: boolean;
+  auth?: string;
+  oauthProviderId?: string;
   contextWindow?: string;
   pricing?: string;
   ctxAndPricing?: string;
@@ -232,6 +234,12 @@ export class TealKitYamlConfigManager {
           isSlm: item.is_slm !== undefined ? !!item.is_slm : undefined,
           thinking: item.thinking !== undefined ? !!item.thinking : undefined,
           useStreaming: item.use_streaming !== undefined ? !!item.use_streaming : undefined,
+          auth: (item.auth ?? item.auth_method ?? item.authMethod ?? doc.auth ?? doc.auth_method)
+            ? String(item.auth ?? item.auth_method ?? item.authMethod ?? doc.auth ?? doc.auth_method).trim()
+            : undefined,
+          oauthProviderId: (item.oauth_provider ?? item.oauth_provider_id ?? item.oauthProviderId)
+            ? String(item.oauth_provider ?? item.oauth_provider_id ?? item.oauthProviderId).trim()
+            : undefined,
           contextWindow: item.context_window || specs.contextWindow,
           pricing: item.pricing || specs.pricing,
           ctxAndPricing: ctxAndPricing,
@@ -304,6 +312,8 @@ export class TealKitYamlConfigManager {
     if (profile.isSlm !== undefined) newEntry.is_slm = profile.isSlm;
     if (profile.thinking !== undefined) newEntry.thinking = profile.thinking;
     if (profile.useStreaming !== undefined) newEntry.use_streaming = profile.useStreaming;
+    if (profile.auth && profile.auth !== 'api_key') newEntry.auth = profile.auth;
+    if (profile.oauthProviderId) newEntry.oauth_provider_id = profile.oauthProviderId;
 
     if (existingIdx >= 0) {
       const merged = { ...doc.llms[existingIdx], ...newEntry };
@@ -1206,5 +1216,45 @@ export class TealKitYamlConfigManager {
         risk: 'execute',
       },
     ];
+  }
+
+  /**
+   * Returns the OAuth token directory used by `dart_mcp_core`'s `FileTokenStore`
+   * (`TEALKIT_AUTH_DIR` or `~/.tealkit/auth`).
+   */
+  public static getOAuthTokenStoreDir(): string {
+    const envDir = (process.env.TEALKIT_AUTH_DIR || '').trim();
+    if (envDir) return envDir;
+    return path.join(os.homedir(), '.tealkit', 'auth');
+  }
+
+  /**
+   * Reads stored OAuth token status for [providerId] without mutating disk.
+   */
+  public static getStoredOAuthStatus(providerId: string): {
+    signedIn: boolean;
+    expired: boolean;
+    refreshable: boolean;
+    expiresAt?: number;
+  } {
+    const safe = providerId.replace(/[^A-Za-z0-9_.-]/g, '_');
+    const tokenFile = path.join(this.getOAuthTokenStoreDir(), `${safe}.json`);
+    if (!fs.existsSync(tokenFile)) {
+      return { signedIn: false, expired: false, refreshable: false };
+    }
+    try {
+      const data = JSON.parse(fs.readFileSync(tokenFile, 'utf-8'));
+      const accessToken = typeof data?.access_token === 'string' ? data.access_token : '';
+      if (!accessToken) {
+        return { signedIn: false, expired: false, refreshable: false };
+      }
+      const expiresAt = typeof data?.expires_at === 'number' ? data.expires_at : undefined;
+      const nowSec = Math.floor(Date.now() / 1000);
+      const expired = expiresAt !== undefined ? nowSec >= expiresAt - 30 : false;
+      const refreshable = typeof data?.refresh_token === 'string' && data.refresh_token.length > 0;
+      return { signedIn: true, expired, refreshable, expiresAt };
+    } catch (_) {
+      return { signedIn: false, expired: false, refreshable: false };
+    }
   }
 }

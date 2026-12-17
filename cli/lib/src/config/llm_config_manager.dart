@@ -79,6 +79,21 @@ class LlmConfigManager {
         (rawGlobalReasoningEffort != null && rawGlobalReasoningEffort.isNotEmpty)
             ? rawGlobalReasoningEffort
             : null;
+    final globalAuthMethod = parseAuthMethod(
+      (yaml['auth'] ?? yaml['auth_method'] ?? yaml['authMethod'])?.toString(),
+    );
+    final rawGlobalOAuthProviderId =
+        (yaml['oauth_provider'] ?? yaml['oauth_provider_id'] ?? yaml['oauthProviderId'])
+            ?.toString()
+            .trim();
+    final globalOAuthProviderId =
+        (rawGlobalOAuthProviderId != null && rawGlobalOAuthProviderId.isNotEmpty)
+            ? rawGlobalOAuthProviderId
+            : null;
+    final globalOAuthConfig = _parseOAuthConfig(
+      yaml['oauth'] ?? yaml['oauth_config'] ?? yaml['oauthConfig'],
+      fallbackId: globalOAuthProviderId,
+    );
 
     final profiles = <NamedLlmProfile>[];
 
@@ -136,6 +151,29 @@ class LlmConfigManager {
           }
         }
 
+        final rawItemAuth =
+            (item['auth'] ?? item['auth_method'] ?? item['authMethod'])?.toString();
+        final itemAuthMethod =
+            (rawItemAuth != null && rawItemAuth.trim().isNotEmpty)
+                ? parseAuthMethod(rawItemAuth)
+                : globalAuthMethod;
+        final rawItemOAuthProviderId =
+            (item['oauth_provider'] ?? item['oauth_provider_id'] ?? item['oauthProviderId'])
+                ?.toString()
+                .trim();
+        final itemOAuthProviderId =
+            (rawItemOAuthProviderId != null && rawItemOAuthProviderId.isNotEmpty)
+                ? rawItemOAuthProviderId
+                : (globalOAuthProviderId ??
+                    (itemAuthMethod != AuthMethod.apiKey
+                        ? _defaultOAuthProviderId(provider)
+                        : null));
+        final itemOAuthConfig = _parseOAuthConfig(
+              item['oauth'] ?? item['oauth_config'] ?? item['oauthConfig'],
+              fallbackId: itemOAuthProviderId,
+            ) ??
+            globalOAuthConfig;
+
         final config = LlmConfig(
           provider: provider,
           model: model,
@@ -154,6 +192,9 @@ class LlmConfigManager {
           isSlm: (item['is_slm'] as bool?) ?? (provider == LlmProvider.ollama || provider == LlmProvider.embedded),
           timeoutSeconds: itemTimeoutSeconds,
           reasoningEffort: itemReasoningEffort,
+          authMethod: itemAuthMethod,
+          oauthProviderId: itemOAuthProviderId,
+          oauthConfig: itemOAuthConfig,
         );
 
         final matchesExplicitDefault = defaultName != null &&
@@ -197,6 +238,10 @@ class LlmConfigManager {
       final name = (yaml['name'] as String?) ??
           (providerStr == 'openai_compatible' ? model.split('/').last : providerStr);
 
+      final rootOAuthProviderId = globalOAuthProviderId ??
+          (globalAuthMethod != AuthMethod.apiKey
+              ? _defaultOAuthProviderId(provider)
+              : null);
       final config = LlmConfig(
         provider: provider,
         model: model,
@@ -215,6 +260,9 @@ class LlmConfigManager {
         isSlm: yaml['is_slm'] as bool? ?? (provider == LlmProvider.ollama),
         timeoutSeconds: globalTimeoutSeconds,
         reasoningEffort: globalReasoningEffort,
+        authMethod: globalAuthMethod,
+        oauthProviderId: rootOAuthProviderId,
+        oauthConfig: globalOAuthConfig,
       );
 
       profiles.add(
@@ -304,6 +352,100 @@ class LlmConfigManager {
       'mistral' => LlmProvider.mistral,
       _ => LlmProvider.openai,
     };
+  }
+
+  /// Parses `auth` / `auth_method` values from `llm.yaml`.
+  /// Accepts `api_key`, `oauth_device_code`, `oauth_authorization_code`,
+  /// as well as shorthands `sso`, `oauth`, `device_code`, and `pkce`.
+  static AuthMethod parseAuthMethod(String? raw) {
+    if (raw == null) return AuthMethod.apiKey;
+    final clean = raw.trim().toLowerCase().replaceAll('-', '_');
+    return switch (clean) {
+      '' || 'api_key' || 'apikey' || 'key' => AuthMethod.apiKey,
+      'sso' || 'oauth' || 'device_code' || 'oauth_device_code' =>
+        AuthMethod.oauthDeviceCode,
+      'pkce' || 'authorization_code' || 'oauth_authorization_code' =>
+        AuthMethod.oauthAuthorizationCode,
+      _ => AuthMethod.fromConfigKey(clean),
+    };
+  }
+
+  static String _defaultOAuthProviderId(LlmProvider provider) {
+    return switch (provider) {
+      LlmProvider.claude => 'anthropic',
+      LlmProvider.openai => 'openai',
+      _ => provider.name,
+    };
+  }
+
+  static OAuthProviderConfig? _parseOAuthConfig(
+    Object? raw, {
+    String? fallbackId,
+  }) {
+    if (raw is! YamlMap && raw is! Map) return null;
+    final map = Map<String, dynamic>.from(raw as Map);
+    final clientId =
+        (map['client_id'] ?? map['clientId'])?.toString().trim() ?? '';
+    final issuer = map['issuer']?.toString().trim() ?? '';
+    final rawScopes = map['scopes'];
+    final scopes = rawScopes is List
+        ? rawScopes.map((e) => e.toString().trim()).where((e) => e.isNotEmpty).toList()
+        : (rawScopes is String && rawScopes.trim().isNotEmpty
+            ? rawScopes.trim().split(RegExp(r'\s+'))
+            : <String>[]);
+
+    if (issuer.isNotEmpty && clientId.isNotEmpty) {
+      final cleanIssuer = issuer.replaceAll(RegExp(r'/+$'), '');
+      final customId = (map['id']?.toString().trim() ?? fallbackId ?? 'oidc');
+      return OAuthProviderConfig(
+        id: customId.isNotEmpty ? customId : 'oidc',
+        displayName:
+            (map['display_name'] ?? map['displayName'])?.toString().trim() ??
+                'Generic OIDC ($customId)',
+        clientId: clientId,
+        authorizeUrl: (map['authorize_url'] ?? map['authorizeUrl'])
+                ?.toString()
+                .trim() ??
+            '$cleanIssuer/authorize',
+        deviceAuthUrl: (map['device_auth_url'] ?? map['deviceAuthUrl'])
+                ?.toString()
+                .trim() ??
+            '$cleanIssuer/device/code',
+        tokenUrl:
+            (map['token_url'] ?? map['tokenUrl'])?.toString().trim() ??
+                '$cleanIssuer/token',
+        revocationUrl: (map['revocation_url'] ?? map['revocationUrl'])
+                ?.toString()
+                .trim() ??
+            '$cleanIssuer/revoke',
+        scopes: scopes.isNotEmpty
+            ? scopes
+            : const ['openid', 'profile', 'email', 'offline_access'],
+        redirectPort:
+            (map['redirect_port'] ?? map['redirectPort']) as int? ?? 8765,
+      );
+    }
+
+    final tokenUrl =
+        (map['token_url'] ?? map['tokenUrl'])?.toString().trim() ?? '';
+    if (tokenUrl.isEmpty) return null;
+    final id = (map['id']?.toString().trim() ?? fallbackId ?? 'oidc');
+    return OAuthProviderConfig(
+      id: id.isNotEmpty ? id : 'oidc',
+      displayName:
+          (map['display_name'] ?? map['displayName'])?.toString().trim() ?? id,
+      clientId: clientId,
+      deviceAuthUrl:
+          (map['device_auth_url'] ?? map['deviceAuthUrl'])?.toString().trim(),
+      authorizeUrl:
+          (map['authorize_url'] ?? map['authorizeUrl'])?.toString().trim(),
+      tokenUrl: tokenUrl,
+      revocationUrl:
+          (map['revocation_url'] ?? map['revocationUrl'])?.toString().trim(),
+      scopes: scopes,
+      redirectPort:
+          (map['redirect_port'] ?? map['redirectPort']) as int? ?? 8765,
+    );
   }
 
   static NamedLlmProfile _buildEnvFallbackProfile() {

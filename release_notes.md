@@ -2,6 +2,33 @@
 
 This file tracks release changes by version.
 
+## v3.0.9 - Refined Human-in-the-Loop (`Accept Edits in Workspace` & `delete` Risk) & Native Linux Server (`dart_mcp_core: ^1.5.28`, `flutter_ui_mcp*: ^1.5.34`)
+
+### Highlights & Fixes
+- **Refined Human-in-the-Loop Policy (`dart_mcp_core: ^1.5.28`, `flutter_ui_mcp_core: ^1.5.34`)**:
+  - Split destructive file deletions (`fs_delete`, `*delete*`, `*remove*`) into a dedicated `ToolRiskLevel.delete` category (default `auto_approve_delete: false`) separate from routine file creation/updates (`ToolRiskLevel.write`).
+  - Added workspace-scoped `PermissionMode` (`ask`, `acceptEdits`, `fullAuto`, `custom`) and `ToolPermissionPolicy` with canonicalized `allowedProjectRoots` path validation, plus a one-click **"Accept Edits in Workspace"** action and `DELETE` badge in the approval card (`PendingToolApprovalCard`).
+- **Native Linux `systemd` Server Deployment (`tealkit_server` `1.0.233`)**:
+  - Added `scripts/migrate-server-to-systemd.sh` and `scripts/deploy-server-systemd.ps1` to run `tealkit_server` natively on Ubuntu via `systemd` with preserved `/data` & `/tealkit/files` paths, SQLite DB, Nginx HTTPS proxy, atomic rollbacks, and direct host toolchain access (`git`, `dart`, `flutter`, `node`/`npm`, `python3`, `uv`/`uvx`) for remote mobile Coding Mode.
+- **Synchronized Suite Builds**:
+  - Shipped **`tealkit_cli` `1.4.26`**, **`tealkit-vscode` `0.1.32`**, **`TealKit.VisualStudio` `0.1.12`**, and Windows MSIX `3.0.9+216` (`flutter_ui_mcp_core: ^1.5.34`, `flutter_ui_mcp: ^1.5.34`, `flutter_ui_mcp_embedded: ^1.5.37`).
+
+---
+
+## v3.0.8+215 - Reasoning Exhaustion Recovery & OpenAI-Compatible `enable_thinking: false` (`dart_mcp_core: ^1.5.27`, `flutter_ui_mcp*: ^1.5.33`)
+
+### Highlights & Fixes
+- **Length Truncation & Reasoning Exhaustion Handling (`dart_mcp_core: ^1.5.27`)**:
+  - Added normalized `finishReason` and `hadReasoning` metadata to `LLMResponse` across OpenAI/OpenAI-compatible, Anthropic, Gemini, and Ollama adapters.
+  - Prevented redundant non-streaming fallback calls in `LLMService._streamOpenAIWithClient` when a stream completes cleanly with `finish_reason: "length"` or `"max_tokens"` after reasoning-only output (avoiding 2× token burn and latency on models like GLM-5.3).
+  - Updated `McpAgentEngine` to emit an actionable truncation warning, perform one automatic transient nudge retry per step, and surface a clear truncation message instead of silently exiting with `"Completed tool executions."`.
+- **OpenAI-Compatible `enable_thinking: false` Control**:
+  - Injected `chat_template_kwargs: {"enable_thinking": false}` on OpenAI-compatible requests when `reasoning_effort` is explicitly set to `none`.
+- **Synchronized Suite Builds**:
+  - Shipped **`tealkit_cli` `1.4.25`**, **`tealkit-vscode` `0.1.31`**, **`TealKit.VisualStudio` `0.1.11`**, and Windows MSIX `3.0.8+215` (`flutter_ui_mcp_core: ^1.5.33`, `flutter_ui_mcp: ^1.5.33`, `flutter_ui_mcp_embedded: ^1.5.36`).
+
+---
+
 ## v3.0.8 - Anthropic Tool-Turn Sanitization, `[tool call]` Fallback & Anti-Imitation Drift (`dart_mcp_core: ^1.5.26`, `flutter_ui_mcp*: ^1.5.32`)
 
 ### Highlights & Fixes
