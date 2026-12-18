@@ -455,10 +455,81 @@ namespace TealKit.VisualStudio.Services
             };
         }
 
+        public static string DefaultTempDirForPlatform() => @"C:\temp\tealkit";
+
+        /// <summary>
+        /// Detects Git Bash on Windows via PATH or standard Git for Windows install directories.
+        /// Skips System32\bash.exe (WSL shim).
+        /// </summary>
+        public static string? DetectGitBashOnWindows()
+        {
+            var candidates = new List<string>();
+            var rawPath = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
+            foreach (var rawDir in rawPath.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                var dir = rawDir.Trim().Trim('"');
+                if (string.IsNullOrWhiteSpace(dir)) continue;
+                var lower = dir.ToLowerInvariant();
+                if (lower.Contains("system32") || lower.Contains("windowsapps")) continue;
+
+                var gitBashExe = Path.Combine(dir, "git-bash.exe");
+                if (File.Exists(gitBashExe))
+                {
+                    candidates.Add(Path.Combine(dir, "bin", "bash.exe"));
+                    candidates.Add(Path.Combine(dir, "usr", "bin", "bash.exe"));
+                    candidates.Add(gitBashExe);
+                }
+
+                var bashExe = Path.Combine(dir, "bash.exe");
+                if (lower.Contains("git") && File.Exists(bashExe))
+                {
+                    candidates.Add(bashExe);
+                }
+
+                var gitExe = Path.Combine(dir, "git.exe");
+                if (File.Exists(gitExe))
+                {
+                    var parent = Directory.GetParent(dir)?.FullName;
+                    if (!string.IsNullOrEmpty(parent))
+                    {
+                        candidates.Add(Path.Combine(parent!, "bin", "bash.exe"));
+                        candidates.Add(Path.Combine(parent!, "usr", "bin", "bash.exe"));
+                    }
+                }
+            }
+
+            var progFiles = Environment.GetEnvironmentVariable("ProgramFiles") ?? @"C:\Program Files";
+            var progFilesX86 = Environment.GetEnvironmentVariable("ProgramFiles(x86)") ?? @"C:\Program Files (x86)";
+            var localAppData = Environment.GetEnvironmentVariable("LOCALAPPDATA") ?? string.Empty;
+            candidates.Add(Path.Combine(progFiles, "Git", "bin", "bash.exe"));
+            candidates.Add(Path.Combine(progFiles, "Git", "usr", "bin", "bash.exe"));
+            candidates.Add(Path.Combine(progFilesX86, "Git", "bin", "bash.exe"));
+            candidates.Add(Path.Combine(progFilesX86, "Git", "usr", "bin", "bash.exe"));
+            if (!string.IsNullOrWhiteSpace(localAppData))
+            {
+                candidates.Add(Path.Combine(localAppData, "Programs", "Git", "bin", "bash.exe"));
+                candidates.Add(Path.Combine(localAppData, "Programs", "Git", "usr", "bin", "bash.exe"));
+            }
+
+            foreach (var c in candidates)
+            {
+                try
+                {
+                    if (File.Exists(c)) return c;
+                }
+                catch { }
+            }
+            return null;
+        }
+
+        public static string DefaultTerminalShellForPlatform()
+            => DetectGitBashOnWindows() != null ? "git-bash" : "powershell";
+
         public JObject LoadCliConfig(string? workspaceDir)
         {
             var path = ResolveConfigPath("config.yaml", workspaceDir);
             var permPath = ResolveConfigPath("permissions.yaml", workspaceDir);
+            var defaultShell = DefaultTerminalShellForPlatform();
 
             var cfg = new JObject
             {
@@ -470,7 +541,21 @@ namespace TealKit.VisualStudio.Services
                 ["planning"] = true,
                 ["compressionThreshold"] = 24000,
                 ["maxToolIterations"] = 30,
-                ["terminalShell"] = "powershell",
+                ["terminalShell"] = defaultShell,
+                ["tempDir"] = DefaultTempDirForPlatform(),
+                ["outsideWorkspaceAccess"] = "ask",
+                ["allowedFolders"] = new JArray(),
+                ["permissionRules"] = new JObject
+                {
+                    ["allow"] = new JArray(),
+                    ["ask"] = new JArray(),
+                    ["deny"] = new JArray()
+                },
+                ["hooks"] = new JObject
+                {
+                    ["preToolUse"] = new JArray(),
+                    ["postToolUse"] = new JArray()
+                },
                 ["compactTools"] = true,
                 ["maxTurns"] = 500,
                 ["maxSizeMb"] = 10,
@@ -505,7 +590,95 @@ namespace TealKit.VisualStudio.Services
                 {
                     var raw = ReadYamlRoot(path);
                     cfg["compactTools"] = GetBool(raw, "compact_tools") ?? true;
-                    cfg["terminalShell"] = GetStr(raw, "terminal_shell") ?? "powershell";
+                    var rawRootShell = GetStr(raw, "terminal_shell");
+                    if (!string.IsNullOrWhiteSpace(rawRootShell))
+                    {
+                        cfg["terminalShell"] = string.Equals(rawRootShell!.Trim(), "auto", StringComparison.OrdinalIgnoreCase)
+                            ? defaultShell
+                            : rawRootShell.Trim();
+                    }
+                    var rawTempDir = GetStr(raw, "temp_dir");
+                    if (!string.IsNullOrWhiteSpace(rawTempDir))
+                    {
+                        cfg["tempDir"] = rawTempDir!.Trim();
+                    }
+                    var rawOutside = GetStr(raw, "outside_workspace_access")?.Trim().ToLowerInvariant();
+                    if (rawOutside == "ask" || rawOutside == "deny" || rawOutside == "allow")
+                    {
+                        cfg["outsideWorkspaceAccess"] = rawOutside;
+                    }
+                    if (raw.TryGetValue("allowed_folders", out var afObj) && afObj is IList<object> afList)
+                    {
+                        var afOut = new JArray();
+                        foreach (var item in afList)
+                        {
+                            if (item is string s && !string.IsNullOrWhiteSpace(s))
+                            {
+                                afOut.Add(new JObject { ["path"] = s.Trim(), ["allowWrite"] = false });
+                            }
+                            else if (item is IDictionary<object, object> map)
+                            {
+                                var p = GetStr(map, "path")?.Trim();
+                                if (!string.IsNullOrWhiteSpace(p))
+                                {
+                                    afOut.Add(new JObject
+                                    {
+                                        ["path"] = p,
+                                        ["allowWrite"] = GetBool(map, "allow_write") ?? GetBool(map, "allowWrite") ?? false
+                                    });
+                                }
+                            }
+                        }
+                        cfg["allowedFolders"] = afOut;
+                    }
+                    if (raw.TryGetValue("permission_rules", out var prObj) && prObj is IDictionary<object, object> prMap)
+                    {
+                        cfg["permissionRules"] = new JObject
+                        {
+                            ["allow"] = ToStringArray(prMap, "allow"),
+                            ["ask"] = ToStringArray(prMap, "ask"),
+                            ["deny"] = ToStringArray(prMap, "deny")
+                        };
+                    }
+                    if (raw.TryGetValue("hooks", out var hkObj) && hkObj is IDictionary<object, object> hkMap)
+                    {
+                        JArray ParseHooks(string k1, string k2)
+                        {
+                            var outArr = new JArray();
+                            var listObj = hkMap.TryGetValue(k1, out var v1) ? v1 : (hkMap.TryGetValue(k2, out var v2) ? v2 : null);
+                            if (listObj is IList<object> l)
+                            {
+                                foreach (var it in l.OfType<IDictionary<object, object>>())
+                                {
+                                    var cmd = GetStr(it, "command")?.Trim();
+                                    if (!string.IsNullOrWhiteSpace(cmd))
+                                    {
+                                        outArr.Add(new JObject
+                                        {
+                                            ["matcher"] = GetStr(it, "matcher")?.Trim() ?? "*",
+                                            ["command"] = cmd,
+                                            ["timeoutSeconds"] = GetInt(it, "timeout_seconds") ?? 30
+                                        });
+                                    }
+                                }
+                            }
+                            return outArr;
+                        }
+                        cfg["hooks"] = new JObject
+                        {
+                            ["preToolUse"] = ParseHooks("pre_tool_use", "PreToolUse"),
+                            ["postToolUse"] = ParseHooks("post_tool_use", "PostToolUse")
+                        };
+                    }
+                    if (raw.TryGetValue("permissions", out var permYamlObj) && permYamlObj is IDictionary<object, object> permYaml)
+                    {
+                        var permOut = (JObject)cfg["permissions"]!;
+                        if (GetBool(permYaml, "auto_approve_read") is bool r) permOut["autoApproveRead"] = r;
+                        if (GetBool(permYaml, "auto_approve_write") is bool w) permOut["autoApproveWrite"] = w;
+                        if (GetBool(permYaml, "auto_approve_delete") is bool d) permOut["autoApproveDelete"] = d;
+                        if (GetBool(permYaml, "auto_approve_execute") is bool e) permOut["autoApproveExecute"] = e;
+                        if (GetBool(permYaml, "auto_approve_network") is bool n) permOut["autoApproveNetwork"] = n;
+                    }
 
                     if (raw.TryGetValue("prompt", out var promptObj) && promptObj is IDictionary<object, object> prompt)
                     {
@@ -522,7 +695,12 @@ namespace TealKit.VisualStudio.Services
                         cfg["planning"] = GetBool(agent, "planning") ?? true;
                         cfg["compressionThreshold"] = GetInt(agent, "compression_threshold") ?? 24000;
                         if (GetInt(agent, "max_tool_iterations") is int mti) cfg["maxToolIterations"] = mti;
-                        if (GetStr(agent, "terminal_shell") is string ts) cfg["terminalShell"] = ts;
+                        if (GetStr(agent, "terminal_shell") is string ts && !string.IsNullOrWhiteSpace(ts))
+                        {
+                            cfg["terminalShell"] = string.Equals(ts.Trim(), "auto", StringComparison.OrdinalIgnoreCase)
+                                ? defaultShell
+                                : ts.Trim();
+                        }
                         cfg["progressiveToolDiscovery"] = GetBool(agent, "progressive_tool_discovery") ?? false;
                         cfg["episodicMemory"] = GetBool(agent, "episodic_memory") ?? true;
                         cfg["specializedSubAgents"] = GetBool(agent, "specialized_subagents") ?? true;
@@ -603,11 +781,76 @@ namespace TealKit.VisualStudio.Services
                 agent["specialized_subagents"] = payload.Value<bool>("specializedSubAgents");
 
             root["compact_tools"] = payload.Value<bool?>("compactTools") ?? true;
-            var shell = payload.Value<string>("terminalShell");
-            if (!string.IsNullOrWhiteSpace(shell))
+            if (payload["terminalShell"] != null)
             {
-                root["terminal_shell"] = shell!.Trim();
-                agent["terminal_shell"] = shell!.Trim();
+                var shell = (payload.Value<string>("terminalShell") ?? string.Empty).Trim();
+                var effectiveShell = string.IsNullOrWhiteSpace(shell) ? "auto" : shell;
+                root["terminal_shell"] = effectiveShell;
+                agent["terminal_shell"] = effectiveShell;
+            }
+            if (payload["tempDir"] != null)
+            {
+                var td = (payload.Value<string>("tempDir") ?? string.Empty).Trim();
+                root["temp_dir"] = string.IsNullOrWhiteSpace(td) ? DefaultTempDirForPlatform() : td;
+            }
+            if (payload["outsideWorkspaceAccess"] != null)
+            {
+                var pol = (payload.Value<string>("outsideWorkspaceAccess") ?? "ask").Trim().ToLowerInvariant();
+                root["outside_workspace_access"] = (pol == "deny" || pol == "allow") ? pol : "ask";
+            }
+            if (payload["allowedFolders"] is JArray afIn)
+            {
+                var afOut = new List<object>();
+                foreach (var item in afIn)
+                {
+                    if (item is JObject obj)
+                    {
+                        var p = (obj.Value<string>("path") ?? string.Empty).Trim();
+                        if (!string.IsNullOrWhiteSpace(p))
+                        {
+                            afOut.Add(new Dictionary<object, object>
+                            {
+                                ["path"] = p,
+                                ["allow_write"] = obj.Value<bool?>("allowWrite") ?? false
+                            });
+                        }
+                    }
+                }
+                root["allowed_folders"] = afOut;
+            }
+            if (payload["permissionRules"] is JObject prIn)
+            {
+                root["permission_rules"] = new Dictionary<object, object>
+                {
+                    ["allow"] = (prIn["allow"] as JArray)?.Select(t => (object)t.ToString().Trim()).Where(s => !string.IsNullOrWhiteSpace(s.ToString())).ToList() ?? new List<object>(),
+                    ["ask"] = (prIn["ask"] as JArray)?.Select(t => (object)t.ToString().Trim()).Where(s => !string.IsNullOrWhiteSpace(s.ToString())).ToList() ?? new List<object>(),
+                    ["deny"] = (prIn["deny"] as JArray)?.Select(t => (object)t.ToString().Trim()).Where(s => !string.IsNullOrWhiteSpace(s.ToString())).ToList() ?? new List<object>()
+                };
+            }
+            if (payload["hooks"] is JObject hkIn)
+            {
+                List<object> SerializeHooks(JArray? arr)
+                {
+                    var list = new List<object>();
+                    if (arr == null) return list;
+                    foreach (var h in arr.OfType<JObject>())
+                    {
+                        var cmd = (h.Value<string>("command") ?? string.Empty).Trim();
+                        if (string.IsNullOrWhiteSpace(cmd)) continue;
+                        list.Add(new Dictionary<object, object>
+                        {
+                            ["matcher"] = string.IsNullOrWhiteSpace(h.Value<string>("matcher")) ? "*" : h.Value<string>("matcher")!.Trim(),
+                            ["command"] = cmd,
+                            ["timeout_seconds"] = Math.Max(1, Math.Min(300, h.Value<int?>("timeoutSeconds") ?? 30))
+                        });
+                    }
+                    return list;
+                }
+                root["hooks"] = new Dictionary<object, object>
+                {
+                    ["pre_tool_use"] = SerializeHooks(hkIn["preToolUse"] as JArray),
+                    ["post_tool_use"] = SerializeHooks(hkIn["postToolUse"] as JArray)
+                };
             }
 
             var session = GetOrCreateDict(root, "session");
@@ -643,16 +886,27 @@ namespace TealKit.VisualStudio.Services
                 sr["min_score"] = ragIn.Value<double?>("minScore") ?? 0.15;
             }
 
+            if (payload["permissions"] is JObject permIn)
+            {
+                var yamlPerm = GetOrCreateDict(root, "permissions");
+                yamlPerm["auto_approve_read"] = permIn.Value<bool?>("autoApproveRead") ?? true;
+                yamlPerm["auto_approve_write"] = permIn.Value<bool?>("autoApproveWrite") ?? false;
+                yamlPerm["auto_approve_delete"] = permIn.Value<bool?>("autoApproveDelete") ?? false;
+                yamlPerm["auto_approve_execute"] = permIn.Value<bool?>("autoApproveExecute") ?? false;
+                yamlPerm["auto_approve_network"] = permIn.Value<bool?>("autoApproveNetwork") ?? false;
+            }
+
             File.WriteAllText(path, _serializer.Serialize(root));
 
-            if (payload["permissions"] is JObject permIn)
+            if (payload["permissions"] is JObject permIn2)
             {
                 var permPath = ResolveConfigPath("permissions.yaml", workspaceDir);
                 var permRoot = ReadYamlRoot(permPath);
-                permRoot["auto_approve_read"] = permIn.Value<bool?>("autoApproveRead") ?? true;
-                permRoot["auto_approve_write"] = permIn.Value<bool?>("autoApproveWrite") ?? false;
-                permRoot["auto_approve_execute"] = permIn.Value<bool?>("autoApproveExecute") ?? false;
-                permRoot["auto_approve_network"] = permIn.Value<bool?>("autoApproveNetwork") ?? false;
+                permRoot["auto_approve_read"] = permIn2.Value<bool?>("autoApproveRead") ?? true;
+                permRoot["auto_approve_write"] = permIn2.Value<bool?>("autoApproveWrite") ?? false;
+                permRoot["auto_approve_delete"] = permIn2.Value<bool?>("autoApproveDelete") ?? false;
+                permRoot["auto_approve_execute"] = permIn2.Value<bool?>("autoApproveExecute") ?? false;
+                permRoot["auto_approve_network"] = permIn2.Value<bool?>("autoApproveNetwork") ?? false;
                 File.WriteAllText(permPath, _serializer.Serialize(permRoot));
             }
         }
@@ -733,6 +987,7 @@ namespace TealKit.VisualStudio.Services
             {
                 ["autoApproveRead"] = true,
                 ["autoApproveWrite"] = false,
+                ["autoApproveDelete"] = false,
                 ["autoApproveExecute"] = false,
                 ["autoApproveNetwork"] = false
             };
@@ -742,6 +997,7 @@ namespace TealKit.VisualStudio.Services
                 var root = ReadYamlRoot(permPath);
                 res["autoApproveRead"] = GetBool(root, "auto_approve_read") ?? true;
                 res["autoApproveWrite"] = GetBool(root, "auto_approve_write") ?? false;
+                res["autoApproveDelete"] = GetBool(root, "auto_approve_delete") ?? false;
                 res["autoApproveExecute"] = GetBool(root, "auto_approve_execute") ?? false;
                 res["autoApproveNetwork"] = GetBool(root, "auto_approve_network") ?? false;
             }

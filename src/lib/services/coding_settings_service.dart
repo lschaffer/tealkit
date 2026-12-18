@@ -1,14 +1,40 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:dart_mcp_core/dart_mcp_core.dart'
     show PermissionMode, TerminalExecTool;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_ui_mcp_core/flutter_ui_mcp_core.dart';
+import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tealkit_api/tealkit_api.dart';
 
 import 'app_logger.dart';
+import 'coding_guard_service.dart';
 import 'session_service.dart';
+export 'coding_guard_service.dart';
+
+/// Represents an additional workspace folder whitelisted for coding tools.
+class AllowedFolderEntry {
+  final String path;
+  final bool allowWrite;
+
+  const AllowedFolderEntry({required this.path, this.allowWrite = false});
+
+  AllowedFolderEntry copyWith({String? path, bool? allowWrite}) =>
+      AllowedFolderEntry(
+        path: path ?? this.path,
+        allowWrite: allowWrite ?? this.allowWrite,
+      );
+
+  Map<String, dynamic> toJson() => {'path': path, 'allow_write': allowWrite};
+
+  factory AllowedFolderEntry.fromJson(Map<String, dynamic> map) =>
+      AllowedFolderEntry(
+        path: (map['path'] ?? '').toString().trim(),
+        allowWrite: map['allow_write'] == true || map['allowWrite'] == true,
+      );
+}
 
 /// Persistent settings for Coding Mode & Agent execution limits.
 ///
@@ -36,10 +62,86 @@ class CodingSettingsService extends ChangeNotifier {
   static const _kAutoApproveExecute = 'coding_pref_auto_approve_execute';
   static const _kAutoApproveNetwork = 'coding_pref_auto_approve_network';
   static const _kTerminalShell = 'coding_pref_terminal_shell';
+  static const _kTempDir = 'coding_pref_temp_dir';
+  static const _kAllowedFolders = 'coding_pref_allowed_folders';
+  static const _kOutsideWorkspaceAccess = 'coding_pref_outside_workspace_access';
+  static const _kPermissionRules = 'coding_pref_permission_rules';
+  static const _kLifecycleHooks = 'coding_pref_lifecycle_hooks';
 
-  static String get defaultShell => TerminalExecTool.defaultShellForPlatform(
-        operatingSystem: kIsWeb ? 'linux' : Platform.operatingSystem,
-      );
+  /// Default scratch directory outside Git repos for temporary scripts & logs.
+  static String defaultTempDirForPlatform() {
+    if (!kIsWeb && Platform.isWindows) return r'C:\temp\tealkit';
+    return '/tmp/tealkit';
+  }
+
+  /// Detects Git Bash on Windows via PATH or standard Git for Windows install
+  /// directories, skipping the WSL `System32\bash.exe` shim.
+  static String? detectGitBashOnWindows() {
+    if (kIsWeb || !Platform.isWindows) return null;
+    final candidates = <String>[];
+    final rawPath =
+        Platform.environment['PATH'] ?? Platform.environment['Path'] ?? '';
+    for (final rawEntry in rawPath.split(';')) {
+      final dir = rawEntry.trim().replaceAll('"', '');
+      if (dir.isEmpty) continue;
+      final lower = dir.toLowerCase();
+      if (lower.contains('system32') || lower.contains('windowsapps')) continue;
+
+      final gitBashExe = p.join(dir, 'git-bash.exe');
+      if (File(gitBashExe).existsSync()) {
+        candidates.addAll([
+          p.join(dir, 'bin', 'bash.exe'),
+          p.join(dir, 'usr', 'bin', 'bash.exe'),
+          gitBashExe,
+        ]);
+      }
+
+      final bashExe = p.join(dir, 'bash.exe');
+      if (lower.contains('git') && File(bashExe).existsSync()) {
+        candidates.add(bashExe);
+      }
+
+      final gitExe = p.join(dir, 'git.exe');
+      if (File(gitExe).existsSync()) {
+        final parent = p.dirname(dir);
+        candidates.addAll([
+          p.join(parent, 'bin', 'bash.exe'),
+          p.join(parent, 'usr', 'bin', 'bash.exe'),
+        ]);
+      }
+    }
+
+    final progFiles = Platform.environment['ProgramFiles'] ?? r'C:\Program Files';
+    final progFilesX86 =
+        Platform.environment['ProgramFiles(x86)'] ?? r'C:\Program Files (x86)';
+    final localAppData = Platform.environment['LOCALAPPDATA'] ?? '';
+    candidates.addAll([
+      p.join(progFiles, 'Git', 'bin', 'bash.exe'),
+      p.join(progFiles, 'Git', 'usr', 'bin', 'bash.exe'),
+      p.join(progFilesX86, 'Git', 'bin', 'bash.exe'),
+      p.join(progFilesX86, 'Git', 'usr', 'bin', 'bash.exe'),
+      if (localAppData.isNotEmpty) ...[
+        p.join(localAppData, 'Programs', 'Git', 'bin', 'bash.exe'),
+        p.join(localAppData, 'Programs', 'Git', 'usr', 'bin', 'bash.exe'),
+      ],
+    ]);
+
+    for (final c in candidates) {
+      try {
+        if (File(c).existsSync()) return c;
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  static String get defaultShell {
+    if (!kIsWeb && Platform.isWindows && detectGitBashOnWindows() != null) {
+      return 'git-bash';
+    }
+    return TerminalExecTool.defaultShellForPlatform(
+      operatingSystem: kIsWeb ? 'linux' : Platform.operatingSystem,
+    );
+  }
 
   bool _loaded = false;
   bool _syncedFromServer = false;
@@ -82,6 +184,11 @@ class CodingSettingsService extends ChangeNotifier {
   bool _autoApproveExecute = false;
   bool _autoApproveNetwork = true;
   String _terminalShell = defaultShell;
+  String _tempDir = defaultTempDirForPlatform();
+  List<AllowedFolderEntry> _allowedFolders = [];
+  String _outsideWorkspaceAccess = 'ask';
+  CodingPermissionRules _permissionRules = const CodingPermissionRules();
+  CodingLifecycleHooks _hooks = const CodingLifecycleHooks();
 
   bool get isLoaded => _loaded;
   bool get isSyncedFromServer => _syncedFromServer;
@@ -102,6 +209,12 @@ class CodingSettingsService extends ChangeNotifier {
   bool get autoApproveExecute => _autoApproveExecute;
   bool get autoApproveNetwork => _autoApproveNetwork;
   String get terminalShell => _terminalShell;
+  String get tempDir => _tempDir;
+  List<AllowedFolderEntry> get allowedFolders =>
+      List.unmodifiable(_allowedFolders);
+  String get outsideWorkspaceAccess => _outsideWorkspaceAccess;
+  CodingPermissionRules get permissionRules => _permissionRules;
+  CodingLifecycleHooks get hooks => _hooks;
 
   Map<String, dynamic> toJson() => {
         'max_tool_iterations': _maxToolIterations,
@@ -121,6 +234,11 @@ class CodingSettingsService extends ChangeNotifier {
         'auto_approve_execute': _autoApproveExecute,
         'auto_approve_network': _autoApproveNetwork,
         'terminal_shell': _terminalShell,
+        'temp_dir': _tempDir,
+        'outside_workspace_access': _outsideWorkspaceAccess,
+        'allowed_folders': _allowedFolders.map((f) => f.toJson()).toList(),
+        'permission_rules': _permissionRules.toJson(),
+        'hooks': _hooks.toJson(),
       };
 
   Future<void> load() async {
@@ -159,9 +277,60 @@ class CodingSettingsService extends ChangeNotifier {
               ? PermissionMode.custom
               : PermissionMode.ask);
       final savedShell = prefs.getString(_kTerminalShell)?.trim();
-      _terminalShell = (savedShell != null && savedShell.isNotEmpty)
+      _terminalShell = (savedShell != null &&
+              savedShell.isNotEmpty &&
+              savedShell.toLowerCase() != 'auto')
           ? savedShell
           : defaultShell;
+      final savedTempDir = prefs.getString(_kTempDir)?.trim();
+      _tempDir = (savedTempDir != null && savedTempDir.isNotEmpty)
+          ? savedTempDir
+          : defaultTempDirForPlatform();
+      final savedOutside =
+          prefs.getString(_kOutsideWorkspaceAccess)?.trim().toLowerCase();
+      _outsideWorkspaceAccess =
+          (savedOutside == 'deny' || savedOutside == 'allow')
+              ? savedOutside!
+              : 'ask';
+      final rawFoldersJson = prefs.getString(_kAllowedFolders);
+      if (rawFoldersJson != null && rawFoldersJson.isNotEmpty) {
+        try {
+          final decoded = jsonDecode(rawFoldersJson);
+          if (decoded is List) {
+            _allowedFolders = decoded
+                .whereType<Map>()
+                .map(
+                  (m) => AllowedFolderEntry.fromJson(
+                    Map<String, dynamic>.from(m),
+                  ),
+                )
+                .where((f) => f.path.isNotEmpty)
+                .toList();
+          }
+        } catch (_) {}
+      }
+      final rawRulesJson = prefs.getString(_kPermissionRules);
+      if (rawRulesJson != null && rawRulesJson.isNotEmpty) {
+        try {
+          final decoded = jsonDecode(rawRulesJson);
+          if (decoded is Map) {
+            _permissionRules = CodingPermissionRules.fromJson(
+              Map<String, dynamic>.from(decoded),
+            );
+          }
+        } catch (_) {}
+      }
+      final rawHooksJson = prefs.getString(_kLifecycleHooks);
+      if (rawHooksJson != null && rawHooksJson.isNotEmpty) {
+        try {
+          final decoded = jsonDecode(rawHooksJson);
+          if (decoded is Map) {
+            _hooks = CodingLifecycleHooks.fromJson(
+              Map<String, dynamic>.from(decoded),
+            );
+          }
+        } catch (_) {}
+      }
       _loaded = true;
       notifyListeners();
     } catch (e) {
@@ -189,6 +358,20 @@ class CodingSettingsService extends ChangeNotifier {
       await prefs.setBool(_kAutoApproveExecute, _autoApproveExecute);
       await prefs.setBool(_kAutoApproveNetwork, _autoApproveNetwork);
       await prefs.setString(_kTerminalShell, _terminalShell);
+      await prefs.setString(_kTempDir, _tempDir);
+      await prefs.setString(_kOutsideWorkspaceAccess, _outsideWorkspaceAccess);
+      await prefs.setString(
+        _kAllowedFolders,
+        jsonEncode(_allowedFolders.map((f) => f.toJson()).toList()),
+      );
+      await prefs.setString(
+        _kPermissionRules,
+        jsonEncode(_permissionRules.toJson()),
+      );
+      await prefs.setString(
+        _kLifecycleHooks,
+        jsonEncode(_hooks.toJson()),
+      );
     } catch (e) {
       log.warning('[CodingSettings] Failed to save locally: $e');
     }
@@ -237,6 +420,11 @@ class CodingSettingsService extends ChangeNotifier {
     bool? autoApproveExecute,
     bool? autoApproveNetwork,
     String? terminalShell,
+    String? tempDir,
+    List<AllowedFolderEntry>? allowedFolders,
+    String? outsideWorkspaceAccess,
+    CodingPermissionRules? permissionRules,
+    CodingLifecycleHooks? hooks,
     ServerApiClient? serverClient,
   }) async {
     if (maxToolIterations != null) {
@@ -287,7 +475,38 @@ class CodingSettingsService extends ChangeNotifier {
     if (autoApproveNetwork != null) _autoApproveNetwork = autoApproveNetwork;
     if (terminalShell != null) {
       final trimmed = terminalShell.trim();
-      _terminalShell = trimmed.isNotEmpty ? trimmed : defaultShell;
+      _terminalShell =
+          (trimmed.isNotEmpty && trimmed.toLowerCase() != 'auto')
+              ? trimmed
+              : defaultShell;
+    }
+    if (tempDir != null) {
+      final trimmed = tempDir.trim();
+      _tempDir =
+          trimmed.isNotEmpty ? trimmed : defaultTempDirForPlatform();
+      if (!kIsWeb &&
+          (Platform.isWindows || Platform.isMacOS || Platform.isLinux)) {
+        try {
+          Directory(_tempDir).createSync(recursive: true);
+        } catch (_) {}
+      }
+    }
+    if (allowedFolders != null) {
+      _allowedFolders = allowedFolders
+          .where((f) => f.path.trim().isNotEmpty)
+          .map((f) => f.copyWith(path: f.path.trim()))
+          .toList();
+    }
+    if (outsideWorkspaceAccess != null) {
+      final pol = outsideWorkspaceAccess.trim().toLowerCase();
+      _outsideWorkspaceAccess =
+          (pol == 'deny' || pol == 'allow') ? pol : 'ask';
+    }
+    if (permissionRules != null) {
+      _permissionRules = permissionRules;
+    }
+    if (hooks != null) {
+      _hooks = hooks;
     }
 
     _loaded = true;
@@ -388,7 +607,40 @@ class CodingSettingsService extends ChangeNotifier {
     }
     if (data['terminal_shell'] is String) {
       final s = (data['terminal_shell'] as String).trim();
-      if (s.isNotEmpty) _terminalShell = s;
+      if (s.isNotEmpty) {
+        _terminalShell =
+            s.toLowerCase() == 'auto' ? defaultShell : s;
+      }
+    }
+    if (data['temp_dir'] is String) {
+      final td = (data['temp_dir'] as String).trim();
+      if (td.isNotEmpty) _tempDir = td;
+    }
+    if (data['outside_workspace_access'] is String) {
+      final pol =
+          (data['outside_workspace_access'] as String).trim().toLowerCase();
+      if (pol == 'ask' || pol == 'deny' || pol == 'allow') {
+        _outsideWorkspaceAccess = pol;
+      }
+    }
+    if (data['allowed_folders'] is List) {
+      _allowedFolders = (data['allowed_folders'] as List)
+          .whereType<Map>()
+          .map(
+            (m) => AllowedFolderEntry.fromJson(Map<String, dynamic>.from(m)),
+          )
+          .where((f) => f.path.isNotEmpty)
+          .toList();
+    }
+    if (data['permission_rules'] is Map) {
+      _permissionRules = CodingPermissionRules.fromJson(
+        Map<String, dynamic>.from(data['permission_rules'] as Map),
+      );
+    }
+    if (data['hooks'] is Map) {
+      _hooks = CodingLifecycleHooks.fromJson(
+        Map<String, dynamic>.from(data['hooks'] as Map),
+      );
     }
   }
 

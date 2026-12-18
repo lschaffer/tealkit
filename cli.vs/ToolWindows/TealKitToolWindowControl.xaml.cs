@@ -16,8 +16,8 @@ namespace TealKit.VisualStudio.ToolWindows
 {
     public partial class TealKitToolWindowControl : UserControl, IDisposable
     {
-        private readonly AgentProcessManager _agent = new AgentProcessManager();
         private readonly VsIdeBridge _ide = new VsIdeBridge();
+        private readonly AgentBackendManager _agent;
         private readonly YamlConfigService _yaml = new YamlConfigService();
         private WebViewMessageRouter? _router;
         private bool _initialized;
@@ -27,6 +27,7 @@ namespace TealKit.VisualStudio.ToolWindows
         public TealKitToolWindowControl()
         {
             InitializeComponent();
+            _agent = new AgentBackendManager(_ide);
             ActiveInstance = this;
             Loaded += OnLoaded;
             VSColorTheme.ThemeChanged += OnVsThemeChanged;

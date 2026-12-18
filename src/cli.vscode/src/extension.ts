@@ -1,13 +1,13 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
 import * as fs from 'fs';
-import { TealKitAgentProcess } from './agentProcess';
+import { AgentBackendManager } from './agentBackend';
 import { TealKitChatViewProvider } from './chatViewProvider';
 import { TealKitDiffManager } from './diffManager';
 import { TealKitConfigWatcher } from './configWatcher';
 import { TealKitYamlConfigManager } from './yamlConfigManager';
 
-let agentProcess: TealKitAgentProcess | null = null;
+let agentProcess: AgentBackendManager | null = null;
 let statusBarItem: vscode.StatusBarItem;
 let configWatcher: TealKitConfigWatcher | null = null;
 
@@ -24,8 +24,8 @@ export function activate(context: vscode.ExtensionContext): void {
   // Ensure starter coding skills are seeded into ~/.tealkitcoder/skills
   TealKitYamlConfigManager.ensureStarterSkills(context.extensionPath);
 
-  // Create Agent Process
-  agentProcess = new TealKitAgentProcess(outputChannel, context.extensionPath);
+  // Create Agent Backend Manager (supports TealKit CLI & Claude Code CLI engines)
+  agentProcess = new AgentBackendManager(outputChannel, context.extensionPath);
 
   // Status Bar Item
   statusBarItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
@@ -46,20 +46,26 @@ export function activate(context: vscode.ExtensionContext): void {
   agentProcess.start(workspaceRoot, defaultMode);
 
   // Listen to status updates to update status bar
+  const engineTag = (e: any) => (e?.engine === 'claude' ? 'Claude' : 'TealKit');
+
   agentProcess.on('ready', (e: any) => {
-    statusBarItem.text = `$(hubot) TealKit: ${e.mode || 'code'} [${e.model || 'llm'}]`;
+    statusBarItem.text = `$(hubot) ${engineTag(e)}: ${e.mode || 'code'} [${e.model || 'llm'}]`;
   });
 
   agentProcess.on('status', (e: any) => {
-    statusBarItem.text = `$(hubot) TealKit: ${e.mode || 'code'} [${e.model || 'llm'}]`;
+    statusBarItem.text = `$(hubot) ${engineTag(e)}: ${e.mode || 'code'} [${e.model || 'llm'}]`;
+  });
+
+  agentProcess.on('engine_changed', (e: any) => {
+    statusBarItem.text = `$(hubot) ${engineTag(e)}: Ready`;
   });
 
   agentProcess.on('mode_changed', (e: any) => {
-    statusBarItem.text = `$(hubot) TealKit: ${e.mode} [${e.model || 'llm'}]`;
+    statusBarItem.text = `$(hubot) ${engineTag(e)}: ${e.mode} [${e.model || 'llm'}]`;
   });
 
   agentProcess.on('model_changed', (e: any) => {
-    statusBarItem.text = `$(hubot) TealKit: ${e.mode || 'code'} [${e.model}]`;
+    statusBarItem.text = `$(hubot) ${engineTag(e)}: ${e.mode || 'code'} [${e.model}]`;
   });
 
   agentProcess.on('rpc_event', (e: any) => {
@@ -74,6 +80,21 @@ export function activate(context: vscode.ExtensionContext): void {
       if (ev.affectsConfiguration('tealkit.cliPath')) {
         agentProcess?.resetSpawnFailure();
         vscode.commands.executeCommand('tealkit.restart');
+      } else if (
+        ev.affectsConfiguration('tealkit.claudeCliPath') ||
+        ev.affectsConfiguration('tealkit.claudePermissionMode') ||
+        ev.affectsConfiguration('tealkit.claudeEffort') ||
+        ev.affectsConfiguration('tealkit.claudeAdditionalDirs') ||
+        ev.affectsConfiguration('tealkit.claudeShareMcpServers')
+      ) {
+        const cfg = vscode.workspace.getConfiguration('tealkit');
+        agentProcess?.updateClaudeConfig({
+          cliPath: cfg.get<string>('claudeCliPath') || '',
+          permissionMode: cfg.get<string>('claudePermissionMode') || 'default',
+          effort: cfg.get<string>('claudeEffort') || '',
+          additionalDirs: cfg.get<string[]>('claudeAdditionalDirs') || [],
+          shareTealKitMcp: !!cfg.get<boolean>('claudeShareMcpServers', false),
+        });
       }
     })
   );
@@ -155,6 +176,34 @@ export function activate(context: vscode.ExtensionContext): void {
       }
       const doc = await vscode.workspace.openTextDocument(tasksPath);
       await vscode.window.showTextDocument(doc);
+    })
+  );
+
+  context.subscriptions.push(
+    vscode.commands.registerCommand('tealkit.switchEngine', async () => {
+      const current = agentProcess?.activeEngine || 'tealkit';
+      const claudeInfo = agentProcess?.getClaudeInfo();
+      const pick = await vscode.window.showQuickPick(
+        [
+          {
+            label: `$(hubot) TealKit CLI${current === 'tealkit' ? ' (active)' : ''}`,
+            description: 'Bundled tealkit.exe — EU providers, local LLMs, MCP, Skills, Memory & RAG',
+            engine: 'tealkit' as const,
+          },
+          {
+            label: `$(sparkle) Claude Code CLI${current === 'claude' ? ' (active)' : ''}`,
+            description: claudeInfo?.available
+              ? `External claude CLI (${claudeInfo.version || claudeInfo.path}) — uses your Claude login`
+              : 'Not found on PATH — install @anthropic-ai/claude-code & run claude login',
+            engine: 'claude' as const,
+          },
+        ],
+        { placeHolder: 'Select Agent Engine Backend' }
+      );
+      if (pick) {
+        agentProcess?.switchEngine(pick.engine);
+        vscode.commands.executeCommand('tealkit.chatView.focus');
+      }
     })
   );
 }

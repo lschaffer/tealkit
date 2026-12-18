@@ -42,7 +42,48 @@
   const cancelBtn = document.getElementById('cancel-btn');
   const modeSelect = document.getElementById('mode-select');
   const modelSelect = document.getElementById('model-select');
+  const effortSelect = document.getElementById('effort-select');
+  const engineSelect = document.getElementById('engine-select');
+  const attachedSkillsBar = document.getElementById('attached-skills-bar');
+  const historyBtnEl = document.getElementById('history-btn');
+  const tealkitSettingsSection = document.getElementById('tealkit-settings-section');
+  const claudeSettingsSection = document.getElementById('claude-settings-section');
+  const claudeCliStatusEl = document.getElementById('claude-cli-status');
+  const claudeSaveStatusEl = document.getElementById('claude-save-status');
+  const claudeCfgCliPath = document.getElementById('claude-cfg-cli-path');
+  const claudeCfgPermMode = document.getElementById('claude-cfg-permission-mode');
+  const claudeCfgEffort = document.getElementById('claude-cfg-effort');
+  const btnSaveClaudeSettings = document.getElementById('btn-save-claude-settings');
+  const btnOpenClaudeSettings = document.getElementById('btn-open-claude-settings');
+  const btnClaudeAuthLogin = document.getElementById('btn-claude-auth-login');
+  const claudeCfgAddDirs = document.getElementById('claude-cfg-add-dirs');
+  const btnClaudeCompact = document.getElementById('btn-claude-compact');
+  const btnOpenClaudeMd = document.getElementById('btn-open-claude-md');
+  const btnOpenClaudeLocalSettings = document.getElementById('btn-open-claude-local-settings');
+  const btnRefreshClaudeRules = document.getElementById('btn-refresh-claude-rules');
+  const claudeRuleBucket = document.getElementById('claude-rule-bucket');
+  const claudeRuleInput = document.getElementById('claude-rule-input');
+  const btnAddClaudeRule = document.getElementById('btn-add-claude-rule');
+  const claudeRulesListEl = document.getElementById('claude-rules-list');
+  const claudeQuotaBadge = document.getElementById('claude-quota-badge');
+  const claudeUsageEmpty = document.getElementById('claude-usage-empty');
+  const claudeUsageBars = document.getElementById('claude-usage-bars');
+  const claudeQuota5hPct = document.getElementById('claude-quota-5h-pct');
+  const claudeQuota5hFill = document.getElementById('claude-quota-5h-fill');
+  const claudeQuota5hReset = document.getElementById('claude-quota-5h-reset');
+  const claudeQuota7dPct = document.getElementById('claude-quota-7d-pct');
+  const claudeQuota7dFill = document.getElementById('claude-quota-7d-fill');
+  const claudeQuota7dReset = document.getElementById('claude-quota-7d-reset');
+  const claudeBannerEl = document.getElementById('claude-banner');
   const statusBadge = document.getElementById('agent-status-badge');
+
+  let activeEngine = 'tealkit';
+  let claudeModelsMeta = {};
+  let activeClaudeEffort = '';
+  let claudeAvailableState = null;
+  let claudeLoggedInState = null;
+  let claudeRateLimitState = null;
+  let claudeRulesState = { allow: [], ask: [], deny: [] };
   const toolsBadge = document.getElementById('tools-badge');
   const tokensBadge = document.getElementById('tokens-badge');
   const activityBar = document.getElementById('activity-indicator');
@@ -197,16 +238,42 @@
 
   const cfgCompressionThreshold = document.getElementById('cfg-compression-threshold');
   const cfgTerminalShell = document.getElementById('cfg-terminal-shell');
+  const cfgTerminalShellHint = document.getElementById('cfg-terminal-shell-hint');
   const cfgSubmitKey = document.getElementById('cfg-submit-key');
   const cfgPlanning = document.getElementById('cfg-planning');
   const cfgCompactTools = document.getElementById('cfg-compact-tools');
   const cfgMultiline = document.getElementById('cfg-multiline');
   const cfgAutoPasteImages = document.getElementById('cfg-auto-paste-images');
 
+  const cfgTempDir = document.getElementById('cfg-temp-dir');
+  const btnBrowseTempDir = document.getElementById('btn-browse-temp-dir');
+  const cfgWorkspaceWhitelistNote = document.getElementById('cfg-workspace-whitelist-note');
+  const cfgAllowedFolderInput = document.getElementById('cfg-allowed-folder-input');
+  const btnBrowseAllowedFolder = document.getElementById('btn-browse-allowed-folder');
+  const cfgAllowedFolderWrite = document.getElementById('cfg-allowed-folder-write');
+  const btnAddAllowedFolder = document.getElementById('btn-add-allowed-folder');
+  const cfgAllowedFoldersList = document.getElementById('cfg-allowed-folders-list');
+  const cfgOutsideWorkspaceAccess = document.getElementById('cfg-outside-workspace-access');
+  let allowedFoldersState = [];
+
   const cfgPermRead = document.getElementById('cfg-perm-read');
   const cfgPermWrite = document.getElementById('cfg-perm-write');
+  const cfgPermDelete = document.getElementById('cfg-perm-delete');
   const cfgPermExecute = document.getElementById('cfg-perm-execute');
   const cfgPermNetwork = document.getElementById('cfg-perm-network');
+
+  const cfgRuleBucket = document.getElementById('cfg-rule-bucket');
+  const cfgRuleInput = document.getElementById('cfg-rule-input');
+  const btnAddCfgRule = document.getElementById('btn-add-cfg-rule');
+  const cfgRulesList = document.getElementById('cfg-rules-list');
+  let tealkitRulesState = { allow: [], ask: [], deny: [] };
+
+  const cfgHookEvent = document.getElementById('cfg-hook-event');
+  const cfgHookMatcher = document.getElementById('cfg-hook-matcher');
+  const cfgHookCommand = document.getElementById('cfg-hook-command');
+  const btnAddCfgHook = document.getElementById('btn-add-cfg-hook');
+  const cfgHooksList = document.getElementById('cfg-hooks-list');
+  let tealkitHooksState = { preToolUse: [], postToolUse: [] };
 
   const cfgRagEnabled = document.getElementById('cfg-rag-enabled');
   const cfgRagDbPath = document.getElementById('cfg-rag-db-path');
@@ -365,7 +432,11 @@
     } else if (tabName === 'settings' && tabBtnSettings && panelSettings) {
       tabBtnSettings.classList.add('active');
       panelSettings.classList.remove('hidden');
-      vscode.postMessage({ type: 'get_cli_config' });
+      if (activeEngine === 'claude') {
+        vscode.postMessage({ type: 'get_claude_rules' });
+      } else {
+        vscode.postMessage({ type: 'get_cli_config' });
+      }
     } else if (tabName === 'env' && tabBtnEnv && panelEnv) {
       tabBtnEnv.classList.add('active');
       panelEnv.classList.remove('hidden');
@@ -477,6 +548,223 @@
     });
   }
 
+  function renderAllowedFoldersList() {
+    if (!cfgAllowedFoldersList) return;
+    if (!Array.isArray(allowedFoldersState) || allowedFoldersState.length === 0) {
+      cfgAllowedFoldersList.innerHTML = '<div class="field-hint">No additional folders configured. Only the active workspace and temp directory are whitelisted.</div>';
+      return;
+    }
+    cfgAllowedFoldersList.innerHTML = allowedFoldersState
+      .map((f, idx) => `
+        <div class="allowed-folder-row">
+          <span class="allowed-folder-icon">📁</span>
+          <code class="allowed-folder-path" title="${escapeHtml(f.path)}">${escapeHtml(f.path)}</code>
+          <label class="allowed-folder-write-label" title="Allow creating/editing files in this folder">
+            <input type="checkbox" class="allowed-folder-write-toggle" data-idx="${idx}" ${f.allowWrite ? 'checked' : ''} />
+            <span>Write</span>
+          </label>
+          <button type="button" class="claude-rule-del allowed-folder-del" data-idx="${idx}" title="Remove folder">✕</button>
+        </div>
+      `)
+      .join('');
+
+    cfgAllowedFoldersList.querySelectorAll('.allowed-folder-write-toggle').forEach((cb) => {
+      cb.addEventListener('change', (e) => {
+        const idx = Number(cb.getAttribute('data-idx'));
+        if (!Number.isNaN(idx) && allowedFoldersState[idx]) {
+          allowedFoldersState[idx].allowWrite = !!e.target.checked;
+          const config = collectCliSettingsFromForm();
+          vscode.postMessage({ type: 'save_cli_config', config, silent: true });
+        }
+      });
+    });
+
+    cfgAllowedFoldersList.querySelectorAll('.allowed-folder-del').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.getAttribute('data-idx'));
+        if (!Number.isNaN(idx) && allowedFoldersState[idx]) {
+          allowedFoldersState.splice(idx, 1);
+          renderAllowedFoldersList();
+          const config = collectCliSettingsFromForm();
+          vscode.postMessage({ type: 'save_cli_config', config, silent: true });
+        }
+      });
+    });
+  }
+
+  function addAllowedFolderFromInput() {
+    const rawPath = (cfgAllowedFolderInput?.value || '').trim();
+    if (!rawPath) return;
+    const allowWrite = !!cfgAllowedFolderWrite?.checked;
+    const norm = rawPath.toLowerCase().replace(/[\\/]+$/, '');
+    const existing = allowedFoldersState.find((f) => String(f.path || '').toLowerCase().replace(/[\\/]+$/, '') === norm);
+    if (existing) {
+      existing.allowWrite = allowWrite;
+    } else {
+      allowedFoldersState.push({ path: rawPath, allowWrite });
+    }
+    if (cfgAllowedFolderInput) cfgAllowedFolderInput.value = '';
+    if (cfgAllowedFolderWrite) cfgAllowedFolderWrite.checked = false;
+    renderAllowedFoldersList();
+    const config = collectCliSettingsFromForm();
+    vscode.postMessage({ type: 'save_cli_config', config, silent: true });
+  }
+
+  if (btnAddAllowedFolder) {
+    btnAddAllowedFolder.addEventListener('click', addAllowedFolderFromInput);
+  }
+  if (cfgAllowedFolderInput) {
+    cfgAllowedFolderInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        addAllowedFolderFromInput();
+      }
+    });
+  }
+  if (btnBrowseTempDir) {
+    btnBrowseTempDir.addEventListener('click', () => {
+      vscode.postMessage({ type: 'pick_folder', target: 'temp_dir', initialPath: (cfgTempDir?.value || '').trim() });
+    });
+  }
+  if (btnBrowseAllowedFolder) {
+    btnBrowseAllowedFolder.addEventListener('click', () => {
+      vscode.postMessage({ type: 'pick_folder', target: 'allowed_folder', initialPath: (cfgAllowedFolderInput?.value || '').trim() });
+    });
+  }
+
+  function renderTealKitRulesList() {
+    if (!cfgRulesList) return;
+    const sections = [
+      { key: 'allow', label: 'Allow', cls: 'rule-allow' },
+      { key: 'ask', label: 'Ask', cls: 'rule-ask' },
+      { key: 'deny', label: 'Deny', cls: 'rule-deny' },
+    ];
+    let total = 0;
+    let html = '';
+    sections.forEach((sec) => {
+      const items = Array.isArray(tealkitRulesState[sec.key]) ? tealkitRulesState[sec.key] : [];
+      total += items.length;
+      if (items.length === 0) return;
+      html += `<div class="claude-rule-group-title">${sec.label} (${items.length})</div>`;
+      items.forEach((rule, idx) => {
+        html += `
+          <div class="claude-rule-row">
+            <span class="claude-rule-badge ${sec.cls}">${sec.label}</span>
+            <code class="claude-rule-text" title="${escapeHtml(rule)}">${escapeHtml(rule)}</code>
+            <button type="button" class="claude-rule-del cfg-rule-del" data-bucket="${sec.key}" data-idx="${idx}" title="Remove rule">✕</button>
+          </div>
+        `;
+      });
+    });
+    if (total === 0) {
+      cfgRulesList.innerHTML = '<div class="field-hint">No granular permission rules configured.</div>';
+      return;
+    }
+    cfgRulesList.innerHTML = html;
+    cfgRulesList.querySelectorAll('.cfg-rule-del').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const bucket = btn.getAttribute('data-bucket');
+        const idx = Number(btn.getAttribute('data-idx'));
+        if (bucket && Array.isArray(tealkitRulesState[bucket]) && !Number.isNaN(idx)) {
+          tealkitRulesState[bucket].splice(idx, 1);
+          renderTealKitRulesList();
+          const config = collectCliSettingsFromForm();
+          vscode.postMessage({ type: 'save_cli_config', config, silent: true });
+        }
+      });
+    });
+  }
+
+  function addTealKitRuleFromInput() {
+    const val = (cfgRuleInput?.value || '').trim();
+    const bucket = cfgRuleBucket ? cfgRuleBucket.value : 'allow';
+    if (!val) return;
+    if (!Array.isArray(tealkitRulesState[bucket])) tealkitRulesState[bucket] = [];
+    if (!tealkitRulesState[bucket].includes(val)) {
+      tealkitRulesState[bucket].push(val);
+    }
+    if (cfgRuleInput) cfgRuleInput.value = '';
+    renderTealKitRulesList();
+    const config = collectCliSettingsFromForm();
+    vscode.postMessage({ type: 'save_cli_config', config, silent: true });
+  }
+
+  if (btnAddCfgRule) btnAddCfgRule.addEventListener('click', addTealKitRuleFromInput);
+  if (cfgRuleInput) {
+    cfgRuleInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        addTealKitRuleFromInput();
+      }
+    });
+  }
+
+  function renderTealKitHooksList() {
+    if (!cfgHooksList) return;
+    const sections = [
+      { key: 'preToolUse', label: 'PreToolUse', cls: 'rule-ask' },
+      { key: 'postToolUse', label: 'PostToolUse', cls: 'rule-allow' },
+    ];
+    let total = 0;
+    let html = '';
+    sections.forEach((sec) => {
+      const items = Array.isArray(tealkitHooksState[sec.key]) ? tealkitHooksState[sec.key] : [];
+      total += items.length;
+      if (items.length === 0) return;
+      html += `<div class="claude-rule-group-title">${sec.label} (${items.length})</div>`;
+      items.forEach((hk, idx) => {
+        const label = `${hk.matcher || '*'} → ${hk.command}`;
+        html += `
+          <div class="claude-rule-row">
+            <span class="claude-rule-badge ${sec.cls}">${sec.label}</span>
+            <code class="claude-rule-text" title="${escapeHtml(label)}">${escapeHtml(label)}</code>
+            <button type="button" class="claude-rule-del cfg-hook-del" data-event="${sec.key}" data-idx="${idx}" title="Remove hook">✕</button>
+          </div>
+        `;
+      });
+    });
+    if (total === 0) {
+      cfgHooksList.innerHTML = '<div class="field-hint">No lifecycle hooks configured.</div>';
+      return;
+    }
+    cfgHooksList.innerHTML = html;
+    cfgHooksList.querySelectorAll('.cfg-hook-del').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const evKey = btn.getAttribute('data-event');
+        const idx = Number(btn.getAttribute('data-idx'));
+        if (evKey && Array.isArray(tealkitHooksState[evKey]) && !Number.isNaN(idx)) {
+          tealkitHooksState[evKey].splice(idx, 1);
+          renderTealKitHooksList();
+          const config = collectCliSettingsFromForm();
+          vscode.postMessage({ type: 'save_cli_config', config, silent: true });
+        }
+      });
+    });
+  }
+
+  function addTealKitHookFromInput() {
+    const evKey = cfgHookEvent ? cfgHookEvent.value : 'postToolUse';
+    const matcher = (cfgHookMatcher?.value || '').trim() || '*';
+    const command = (cfgHookCommand?.value || '').trim();
+    if (!command) return;
+    if (!Array.isArray(tealkitHooksState[evKey])) tealkitHooksState[evKey] = [];
+    tealkitHooksState[evKey].push({ matcher, command, timeoutSeconds: 30 });
+    if (cfgHookCommand) cfgHookCommand.value = '';
+    renderTealKitHooksList();
+    const config = collectCliSettingsFromForm();
+    vscode.postMessage({ type: 'save_cli_config', config, silent: true });
+  }
+
+  if (btnAddCfgHook) btnAddCfgHook.addEventListener('click', addTealKitHookFromInput);
+  if (cfgHookCommand) {
+    cfgHookCommand.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        addTealKitHookFromInput();
+      }
+    });
+  }
+
   function collectCliSettingsFromForm() {
     const folders = (cfgRagFolders?.value || '')
       .split(/\r?\n/)
@@ -500,6 +788,18 @@
       maxToolIterations: parseInt(cfgMaxToolIterations?.value || '100', 10),
       progressiveTools: cfgProgressiveTools?.value || 'auto',
       terminalShell: (cfgTerminalShell?.value || '').trim(),
+      tempDir: (cfgTempDir?.value || '').trim(),
+      outsideWorkspaceAccess: cfgOutsideWorkspaceAccess?.value || 'ask',
+      allowedFolders: allowedFoldersState.map((f) => ({ path: String(f.path || '').trim(), allowWrite: !!f.allowWrite })).filter((f) => f.path),
+      permissionRules: {
+        allow: Array.isArray(tealkitRulesState.allow) ? tealkitRulesState.allow.slice() : [],
+        ask: Array.isArray(tealkitRulesState.ask) ? tealkitRulesState.ask.slice() : [],
+        deny: Array.isArray(tealkitRulesState.deny) ? tealkitRulesState.deny.slice() : [],
+      },
+      hooks: {
+        preToolUse: Array.isArray(tealkitHooksState.preToolUse) ? tealkitHooksState.preToolUse.slice() : [],
+        postToolUse: Array.isArray(tealkitHooksState.postToolUse) ? tealkitHooksState.postToolUse.slice() : [],
+      },
       compactTools: !!cfgCompactTools?.checked,
       maxTurns: parseInt(cfgMaxTurns?.value || '500', 10),
       maxSizeMb: parseInt(cfgMaxSizeMb?.value || '10', 10),
@@ -509,6 +809,7 @@
       permissions: {
         autoApproveRead: !!cfgPermRead?.checked,
         autoApproveWrite: !!cfgPermWrite?.checked,
+        autoApproveDelete: !!cfgPermDelete?.checked,
         autoApproveExecute: !!cfgPermExecute?.checked,
         autoApproveNetwork: !!cfgPermNetwork?.checked,
       },
@@ -547,6 +848,41 @@
     if (cfgMaxToolIterations && typeof data.maxToolIterations === 'number') cfgMaxToolIterations.value = data.maxToolIterations;
     if (cfgProgressiveTools && data.progressiveTools) cfgProgressiveTools.value = data.progressiveTools;
     if (cfgTerminalShell && typeof data.terminalShell === 'string') cfgTerminalShell.value = data.terminalShell;
+    if (cfgTerminalShellHint && typeof data.gitBashDetected === 'boolean') {
+      cfgTerminalShellHint.innerHTML = data.gitBashDetected
+        ? '✓ <strong>Git Bash detected on Windows</strong> — used automatically when set to <code>git-bash</code> or <code>auto</code>.'
+        : 'On Windows, <code>auto</code> uses <code>git-bash</code> if detected in PATH, otherwise falls back to <code>powershell</code>.';
+    }
+    if (cfgTempDir && typeof data.tempDir === 'string') cfgTempDir.value = data.tempDir;
+    if (cfgOutsideWorkspaceAccess && typeof data.outsideWorkspaceAccess === 'string') {
+      cfgOutsideWorkspaceAccess.value = data.outsideWorkspaceAccess;
+    }
+    if (Array.isArray(data.allowedFolders)) {
+      allowedFoldersState = data.allowedFolders
+        .map((f) => ({ path: String(f?.path || '').trim(), allowWrite: !!f?.allowWrite }))
+        .filter((f) => f.path);
+      renderAllowedFoldersList();
+    }
+    if (data.permissionRules && typeof data.permissionRules === 'object') {
+      tealkitRulesState = {
+        allow: Array.isArray(data.permissionRules.allow) ? data.permissionRules.allow.slice() : [],
+        ask: Array.isArray(data.permissionRules.ask) ? data.permissionRules.ask.slice() : [],
+        deny: Array.isArray(data.permissionRules.deny) ? data.permissionRules.deny.slice() : [],
+      };
+      renderTealKitRulesList();
+    }
+    if (data.hooks && typeof data.hooks === 'object') {
+      tealkitHooksState = {
+        preToolUse: Array.isArray(data.hooks.preToolUse) ? data.hooks.preToolUse.slice() : [],
+        postToolUse: Array.isArray(data.hooks.postToolUse) ? data.hooks.postToolUse.slice() : [],
+      };
+      renderTealKitHooksList();
+    }
+    if (cfgWorkspaceWhitelistNote) {
+      const ws = data.workspaceDir ? `<code>${escapeHtml(data.workspaceDir)}</code>` : 'Active Project Workspace';
+      const td = data.tempDir ? `<code>${escapeHtml(data.tempDir)}</code>` : 'Temporary Directory';
+      cfgWorkspaceWhitelistNote.innerHTML = `🛡 ${ws} and ${td} are always whitelisted with Read &amp; Write permissions.`;
+    }
     if (cfgCompactTools && typeof data.compactTools === 'boolean') cfgCompactTools.checked = data.compactTools;
 
     if (cfgMaxTurns && typeof data.maxTurns === 'number') cfgMaxTurns.value = data.maxTurns;
@@ -558,6 +894,7 @@
     if (data.permissions) {
       if (cfgPermRead && typeof data.permissions.autoApproveRead === 'boolean') cfgPermRead.checked = data.permissions.autoApproveRead;
       if (cfgPermWrite && typeof data.permissions.autoApproveWrite === 'boolean') cfgPermWrite.checked = data.permissions.autoApproveWrite;
+      if (cfgPermDelete && typeof data.permissions.autoApproveDelete === 'boolean') cfgPermDelete.checked = data.permissions.autoApproveDelete;
       if (cfgPermExecute && typeof data.permissions.autoApproveExecute === 'boolean') cfgPermExecute.checked = data.permissions.autoApproveExecute;
       if (cfgPermNetwork && typeof data.permissions.autoApproveNetwork === 'boolean') cfgPermNetwork.checked = data.permissions.autoApproveNetwork;
     }
@@ -592,10 +929,20 @@
     }
   }
 
-  // Auto-save whenever any setting input/checkbox/select changes in #panel-settings
-  if (panelSettings) {
-    const allSettingInputs = panelSettings.querySelectorAll('input, select, textarea');
+  // Auto-save whenever any TealKit CLI setting input/checkbox/select changes in #tealkit-settings-section
+  if (tealkitSettingsSection) {
+    const excludedIds = new Set([
+      'cfg-allowed-folder-input',
+      'cfg-allowed-folder-write',
+      'cfg-rule-bucket',
+      'cfg-rule-input',
+      'cfg-hook-event',
+      'cfg-hook-matcher',
+      'cfg-hook-command',
+    ]);
+    const allSettingInputs = tealkitSettingsSection.querySelectorAll('input, select, textarea');
     allSettingInputs.forEach((el) => {
+      if (excludedIds.has(el.id)) return;
       el.addEventListener('change', () => {
         const config = collectCliSettingsFromForm();
         vscode.postMessage({ type: 'save_cli_config', config, silent: true });
@@ -1055,8 +1402,420 @@
     vscode.postMessage({ type: 'set_mode', mode: e.target.value });
   });
 
+  function updateEffortDropdownForModel(modelId) {
+    if (!effortSelect) return;
+    if (activeEngine !== 'claude') {
+      effortSelect.classList.add('hidden');
+      return;
+    }
+    const meta = claudeModelsMeta[modelId];
+    if (meta && meta.supportsEffort === false) {
+      effortSelect.classList.add('hidden');
+      return;
+    }
+    const levels = (meta && Array.isArray(meta.supportedEffortLevels) && meta.supportedEffortLevels.length > 0)
+      ? meta.supportedEffortLevels
+      : ['low', 'medium', 'high', 'max'];
+    effortSelect.innerHTML = '';
+    const defOpt = document.createElement('option');
+    defOpt.value = '';
+    defOpt.textContent = 'Effort: Default';
+    effortSelect.appendChild(defOpt);
+    levels.forEach((lvl) => {
+      const opt = document.createElement('option');
+      opt.value = lvl;
+      opt.textContent = `Effort: ${lvl}`;
+      if (activeClaudeEffort === lvl) opt.selected = true;
+      effortSelect.appendChild(opt);
+    });
+    if (!levels.includes(activeClaudeEffort)) {
+      effortSelect.value = '';
+    }
+    effortSelect.classList.remove('hidden');
+  }
+
+  function renderClaudeBanner() {
+    if (!claudeBannerEl) return;
+    if (activeEngine !== 'claude') {
+      claudeBannerEl.classList.add('hidden');
+      claudeBannerEl.innerHTML = '';
+      return;
+    }
+    if (claudeAvailableState === false) {
+      claudeBannerEl.className = 'claude-status-banner error';
+      claudeBannerEl.innerHTML = `
+        <div><strong>⚠️ Claude Code CLI not found</strong> — Install with <code>npm install -g @anthropic-ai/claude-code</code>, run <code>claude auth login</code>, or set the executable path in Settings.</div>
+        <div class="claude-banner-actions">
+          <button type="button" class="mini-btn" onclick="window.switchTab('settings')">⚙ Claude Settings</button>
+          <button type="button" class="mini-btn" onclick="vscodeRestartAgent()">🔄 Retry</button>
+          <button type="button" class="mini-btn" onclick="window.switchEngineFromBanner('tealkit')">← Switch to TealKit</button>
+        </div>
+      `;
+      updateStatusBadge('error', 'CLI Not Found');
+      return;
+    }
+    if (claudeLoggedInState === false) {
+      claudeBannerEl.className = 'claude-status-banner';
+      claudeBannerEl.innerHTML = `
+        <div><strong>🔑 Claude Code CLI is not signed in.</strong> Claude Desktop sign-in is separate from the <code>claude</code> CLI — sign in once via <code>claude auth login</code>, then click Reconnect.</div>
+        <div class="claude-banner-actions">
+          <button type="button" class="primary-btn-sm" onclick="window.claudeAuthLogin()">🔑 Sign in (claude auth login)</button>
+          <button type="button" class="mini-btn" onclick="vscodeRestartAgent()">🔄 Reconnect</button>
+          <button type="button" class="mini-btn" onclick="window.switchEngineFromBanner('tealkit')">← Switch to TealKit</button>
+        </div>
+      `;
+      updateStatusBadge('error', 'Login Required');
+      return;
+    }
+    claudeBannerEl.classList.add('hidden');
+    claudeBannerEl.innerHTML = '';
+  }
+
+  window.claudeAuthLogin = function () {
+    vscode.postMessage({ type: 'claude_auth_login' });
+  };
+
+  window.switchEngineFromBanner = function (target) {
+    if (engineSelect) engineSelect.value = target;
+    activeSelectedProfile = '';
+    applyEngineUi(target);
+    updateStatusBadge('connecting', 'Connecting...');
+    vscode.postMessage({ type: 'switch_engine', engine: target });
+  };
+
+  function formatResetTime(epochSec, includeDay) {
+    if (!epochSec || typeof epochSec !== 'number') return '';
+    const d = new Date(epochSec * 1000);
+    if (Number.isNaN(d.getTime())) return '';
+    const timeStr = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    if (!includeDay) return timeStr;
+    const dayStr = d.toLocaleDateString([], { weekday: 'short' });
+    return `${dayStr} ${timeStr}`;
+  }
+
+  function renderClaudeQuotaUi() {
+    const rl = claudeRateLimitState;
+    const isClaude = activeEngine === 'claude';
+    if (claudeQuotaBadge) {
+      if (!isClaude || !rl || (!rl.fiveHour && !rl.sevenDay)) {
+        claudeQuotaBadge.classList.add('hidden');
+      } else {
+        const fhPct = rl.fiveHour ? Math.round(Math.max(0, Math.min(1, rl.fiveHour.utilization)) * 100) : null;
+        const sdPct = rl.sevenDay ? Math.round(Math.max(0, Math.min(1, rl.sevenDay.utilization)) * 100) : null;
+        const fhReset = rl.fiveHour?.resetsAt ? formatResetTime(rl.fiveHour.resetsAt, false) : '';
+        const sdReset = rl.sevenDay?.resetsAt ? formatResetTime(rl.sevenDay.resetsAt, true) : '';
+
+        if (fhPct !== null) {
+          claudeQuotaBadge.textContent = `⚡ 5h: ${fhPct}%${fhReset ? ` · ${fhReset}` : ''}`;
+        } else if (sdPct !== null) {
+          claudeQuotaBadge.textContent = `⚡ 7d: ${sdPct}%`;
+        }
+        claudeQuotaBadge.className = 'badge-mini quota-badge';
+        if ((fhPct ?? 0) >= 90 || (sdPct ?? 0) >= 90) claudeQuotaBadge.classList.add('quota-danger');
+        else if ((fhPct ?? 0) >= 70 || (sdPct ?? 0) >= 70) claudeQuotaBadge.classList.add('quota-warn');
+
+        const tips = ['Claude Code Quota Usage (click for details):'];
+        if (fhPct !== null) tips.push(`• 5-Hour Window: ${fhPct}%${fhReset ? ` (resets ${fhReset})` : ''}`);
+        if (sdPct !== null) tips.push(`• 7-Day Window: ${sdPct}%${sdReset ? ` (resets ${sdReset})` : ''}`);
+        claudeQuotaBadge.title = tips.join('\n');
+      }
+    }
+
+    if (claudeUsageEmpty && claudeUsageBars) {
+      if (!rl || (!rl.fiveHour && !rl.sevenDay)) {
+        claudeUsageEmpty.classList.remove('hidden');
+        claudeUsageBars.classList.add('hidden');
+      } else {
+        claudeUsageEmpty.classList.add('hidden');
+        claudeUsageBars.classList.remove('hidden');
+        const fhPct = rl.fiveHour ? Math.round(Math.max(0, Math.min(1, rl.fiveHour.utilization)) * 100) : 0;
+        const sdPct = rl.sevenDay ? Math.round(Math.max(0, Math.min(1, rl.sevenDay.utilization)) * 100) : 0;
+        const fhReset = rl.fiveHour?.resetsAt ? formatResetTime(rl.fiveHour.resetsAt, false) : '';
+        const sdReset = rl.sevenDay?.resetsAt ? formatResetTime(rl.sevenDay.resetsAt, true) : '';
+        if (claudeQuota5hPct) claudeQuota5hPct.textContent = `${fhPct}%`;
+        if (claudeQuota5hFill) {
+          claudeQuota5hFill.style.width = `${fhPct}%`;
+          claudeQuota5hFill.className = `quota-bar-fill${fhPct >= 90 ? ' danger' : fhPct >= 70 ? ' warn' : ''}`;
+        }
+        if (claudeQuota5hReset) claudeQuota5hReset.textContent = fhReset ? `Resets at ${fhReset}` : '';
+        if (claudeQuota7dPct) claudeQuota7dPct.textContent = `${sdPct}%`;
+        if (claudeQuota7dFill) {
+          claudeQuota7dFill.style.width = `${sdPct}%`;
+          claudeQuota7dFill.className = `quota-bar-fill${sdPct >= 90 ? ' danger' : sdPct >= 70 ? ' warn' : ''}`;
+        }
+        if (claudeQuota7dReset) claudeQuota7dReset.textContent = sdReset ? `Resets ${sdReset}` : '';
+      }
+    }
+  }
+
+  function renderClaudeRulesList() {
+    if (!claudeRulesListEl) return;
+    const sections = [
+      { key: 'allow', label: 'Allow', cls: 'rule-allow' },
+      { key: 'ask', label: 'Ask', cls: 'rule-ask' },
+      { key: 'deny', label: 'Deny', cls: 'rule-deny' },
+    ];
+    let total = 0;
+    let html = '';
+    sections.forEach((sec) => {
+      const items = Array.isArray(claudeRulesState[sec.key]) ? claudeRulesState[sec.key] : [];
+      total += items.length;
+      if (items.length === 0) return;
+      html += `<div class="claude-rule-group-title">${sec.label} (${items.length})</div>`;
+      items.forEach((rule, idx) => {
+        html += `
+          <div class="claude-rule-row">
+            <span class="claude-rule-badge ${sec.cls}">${sec.label}</span>
+            <code class="claude-rule-text" title="${escapeHtml(rule)}">${escapeHtml(rule)}</code>
+            <button type="button" class="claude-rule-del" data-bucket="${sec.key}" data-idx="${idx}" title="Remove rule">✕</button>
+          </div>
+        `;
+      });
+    });
+    if (total === 0) {
+      claudeRulesListEl.innerHTML = '<div class="field-hint">No project permission rules yet in <code>.claude/settings.local.json</code>.</div>';
+      return;
+    }
+    claudeRulesListEl.innerHTML = html;
+    claudeRulesListEl.querySelectorAll('.claude-rule-del').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const bucket = btn.getAttribute('data-bucket');
+        const idx = Number(btn.getAttribute('data-idx'));
+        if (bucket && Array.isArray(claudeRulesState[bucket]) && !Number.isNaN(idx)) {
+          claudeRulesState[bucket].splice(idx, 1);
+          vscode.postMessage({
+            type: 'save_claude_rules',
+            allow: claudeRulesState.allow,
+            ask: claudeRulesState.ask,
+            deny: claudeRulesState.deny,
+          });
+        }
+      });
+    });
+  }
+
+  if (claudeQuotaBadge) {
+    claudeQuotaBadge.addEventListener('click', () => {
+      if (activeEngine === 'claude') window.switchTab('settings');
+    });
+  }
+
+  if (btnClaudeCompact) {
+    btnClaudeCompact.addEventListener('click', () => {
+      window.switchTab('chat');
+      window.sendQuickPrompt('/compact');
+    });
+  }
+
+  if (btnOpenClaudeMd) {
+    btnOpenClaudeMd.addEventListener('click', () => {
+      vscode.postMessage({ type: 'open_claude_md' });
+    });
+  }
+
+  if (btnOpenClaudeLocalSettings) {
+    btnOpenClaudeLocalSettings.addEventListener('click', () => {
+      vscode.postMessage({ type: 'open_claude_local_settings' });
+    });
+  }
+
+  if (btnRefreshClaudeRules) {
+    btnRefreshClaudeRules.addEventListener('click', () => {
+      vscode.postMessage({ type: 'get_claude_rules' });
+    });
+  }
+
+  function addClaudeRuleFromInput() {
+    const val = claudeRuleInput ? claudeRuleInput.value.trim() : '';
+    const bucket = claudeRuleBucket ? claudeRuleBucket.value : 'allow';
+    if (!val) return;
+    if (!Array.isArray(claudeRulesState[bucket])) claudeRulesState[bucket] = [];
+    if (!claudeRulesState[bucket].includes(val)) {
+      claudeRulesState[bucket].push(val);
+    }
+    if (claudeRuleInput) claudeRuleInput.value = '';
+    vscode.postMessage({
+      type: 'save_claude_rules',
+      allow: claudeRulesState.allow,
+      ask: claudeRulesState.ask,
+      deny: claudeRulesState.deny,
+    });
+  }
+
+  if (btnAddClaudeRule) {
+    btnAddClaudeRule.addEventListener('click', addClaudeRuleFromInput);
+  }
+  if (claudeRuleInput) {
+    claudeRuleInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        addClaudeRuleFromInput();
+      }
+    });
+  }
+
+  function applyEngineUi(engine, payload) {
+    activeEngine = engine === 'claude' ? 'claude' : 'tealkit';
+    if (engineSelect && engineSelect.value !== activeEngine) {
+      engineSelect.value = activeEngine;
+    }
+    const isClaude = activeEngine === 'claude';
+
+    // Hide TealKit-only tabs in Claude Code mode
+    const tealkitOnlyTabs = [tabBtnLlms, tabBtnMcp, tabBtnWebSearch, tabBtnSkills, tabBtnMemory, tabBtnServer, tabBtnEnv];
+    tealkitOnlyTabs.forEach((btn) => {
+      if (!btn) return;
+      if (isClaude) btn.classList.add('hidden');
+      else btn.classList.remove('hidden');
+    });
+
+    // If user is currently on a hidden tab, switch to Chat
+    if (isClaude) {
+      const activeTab = document.querySelector('.tab-btn.active');
+      if (activeTab && activeTab.classList.contains('hidden')) {
+        window.switchTab('chat');
+      }
+    }
+
+    if (attachedSkillsBar) attachedSkillsBar.classList.toggle('hidden', isClaude);
+    // Keep Session History button visible in BOTH TealKit and Claude Code modes
+    if (historyBtnEl) {
+      historyBtnEl.classList.remove('hidden');
+      historyBtnEl.title = isClaude
+        ? 'Claude Session History (~/.claude/projects) — Resume past Claude sessions'
+        : 'Session History (Load / Continue saved sessions)';
+    }
+    const historyTitleEl = sessionHistoryModal?.querySelector('.modal-header h3');
+    if (historyTitleEl) {
+      historyTitleEl.textContent = isClaude
+        ? '🕒 Claude Session History (~/.claude/projects)'
+        : '🕒 Session History (.tealkit/sessions)';
+    }
+    if (tealkitSettingsSection) tealkitSettingsSection.classList.toggle('hidden', isClaude);
+    if (claudeSettingsSection) claudeSettingsSection.classList.toggle('hidden', !isClaude);
+
+    // Hide RAG mode option in Claude Code mode
+    if (modeSelect) {
+      const ragOpt = modeSelect.querySelector('option[value="rag"]');
+      if (ragOpt) ragOpt.hidden = isClaude;
+      if (isClaude && modeSelect.value === 'rag') modeSelect.value = 'ask';
+    }
+
+    if (promptInput) {
+      promptInput.placeholder = isClaude
+        ? 'Ask Claude Code, type @ for files, /compact, or Ctrl+V to paste image... (Ctrl+Enter to send)'
+        : 'Ask TealKit, type @ for files, Ctrl+V to paste image, or /plan... (Ctrl+Enter to send)';
+    }
+
+    if (payload) {
+      if (typeof payload.claudeAvailable === 'boolean') {
+        claudeAvailableState = payload.claudeAvailable;
+      }
+      if (typeof payload.claudeLoggedIn === 'boolean') {
+        claudeLoggedInState = payload.claudeLoggedIn;
+      }
+      if (payload.claudeRateLimit) {
+        claudeRateLimitState = payload.claudeRateLimit;
+      }
+      if (payload.claudeConfig) {
+        activeClaudeEffort = payload.claudeConfig.effort || '';
+        if (claudeCfgCliPath) claudeCfgCliPath.value = payload.claudeConfig.cliPath || '';
+        if (claudeCfgPermMode) claudeCfgPermMode.value = payload.claudeConfig.permissionMode || 'default';
+        if (claudeCfgEffort) claudeCfgEffort.value = activeClaudeEffort;
+        if (claudeCfgAddDirs) {
+          const dirs = Array.isArray(payload.claudeConfig.additionalDirs) ? payload.claudeConfig.additionalDirs : [];
+          claudeCfgAddDirs.value = dirs.join('\n');
+        }
+        const claudeCfgShareMcpEl = document.getElementById('claude-cfg-share-mcp');
+        if (claudeCfgShareMcpEl && typeof payload.claudeConfig.shareTealKitMcp === 'boolean') {
+          claudeCfgShareMcpEl.checked = payload.claudeConfig.shareTealKitMcp;
+        }
+      }
+      if (claudeCliStatusEl) {
+        if (payload.claudeAvailable) {
+          const ver = payload.claudeVersion ? ` (${payload.claudeVersion})` : '';
+          const authTag = claudeLoggedInState === false ? ' • ⚠ Not signed in' : '';
+          claudeCliStatusEl.textContent = `✓ Found: ${payload.claudePath || 'claude'}${ver}${authTag}`;
+        } else {
+          claudeCliStatusEl.textContent = '⚠ Not found on PATH — install @anthropic-ai/claude-code & run claude auth login';
+        }
+      }
+    }
+
+    if (isClaude) {
+      updateEffortDropdownForModel(modelSelect ? modelSelect.value : '');
+    } else if (effortSelect) {
+      effortSelect.classList.add('hidden');
+    }
+    renderClaudeBanner();
+    renderClaudeQuotaUi();
+  }
+
+  if (engineSelect) {
+    engineSelect.addEventListener('change', (e) => {
+      const target = e.target.value === 'claude' ? 'claude' : 'tealkit';
+      activeSelectedProfile = '';
+      if (modelSelect) {
+        modelSelect.innerHTML = `<option value="">${target === 'claude' ? '(Loading Claude models...)' : '(Loading models...)'}</option>`;
+      }
+      if (target === 'claude') {
+        claudeLoggedInState = null;
+      }
+      applyEngineUi(target);
+      updateStatusBadge('connecting', 'Connecting...');
+      vscode.postMessage({ type: 'switch_engine', engine: target });
+    });
+  }
+
+  if (btnClaudeAuthLogin) {
+    btnClaudeAuthLogin.addEventListener('click', () => {
+      vscode.postMessage({ type: 'claude_auth_login' });
+    });
+  }
+
+  if (effortSelect) {
+    effortSelect.addEventListener('change', (e) => {
+      activeClaudeEffort = e.target.value || '';
+      if (claudeCfgEffort) claudeCfgEffort.value = activeClaudeEffort;
+      vscode.postMessage({ type: 'set_effort', effort: activeClaudeEffort });
+    });
+  }
+
+  if (btnSaveClaudeSettings) {
+    btnSaveClaudeSettings.addEventListener('click', () => {
+      const cliPath = claudeCfgCliPath ? claudeCfgCliPath.value.trim() : '';
+      const permissionMode = claudeCfgPermMode ? claudeCfgPermMode.value : 'default';
+      const effort = claudeCfgEffort ? claudeCfgEffort.value : '';
+      const additionalDirs = (claudeCfgAddDirs ? claudeCfgAddDirs.value : '')
+        .split(/\r?\n/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const claudeCfgShareMcpEl = document.getElementById('claude-cfg-share-mcp');
+      const shareTealKitMcp = claudeCfgShareMcpEl ? !!claudeCfgShareMcpEl.checked : false;
+      activeClaudeEffort = effort;
+      if (effortSelect) effortSelect.value = effort;
+      vscode.postMessage({
+        type: 'save_claude_settings',
+        cliPath,
+        permissionMode,
+        effort,
+        additionalDirs,
+        shareTealKitMcp,
+      });
+    });
+  }
+
+  if (btnOpenClaudeSettings) {
+    btnOpenClaudeSettings.addEventListener('click', () => {
+      vscode.postMessage({ type: 'open_claude_settings_file' });
+    });
+  }
+
   modelSelect.addEventListener('change', (e) => {
     activeSelectedProfile = e.target.value;
+    if (activeEngine === 'claude') {
+      updateEffortDropdownForModel(e.target.value);
+    }
     vscode.postMessage({ type: 'set_model', model: e.target.value });
   });
 
@@ -1186,6 +1945,9 @@
     if (state === 'working') {
       statusBadge.textContent = label || 'Working...';
       statusBadge.className = 'badge working';
+    } else if (state === 'connecting') {
+      statusBadge.textContent = label || 'Connecting...';
+      statusBadge.className = 'badge';
     } else if (state === 'approval') {
       statusBadge.textContent = label || 'Approval Needed';
       statusBadge.className = 'badge approval';
@@ -2653,6 +3415,49 @@ system_prompt: |
       return;
     }
 
+    if (message.type === 'folder_picked' && message.path) {
+      if (message.target === 'temp_dir' && cfgTempDir) {
+        cfgTempDir.value = message.path;
+        const config = collectCliSettingsFromForm();
+        vscode.postMessage({ type: 'save_cli_config', config, silent: true });
+      } else if (message.target === 'allowed_folder' && cfgAllowedFolderInput) {
+        cfgAllowedFolderInput.value = message.path;
+        addAllowedFolderFromInput();
+      }
+      return;
+    }
+
+    if (message.type === 'engine_state') {
+      applyEngineUi(message.engine, message);
+      return;
+    }
+
+    if (message.type === 'claude_settings_saved') {
+      applyEngineUi(message.engine || activeEngine, message);
+      if (claudeSaveStatusEl) {
+        claudeSaveStatusEl.textContent = '✓ Claude Code settings saved & applied.';
+        claudeSaveStatusEl.className = 'hint-status success';
+        setTimeout(() => {
+          if (claudeSaveStatusEl) claudeSaveStatusEl.textContent = '';
+        }, 3000);
+      }
+      return;
+    }
+
+    if (message.type === 'claude_rules_data') {
+      claudeRulesState = {
+        allow: Array.isArray(message.allow) ? message.allow.slice() : [],
+        ask: Array.isArray(message.ask) ? message.ask.slice() : [],
+        deny: Array.isArray(message.deny) ? message.deny.slice() : [],
+      };
+      renderClaudeRulesList();
+      if (message.savedAt && claudeSaveStatusEl) {
+        claudeSaveStatusEl.textContent = `✓ Saved permission rules to .claude/settings.local.json (${message.savedAt})`;
+        claudeSaveStatusEl.className = 'hint-status success';
+      }
+      return;
+    }
+
     if (message.type === 'attachments_picked' || message.type === 'clipboard_attachments') {
       addStagedAttachments(message.items || []);
       promptInput.focus();
@@ -2672,10 +3477,42 @@ system_prompt: |
     const ev = message.event;
 
     switch (ev.event) {
+      case 'engine_changed':
+        applyEngineUi(ev.engine, ev);
+        break;
+
+      case 'claude_auth_status':
+        claudeLoggedInState = !!ev.loggedIn;
+        renderClaudeBanner();
+        if (claudeLoggedInState && activeEngine === 'claude' && !isGenerating) {
+          updateStatusBadge('ready');
+        }
+        break;
+
+      case 'claude_rate_limit':
+        if (ev.rateLimit) {
+          claudeRateLimitState = ev.rateLimit;
+          renderClaudeQuotaUi();
+        }
+        break;
+
       case 'ready':
       case 'status':
+        if (ev.engine) applyEngineUi(ev.engine);
+        if (ev.effort !== undefined && activeEngine === 'claude') {
+          activeClaudeEffort = String(ev.effort || '');
+          if (effortSelect && effortSelect.value !== activeClaudeEffort) {
+            effortSelect.value = activeClaudeEffort;
+          }
+        }
         if (!isGenerating) {
-          updateStatusBadge('ready');
+          if (activeEngine === 'claude' && claudeLoggedInState === false) {
+            updateStatusBadge('error', 'Login Required');
+          } else if (activeEngine === 'claude' && claudeAvailableState === false) {
+            updateStatusBadge('error', 'CLI Not Found');
+          } else {
+            updateStatusBadge('ready');
+          }
         }
         if (ev.toolsCount !== undefined && toolsBadge) {
           toolsBadge.textContent = `${ev.toolsCount} tools`;
@@ -2735,14 +3572,28 @@ system_prompt: |
         if (ev.models && Array.isArray(ev.models)) {
           modelSelect.innerHTML = '';
           let matched = false;
+          if (ev.engine === 'claude' || activeEngine === 'claude') {
+            claudeModelsMeta = {};
+          }
           ev.models.forEach((m) => {
             if (m.pricing || m.ctxAndPricing) {
               knownModelsPricing[m.name] = m.pricing || m.ctxAndPricing;
             }
+            if (ev.engine === 'claude' || activeEngine === 'claude') {
+              claudeModelsMeta[m.name] = m;
+            }
             const opt = document.createElement('option');
             opt.value = m.name;
-            const badge = m.ctxAndPricing ? ` [${m.ctxAndPricing}]` : '';
-            opt.textContent = `${m.name} (${m.model || m.provider}${badge})`;
+            if (ev.engine === 'claude' || activeEngine === 'claude') {
+              const versionTag = m.resolvedModel || (m.displayName !== m.name ? m.name : '');
+              opt.textContent = versionTag && m.displayName && !m.displayName.includes(versionTag)
+                ? `${m.displayName} (${versionTag})`
+                : (m.displayName || m.name);
+              if (m.description) opt.title = m.description;
+            } else {
+              const badge = m.ctxAndPricing ? ` [${m.ctxAndPricing}]` : '';
+              opt.textContent = `${m.name} (${m.model || m.provider}${badge})`;
+            }
             if ((activeSelectedProfile && m.name === activeSelectedProfile) || (!activeSelectedProfile && m.isDefault)) {
               opt.selected = true;
               matched = true;
@@ -2756,6 +3607,9 @@ system_prompt: |
             vscode.postMessage({ type: 'set_model', model: fallback.name });
           } else if (modelSelect.value) {
             activeSelectedProfile = modelSelect.value;
+          }
+          if (ev.engine === 'claude' || activeEngine === 'claude') {
+            updateEffortDropdownForModel(modelSelect.value);
           }
         }
         break;
@@ -2875,11 +3729,36 @@ system_prompt: |
         }
         break;
 
-      case 'start':
+      case 'start': {
         setActivity(true, 'Agent thinking...', { resetTurn: true });
         currentAssistantBubble = null;
         activeTurnTodoCard = null;
+        if (ev.id) {
+          const userMsgs = messagesContainer.querySelectorAll('.message.user');
+          if (userMsgs.length > 0) {
+            userMsgs[userMsgs.length - 1].dataset.turnId = String(ev.id);
+          }
+        }
         break;
+      }
+
+      case 'turn_rewound': {
+        setActivity(false);
+        if (Array.isArray(ev.messages)) {
+          renderRestoredSessionMessages(ev.messages, false, true);
+        }
+        const restored = Array.isArray(ev.restoredFiles) ? ev.restoredFiles : [];
+        const deleted = Array.isArray(ev.deletedFiles) ? ev.deletedFiles : [];
+        const summaryParts = [];
+        if (restored.length > 0) summaryParts.push(`restored ${restored.length} file(s)`);
+        if (deleted.length > 0) summaryParts.push(`removed ${deleted.length} created file(s)`);
+        const note = summaryParts.length > 0 ? summaryParts.join(', ') : 'conversation rolled back';
+        const bubble = getOrCreateAssistantBubble();
+        bubble.innerHTML = `<div style="font-size: 11.5px; color: #34d399;">↩ Rewound to checkpoint: ${escapeHtml(note)}.</div>`;
+        currentAssistantBubble = null;
+        scrollToBottom();
+        break;
+      }
 
       case 'plan':
         renderTodoPlanCard(ev.plan, ev.tasksFile || 'tasks.md');
@@ -2927,8 +3806,23 @@ system_prompt: |
 
       case 'permission_request':
         renderPermissionCard(ev);
-        setActivity(true, `Waiting for approval: ${ev.tool || ev.toolName || 'tool'}`, { waitingApproval: true });
+        if ((ev.tool || ev.toolName) === 'AskUserQuestion') {
+          setActivity(true, 'Waiting for your answer...', { waitingApproval: true });
+        } else {
+          setActivity(true, `Waiting for approval: ${ev.tool || ev.toolName || 'tool'}`, { waitingApproval: true });
+        }
         break;
+
+      case 'ide_diff_request':
+        renderIdeDiffApprovalCard(ev);
+        setActivity(true, `Reviewing diff: ${ev.tabName || ev.filePath || 'file'}`, { waitingApproval: true });
+        break;
+
+      case 'ide_diff_resolved': {
+        const existingCard = ev.diffId ? document.getElementById(`ide-diff-${ev.diffId}`) : null;
+        if (existingCard) existingCard.remove();
+        break;
+      }
 
       case 'process_closed': {
         const wasBusy = isGenerating;
@@ -2951,28 +3845,82 @@ system_prompt: |
       }
 
       case 'error': {
-        setActivity(false);
+        setActivity(false, '', { keepBadge: true });
         const errBubble = getOrCreateAssistantBubble();
         const msg = ev.message || 'Unknown error occurred.';
-        const isAuthError = msg.includes('AuthenticationException') || msg.includes('API key') || msg.includes('401') || msg.includes('Unauthorized');
-        const isCliMissing = ev.code === 'ENOENT' || msg.includes('ENOENT') || msg.includes('not found');
-        if (isCliMissing && statusBadge) {
+        const isClaudeEngine = ev.engine === 'claude' || activeEngine === 'claude';
+        const isClaudeLoginErr = isClaudeEngine && (ev.code === 'CLAUDE_AUTH' || /not logged in|please run.*\/?login|claude login/i.test(msg));
+        const isClaudeMissing = ev.code === 'CLAUDE_NOT_FOUND' || (isClaudeEngine && /not found/i.test(msg));
+        const isAuthError = !isClaudeEngine && (msg.includes('AuthenticationException') || msg.includes('API key') || msg.includes('401') || msg.includes('Unauthorized'));
+        const isCliMissing = !isClaudeEngine && (ev.code === 'ENOENT' || msg.includes('ENOENT') || msg.includes('not found'));
+
+        if (isClaudeMissing) {
+          claudeAvailableState = false;
+          renderClaudeBanner();
+        } else if (isClaudeLoginErr) {
+          claudeLoggedInState = false;
+          renderClaudeBanner();
+        } else if (isCliMissing && statusBadge) {
           statusBadge.textContent = 'CLI Not Found';
           statusBadge.className = 'badge error';
+        } else {
+          updateStatusBadge('ready');
         }
-        
+
+        let actionButtonsHtml = '';
+        if (isClaudeLoginErr) {
+          actionButtonsHtml = `
+            <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;">
+              <button class="error-action-btn" onclick="window.claudeAuthLogin()">🔑 Sign in (claude auth login)</button>
+              <button class="error-action-btn" onclick="vscodeRestartAgent()">🔄 Reconnect</button>
+              <button class="error-action-btn" onclick="window.switchEngineFromBanner('tealkit')">← Switch to TealKit</button>
+            </div>`;
+        } else if (isClaudeMissing) {
+          actionButtonsHtml = `
+            <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;">
+              <button class="error-action-btn" onclick="window.switchTab('settings')">⚙ Claude Settings</button>
+              <button class="error-action-btn" onclick="vscodeRestartAgent()">🔄 Retry</button>
+              <button class="error-action-btn" onclick="window.switchEngineFromBanner('tealkit')">← Switch to TealKit</button>
+            </div>`;
+        } else if (isCliMissing) {
+          actionButtonsHtml = `
+            <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;">
+              <button class="error-action-btn" onclick="vscodeOpenCliSettings()">⚙ Set tealkit.cliPath</button>
+              <button class="error-action-btn" onclick="vscodeRestartAgent()">🔄 Retry</button>
+            </div>`;
+        } else if (isAuthError) {
+          actionButtonsHtml = `<button class="error-action-btn" onclick="window.switchTab('llms')">⚙ Open LLM Settings to configure API Key</button>`;
+        }
+
         let errorHtml = `
           <div class="error-card">
             <div><strong>⚠️ Agent Error:</strong> ${escapeHtml(msg)}</div>
-            ${isCliMissing ? `
-              <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;">
-                <button class="error-action-btn" onclick="vscodeOpenCliSettings()">⚙ Set tealkit.cliPath</button>
-                <button class="error-action-btn" onclick="vscodeRestartAgent()">🔄 Retry</button>
-              </div>` : ''}
-            ${isAuthError ? `<button class="error-action-btn" onclick="window.switchTab('llms')">⚙ Open LLM Settings to configure API Key</button>` : ''}
+            ${actionButtonsHtml}
           </div>
         `;
         errBubble.innerHTML += errorHtml;
+        if (ev.checkpoint && ev.checkpoint.turnId && activeEngine !== 'claude') {
+          const cpTurnId = String(ev.checkpoint.turnId);
+          const cpFiles = Array.isArray(ev.checkpoint.files) ? ev.checkpoint.files.length : 0;
+          const userMsgEl = Array.from(messagesContainer.querySelectorAll('.message.user')).find(
+            (el) => el.dataset.turnId === cpTurnId
+          );
+          const uFooter = userMsgEl?.querySelector('.msg-footer');
+          if (uFooter && !uFooter.querySelector('.msg-rewind-btn')) {
+            const rwBtn = document.createElement('button');
+            rwBtn.className = 'msg-copy-btn msg-rewind-btn';
+            rwBtn.title = cpFiles > 0
+              ? `Rewind conversation and restore ${cpFiles} file(s) modified in this turn`
+              : 'Rewind conversation back to before this turn';
+            rwBtn.innerHTML = `<span>↩ Rewind${cpFiles > 0 ? ` (${cpFiles})` : ''}</span>`;
+            rwBtn.addEventListener('click', (e) => {
+              e.stopPropagation();
+              vscode.postMessage({ type: 'rewind_turn', turnId: cpTurnId });
+            });
+            uFooter.appendChild(rwBtn);
+          }
+        }
+        currentAssistantBubble = null;
         scrollToBottom();
         break;
       }
@@ -3047,6 +3995,27 @@ system_prompt: |
               });
               footer.appendChild(contBtn);
             }
+          }
+        }
+        if (ev.checkpoint && ev.checkpoint.turnId && activeEngine !== 'claude') {
+          const cpTurnId = String(ev.checkpoint.turnId);
+          const cpFiles = Array.isArray(ev.checkpoint.files) ? ev.checkpoint.files.length : 0;
+          const userMsgEl = Array.from(messagesContainer.querySelectorAll('.message.user')).find(
+            (el) => el.dataset.turnId === cpTurnId
+          );
+          const uFooter = userMsgEl?.querySelector('.msg-footer');
+          if (uFooter && !uFooter.querySelector('.msg-rewind-btn')) {
+            const rwBtn = document.createElement('button');
+            rwBtn.className = 'msg-copy-btn msg-rewind-btn';
+            rwBtn.title = cpFiles > 0
+              ? `Rewind conversation and restore ${cpFiles} file(s) modified in this turn`
+              : 'Rewind conversation back to before this turn';
+            rwBtn.innerHTML = `<span>↩ Rewind${cpFiles > 0 ? ` (${cpFiles})` : ''}</span>`;
+            rwBtn.addEventListener('click', (e) => {
+              e.stopPropagation();
+              vscode.postMessage({ type: 'rewind_turn', turnId: cpTurnId });
+            });
+            uFooter.appendChild(rwBtn);
           }
         }
         currentAssistantBubble = null;
@@ -3183,14 +4152,184 @@ system_prompt: |
     scrollToBottom();
   }
 
-  function renderPermissionCard(req) {
+  function renderAskUserQuestionCard(req, reqId, paramsObj) {
+    const questions = Array.isArray(paramsObj.questions) ? paramsObj.questions : [];
     const card = document.createElement('div');
-    card.className = 'approval-card';
+    card.className = 'approval-card ask-question-card';
+
+    let bodyHtml = '';
+    questions.forEach((q, qIdx) => {
+      const qText = String(q.question || '');
+      const header = q.header ? `<span class="ask-q-header">${escapeHtml(q.header)}</span>` : '';
+      const isMulti = !!q.multiSelect;
+      const inputType = isMulti ? 'checkbox' : 'radio';
+      const opts = Array.isArray(q.options) ? q.options : [];
+      const optsHtml = opts.map((opt, oIdx) => {
+        const label = String(opt.label || opt.value || '');
+        const desc = opt.description ? `<div class="ask-opt-desc">${escapeHtml(opt.description)}</div>` : '';
+        const checked = !isMulti && oIdx === 0 ? 'checked' : '';
+        return `
+          <label class="ask-opt-row">
+            <input type="${inputType}" name="ask-${escapeHtml(reqId)}-${qIdx}" value="${escapeHtml(label)}" ${checked} />
+            <div class="ask-opt-text">
+              <div class="ask-opt-label">${escapeHtml(label)}</div>
+              ${desc}
+            </div>
+          </label>
+        `;
+      }).join('');
+
+      bodyHtml += `
+        <div class="ask-q-block" data-qidx="${qIdx}">
+          <div class="ask-q-title">${header}<span>${escapeHtml(qText)}</span></div>
+          <div class="ask-opts-list">${optsHtml}</div>
+          <input type="text" class="ask-other-input" data-qidx="${qIdx}" placeholder="Or type a custom answer (optional)..." />
+        </div>
+      `;
+    });
+
+    card.innerHTML = `
+      <div class="approval-header">
+        <span class="approval-icon">❓</span>
+        <span class="approval-title">${activeEngine === 'claude' ? 'Claude Question' : 'TealKit Question'}</span>
+        <span class="approval-risk risk-read">INPUT</span>
+      </div>
+      <div class="approval-body ask-q-body">${bodyHtml}</div>
+      <div class="approval-actions">
+        <button type="button" class="btn-approve" id="ask-submit-${escapeHtml(reqId)}">✓ Submit Answers</button>
+        <button type="button" class="btn-reject" id="ask-cancel-${escapeHtml(reqId)}">✕ Dismiss (Answer in Chat)</button>
+      </div>
+    `;
+    messagesContainer.appendChild(card);
+    currentAssistantBubble = null;
+    scrollToBottom();
+
+    const submitBtn = document.getElementById(`ask-submit-${reqId}`);
+    if (submitBtn) {
+      submitBtn.addEventListener('click', () => {
+        const answers = {};
+        const summaryLines = [];
+        questions.forEach((q, qIdx) => {
+          const qText = String(q.question || '');
+          const otherInput = card.querySelector(`.ask-other-input[data-qidx="${qIdx}"]`);
+          const customVal = otherInput ? otherInput.value.trim() : '';
+          let answerVal = customVal;
+          if (!answerVal) {
+            const checkedEls = Array.from(card.querySelectorAll(`input[name="ask-${reqId}-${qIdx}"]:checked`));
+            answerVal = checkedEls.map((el) => el.value).join(', ');
+          }
+          if (!answerVal && Array.isArray(q.options) && q.options[0]) {
+            answerVal = String(q.options[0].label || '');
+          }
+          answers[qText] = answerVal;
+          summaryLines.push(`${q.header || `Q${qIdx + 1}`}: ${answerVal}`);
+        });
+
+        const updatedInput = { ...paramsObj, answers };
+        vscode.postMessage({
+          type: 'permission_response',
+          id: reqId,
+          approved: true,
+          tool: 'AskUserQuestion',
+          updatedInput,
+        });
+        card.innerHTML = `
+          <div class="approval-header">
+            <span class="approval-icon">✓</span>
+            <span class="approval-title">Answered Claude Question</span>
+          </div>
+          <div class="approval-body" style="font-size: 11.5px; color: var(--vscode-descriptionForeground);">
+            ${summaryLines.map((l) => `<div>• ${escapeHtml(l)}</div>`).join('')}
+          </div>
+        `;
+        if (isGenerating && document.querySelectorAll('.approval-card .btn-approve').length === 0) {
+          updateActivityStep('Submitted answer — Claude continuing...', { waitingApproval: false });
+        }
+      });
+    }
+
+    const cancelBtnEl = document.getElementById(`ask-cancel-${reqId}`);
+    if (cancelBtnEl) {
+      cancelBtnEl.addEventListener('click', () => {
+        vscode.postMessage({
+          type: 'permission_response',
+          id: reqId,
+          approved: false,
+          tool: 'AskUserQuestion',
+        });
+        card.remove();
+        if (isGenerating && document.querySelectorAll('.approval-card .btn-approve').length === 0) {
+          updateActivityStep('Dismissed question — resuming...', { waitingApproval: false });
+        }
+      });
+    }
+  }
+
+  function renderIdeDiffApprovalCard(ev) {
+    const diffId = String(ev.diffId || `d_${Date.now()}`);
+    const existing = document.getElementById(`ide-diff-${diffId}`);
+    if (existing) existing.remove();
+    const card = document.createElement('div');
+    card.className = 'approval-card ide-diff-card';
+    card.id = `ide-diff-${diffId}`;
+    const fileLabel = ev.tabName || ev.filePath || 'Proposed Edit';
+    card.innerHTML = `
+      <div class="approval-header">
+        <span class="approval-icon">🔀</span>
+        <span class="approval-title">Review Native IDE Diff</span>
+        <span class="approval-risk risk-write">DIFF</span>
+      </div>
+      <div class="approval-body">
+        <div class="approval-row"><strong>File:</strong> <code>${escapeHtml(fileLabel)}</code></div>
+        <div style="font-size: 11px; color: var(--vscode-descriptionForeground);">Inspect the side-by-side diff in your IDE editor, then accept or reject the edit below.</div>
+      </div>
+      <div class="approval-actions">
+        <button type="button" class="btn-approve" id="ide-diff-accept-${escapeHtml(diffId)}">✓ Accept &amp; Save</button>
+        <button type="button" class="btn-reject" id="ide-diff-reject-${escapeHtml(diffId)}">✕ Reject Diff</button>
+      </div>
+    `;
+    messagesContainer.appendChild(card);
+    currentAssistantBubble = null;
+    scrollToBottom();
+
+    const acceptBtn = document.getElementById(`ide-diff-accept-${diffId}`);
+    if (acceptBtn) {
+      acceptBtn.addEventListener('click', () => {
+        vscode.postMessage({ type: 'ide_diff_decision', diffId, accepted: true });
+        card.remove();
+        if (isGenerating) updateActivityStep('Accepted diff — Claude continuing...', { waitingApproval: false });
+      });
+    }
+    const rejectBtn = document.getElementById(`ide-diff-reject-${diffId}`);
+    if (rejectBtn) {
+      rejectBtn.addEventListener('click', () => {
+        vscode.postMessage({ type: 'ide_diff_decision', diffId, accepted: false });
+        card.remove();
+        if (isGenerating) updateActivityStep('Rejected diff — Claude continuing...', { waitingApproval: false });
+      });
+    }
+  }
+
+  function renderPermissionCard(req) {
     const reqId = req.requestId || req.id;
     const toolName = req.tool || req.toolName || 'tool';
     const paramsObj = (req.parameters && typeof req.parameters === 'object') ? req.parameters : {};
+
+    if (toolName === 'AskUserQuestion' && Array.isArray(paramsObj.questions) && paramsObj.questions.length > 0) {
+      renderAskUserQuestionCard(req, reqId, paramsObj);
+      return;
+    }
+
+    const card = document.createElement('div');
+    card.className = 'approval-card';
     const paramsStr = typeof req.parameters === 'object' ? JSON.stringify(req.parameters, null, 2) : String(req.parameters || '{}');
-    const isFileWrite = toolName === 'fs_write_file' || toolName === 'fs_replace_text' || !!req.diff;
+    const isFileWrite =
+      toolName === 'fs_write_file' ||
+      toolName === 'fs_replace_text' ||
+      toolName === 'Edit' ||
+      toolName === 'Write' ||
+      toolName === 'MultiEdit' ||
+      !!req.diff;
     const diffTargetPath = (req.diff && req.diff.path) || paramsObj.path || paramsObj.file_path || '';
     card.innerHTML = `
       <div class="approval-header">

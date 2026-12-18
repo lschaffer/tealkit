@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
 import * as os from 'os';
-import { TealKitAgentProcess } from './agentProcess';
+import { AgentBackendManager } from './agentBackend';
 import { TealKitChatViewProvider } from './chatViewProvider';
 
 export class TealKitConfigWatcher {
@@ -9,7 +9,7 @@ export class TealKitConfigWatcher {
 
   constructor(
     private readonly workspaceRoot: string,
-    private readonly agent: TealKitAgentProcess,
+    private readonly agent: AgentBackendManager,
     private readonly chatProvider?: TealKitChatViewProvider
   ) {
     this.setupWatchers();

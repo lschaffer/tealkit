@@ -20,13 +20,13 @@ namespace TealKit.VisualStudio.Services
     public sealed class WebViewMessageRouter
     {
         private static readonly HttpClient _http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
-        private readonly AgentProcessManager _agent;
+        private readonly AgentBackendManager _agent;
         private readonly VsIdeBridge _ide;
         private readonly YamlConfigService _yaml;
         private readonly Action<object> _postToWebView;
 
         public WebViewMessageRouter(
-            AgentProcessManager agent,
+            AgentBackendManager agent,
             VsIdeBridge ide,
             YamlConfigService yaml,
             Action<object> postToWebView)
@@ -117,6 +117,10 @@ namespace TealKit.VisualStudio.Services
             {
                 case "ready_request":
                 {
+                    var engineState = await _agent.GetEngineStatePayloadAsync();
+                    engineState["type"] = "engine_state";
+                    _postToWebView(engineState);
+
                     PushAllConfigs();
 
                     if (!_agent.IsRunning)
@@ -134,8 +138,8 @@ namespace TealKit.VisualStudio.Services
                                 ["event"] = (JObject)_agent.LastReadyEvent.DeepClone()
                             });
                         }
-                        _agent.SendCommand(new { action = "get_status" });
-                        _agent.SendCommand(new { action = "list_models" });
+                        _agent.GetStatus();
+                        _agent.ListModels();
                         _agent.SendCommand(new { action = "list_skills" });
                         _agent.SendCommand(new { action = "get_session_history" });
                         _agent.SendCommand(new { action = "list_sessions" });
@@ -143,46 +147,189 @@ namespace TealKit.VisualStudio.Services
                     break;
                 }
 
-                case "prompt":
-                    _agent.SendCommand(new
+                case "switch_engine":
+                {
+                    var target = message.Value<string>("engine") ?? "tealkit";
+                    var ws = await _ide.GetWorkspaceDirectoryAsync();
+                    var state = await _agent.SwitchEngineAsync(target, ws);
+                    state["type"] = "engine_state";
+                    _postToWebView(state);
+                    break;
+                }
+
+                case "set_effort":
+                    _agent.SetEffort(message.Value<string>("effort") ?? string.Empty);
+                    break;
+
+                case "save_claude_settings":
+                {
+                    var dirs = (message["additionalDirs"] as JArray)?
+                        .Select(t => (t.Value<string>() ?? string.Empty).Trim())
+                        .Where(s => !string.IsNullOrEmpty(s))
+                        .ToList();
+                    var state = await _agent.SaveClaudeSettingsAsync(
+                        message.Value<string>("cliPath") ?? string.Empty,
+                        message.Value<string>("permissionMode") ?? "default",
+                        message.Value<string>("effort") ?? string.Empty,
+                        dirs,
+                        message.Value<bool?>("shareTealKitMcp"));
+                    var stateMsg = (JObject)state.DeepClone();
+                    stateMsg["type"] = "engine_state";
+                    _postToWebView(stateMsg);
+                    var savedMsg = (JObject)state.DeepClone();
+                    savedMsg["type"] = "claude_settings_saved";
+                    _postToWebView(savedMsg);
+                    break;
+                }
+
+                case "get_claude_rules":
+                {
+                    var ws = !string.IsNullOrWhiteSpace(_agent.WorkspaceDir) ? _agent.WorkspaceDir : await _ide.GetWorkspaceDirectoryAsync();
+                    var payload = LoadClaudePermissionRules(ws);
+                    payload["type"] = "claude_rules_data";
+                    _postToWebView(payload);
+                    break;
+                }
+
+                case "save_claude_rules":
+                {
+                    var ws = !string.IsNullOrWhiteSpace(_agent.WorkspaceDir) ? _agent.WorkspaceDir : await _ide.GetWorkspaceDirectoryAsync();
+                    var allow = (message["allow"] as JArray)?.Select(t => t.Value<string>() ?? string.Empty).ToList() ?? new List<string>();
+                    var ask = (message["ask"] as JArray)?.Select(t => t.Value<string>() ?? string.Empty).ToList() ?? new List<string>();
+                    var deny = (message["deny"] as JArray)?.Select(t => t.Value<string>() ?? string.Empty).ToList() ?? new List<string>();
+                    var saved = SaveClaudePermissionRules(ws, allow, ask, deny);
+                    saved["type"] = "claude_rules_data";
+                    saved["savedAt"] = DateTime.Now.ToLongTimeString();
+                    _postToWebView(saved);
+                    break;
+                }
+
+                case "open_claude_local_settings":
+                {
+                    var ws = !string.IsNullOrWhiteSpace(_agent.WorkspaceDir) ? _agent.WorkspaceDir : await _ide.GetWorkspaceDirectoryAsync();
+                    var localDir = Path.Combine(ws, ".claude");
+                    var localFile = Path.Combine(localDir, "settings.local.json");
+                    Directory.CreateDirectory(localDir);
+                    if (!File.Exists(localFile))
                     {
-                        action = "prompt",
-                        text = message.Value<string>("text") ?? string.Empty,
-                        prompt = message.Value<string>("text") ?? string.Empty,
-                        images = message["images"],
-                        attachments = message["attachments"],
-                        contextFiles = message["contextFiles"]
-                    });
+                        File.WriteAllText(localFile, "{\n  \"permissions\": {\n    \"allow\": [],\n    \"ask\": [],\n    \"deny\": []\n  }\n}\n");
+                    }
+                    await _ide.OpenFileAsync(localFile);
+                    break;
+                }
+
+                case "open_claude_md":
+                {
+                    var ws = !string.IsNullOrWhiteSpace(_agent.WorkspaceDir) ? _agent.WorkspaceDir : await _ide.GetWorkspaceDirectoryAsync();
+                    var claudeMd = Path.Combine(ws, "CLAUDE.md");
+                    if (!File.Exists(claudeMd))
+                    {
+                        File.WriteAllText(claudeMd, "# Project Guidelines for Claude Code\n\n- Build & test commands:\n- Architecture notes:\n");
+                    }
+                    await _ide.OpenFileAsync(claudeMd);
+                    break;
+                }
+
+                case "open_claude_settings_file":
+                {
+                    var claudeDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude");
+                    var settingsFile = Path.Combine(claudeDir, "settings.json");
+                    Directory.CreateDirectory(claudeDir);
+                    if (!File.Exists(settingsFile)) File.WriteAllText(settingsFile, "{}\n");
+                    await _ide.OpenFileAsync(settingsFile);
+                    break;
+                }
+
+                case "claude_auth_login":
+                {
+                    try
+                    {
+                        var bin = _agent.ResolveClaudeCliPath();
+                        var cmdText = !string.IsNullOrEmpty(bin)
+                            ? $"& '{bin!.Replace("'", "''")}' auth login; Write-Host ''; Write-Host 'Done! You can close this window and click Reconnect in TealKit Coder.' -ForegroundColor Green"
+                            : "claude auth login; Write-Host ''; Write-Host 'Done! You can close this window and click Reconnect in TealKit Coder.' -ForegroundColor Green";
+                        Process.Start(new ProcessStartInfo
+                        {
+                            FileName = "powershell.exe",
+                            Arguments = $"-NoExit -Command \"{cmdText.Replace("\"", "\\\"")}\"",
+                            UseShellExecute = true
+                        });
+                    }
+                    catch (Exception ex)
+                    {
+                        _postToWebView(new JObject
+                        {
+                            ["type"] = "agent_event",
+                            ["event"] = new JObject
+                            {
+                                ["event"] = "error",
+                                ["engine"] = "claude",
+                                ["message"] = $"Could not open terminal for 'claude auth login': {ex.Message}. Please run `claude auth login` manually in PowerShell."
+                            }
+                        });
+                    }
+                    break;
+                }
+
+                case "prompt":
+                    _agent.SendPrompt(
+                        message.Value<string>("text") ?? string.Empty,
+                        message["images"],
+                        message["attachments"],
+                        message["contextFiles"]);
                     break;
 
                 case "cancel":
-                    _agent.SendCommand(new { action = "cancel" });
+                    _agent.Cancel();
                     break;
 
                 case "clear":
                 case "clear_session":
                 case "new_session":
-                    _agent.SendCommand(new { action = "clear_session" });
+                    _agent.ClearSession();
                     break;
 
                 case "set_mode":
-                    _agent.SendCommand(new { action = "set_mode", mode = message.Value<string>("mode") ?? "code" });
+                    _agent.SetMode(message.Value<string>("mode") ?? "code");
                     break;
 
                 case "set_model":
-                    _agent.SendCommand(new { action = "set_model", model = message.Value<string>("model") ?? string.Empty });
+                    _agent.SetModel(message.Value<string>("model") ?? string.Empty);
                     break;
 
                 case "permission_response":
-                    _agent.SendCommand(new
+                    _agent.RespondPermission(
+                        message.Value<string>("id") ?? string.Empty,
+                        message.Value<bool?>("approved") ?? false,
+                        message.Value<bool?>("always") ?? false,
+                        message.Value<string>("tool"),
+                        message.Value<string>("risk"),
+                        message["updatedInput"]);
+                    break;
+
+                case "ide_diff_decision":
+                {
+                    var diffId = message.Value<string>("diffId") ?? string.Empty;
+                    var accepted = message.Value<bool?>("accepted") ?? false;
+                    if (!string.IsNullOrEmpty(diffId))
                     {
-                        action = "permission_response",
-                        id = message.Value<string>("id"),
-                        approved = message.Value<bool?>("approved") ?? false,
-                        always = message.Value<bool?>("always") ?? false,
-                        tool = message.Value<string>("tool"),
-                        risk = message.Value<string>("risk")
-                    });
+                        _agent.ResolveIdeDiffDecision(diffId, accepted);
+                    }
+                    break;
+                }
+
+                case "rewind_turn":
+                {
+                    var turnId = message.Value<string>("turnId") ?? string.Empty;
+                    if (!string.IsNullOrEmpty(turnId))
+                    {
+                        _agent.SendCommand(new { action = "rewind_turn", turnId });
+                    }
+                    break;
+                }
+
+                case "list_checkpoints":
+                    _agent.SendCommand(new { action = "list_checkpoints" });
                     break;
 
                 case "restart_agent":
@@ -194,7 +341,7 @@ namespace TealKit.VisualStudio.Services
                 }
 
                 case "list_sessions":
-                    _agent.SendCommand(new { action = "list_sessions" });
+                    _agent.ListSessions();
                     break;
 
                 case "get_session_history":
@@ -202,11 +349,11 @@ namespace TealKit.VisualStudio.Services
                     break;
 
                 case "load_session":
-                    _agent.SendCommand(new { action = "load_session", path = message.Value<string>("path") });
+                    _agent.LoadSession(message.Value<string>("path") ?? string.Empty);
                     break;
 
                 case "delete_session":
-                    _agent.SendCommand(new { action = "delete_session", path = message.Value<string>("path") });
+                    _agent.DeleteSession(message.Value<string>("path") ?? string.Empty);
                     break;
 
                 case "archive_memory":
@@ -441,6 +588,8 @@ namespace TealKit.VisualStudio.Services
                 {
                     var cfg = _yaml.LoadCliConfig(_agent.WorkspaceDir);
                     cfg["type"] = "cli_config_data";
+                    cfg["workspaceDir"] = _agent.WorkspaceDir ?? string.Empty;
+                    cfg["gitBashDetected"] = YamlConfigService.DetectGitBashOnWindows() != null;
                     _postToWebView(cfg);
                     break;
                 }
@@ -458,6 +607,7 @@ namespace TealKit.VisualStudio.Services
                                 action = "set_permissions",
                                 autoApproveRead = perms.Value<bool?>("autoApproveRead") ?? true,
                                 autoApproveWrite = perms.Value<bool?>("autoApproveWrite") ?? false,
+                                autoApproveDelete = perms.Value<bool?>("autoApproveDelete") ?? false,
                                 autoApproveExecute = perms.Value<bool?>("autoApproveExecute") ?? false,
                                 autoApproveNetwork = perms.Value<bool?>("autoApproveNetwork") ?? false
                             });
@@ -466,10 +616,31 @@ namespace TealKit.VisualStudio.Services
                         {
                             var reloaded = _yaml.LoadCliConfig(_agent.WorkspaceDir);
                             reloaded["type"] = "cli_config_data";
+                            reloaded["workspaceDir"] = _agent.WorkspaceDir ?? string.Empty;
+                            reloaded["gitBashDetected"] = YamlConfigService.DetectGitBashOnWindows() != null;
                             reloaded["savedAt"] = DateTime.Now.ToString("HH:mm:ss");
                             _postToWebView(reloaded);
                         }
                         _postToWebView(new { type = "cli_config_saved", success = true });
+                    }
+                    break;
+                }
+
+                case "pick_folder":
+                {
+                    var initialPath = message.Value<string>("initialPath");
+                    var target = message.Value<string>("target") ?? "allowed_folder";
+                    var picked = await _ide.PickFolderAsync(
+                        string.IsNullOrWhiteSpace(initialPath) ? _agent.WorkspaceDir : initialPath,
+                        target == "temp_dir" ? "Select Temporary / Scratch Directory" : "Select Allowed Workspace Folder");
+                    if (!string.IsNullOrWhiteSpace(picked))
+                    {
+                        _postToWebView(new
+                        {
+                            type = "folder_picked",
+                            target,
+                            path = picked
+                        });
                     }
                     break;
                 }
@@ -541,14 +712,80 @@ namespace TealKit.VisualStudio.Services
 
                 case "review_diff":
                 {
-                    var rawPath = message.Value<string>("path") ?? string.Empty;
+                    var parameters = message["parameters"] as JObject;
+                    var rawPath = message.Value<string>("path")
+                        ?? parameters?.Value<string>("path")
+                        ?? parameters?.Value<string>("file_path")
+                        ?? string.Empty;
                     var fullPath = Path.IsPathRooted(rawPath)
                         ? rawPath
                         : Path.Combine(_agent.WorkspaceDir, rawPath);
                     var proposed = message.Value<string>("modified")
-                        ?? message.Value<string>("content")
-                        ?? string.Empty;
-                    await _ide.OpenDiffAsync(fullPath, proposed, $"TealKit Diff: {Path.GetFileName(fullPath)}");
+                        ?? message.Value<string>("content");
+
+                    if (proposed == null && parameters != null)
+                    {
+                        var toolName = message.Value<string>("tool") ?? string.Empty;
+                        var original = File.Exists(fullPath) ? File.ReadAllText(fullPath) : string.Empty;
+                        if (toolName == "fs_write_file" || toolName == "Write" || parameters["content"] != null)
+                        {
+                            proposed = parameters.Value<string>("content") ?? string.Empty;
+                        }
+                        else if (toolName == "fs_replace_text" || toolName == "Edit")
+                        {
+                            var target = parameters.Value<string>("target")
+                                ?? parameters.Value<string>("old_string")
+                                ?? parameters.Value<string>("old_text")
+                                ?? parameters.Value<string>("search");
+                            var replacement = parameters.Value<string>("replacement")
+                                ?? parameters.Value<string>("new_string")
+                                ?? parameters.Value<string>("new_text")
+                                ?? parameters.Value<string>("replace");
+                            if (!string.IsNullOrEmpty(target) && replacement != null)
+                            {
+                                var replaceAll = parameters.Value<bool?>("replace_all") == true;
+                                if (replaceAll)
+                                {
+                                    proposed = original.Replace(target!, replacement);
+                                }
+                                else
+                                {
+                                    var idx = original.IndexOf(target!, StringComparison.Ordinal);
+                                    proposed = idx >= 0
+                                        ? original.Substring(0, idx) + replacement + original.Substring(idx + target!.Length)
+                                        : original;
+                                }
+                            }
+                            else
+                            {
+                                proposed = original;
+                            }
+                        }
+                        else if (toolName == "MultiEdit" && parameters["edits"] is JArray editsArr)
+                        {
+                            var acc = original;
+                            foreach (var ed in editsArr.OfType<JObject>())
+                            {
+                                var oldStr = ed.Value<string>("old_string");
+                                var newStr = ed.Value<string>("new_string");
+                                if (!string.IsNullOrEmpty(oldStr) && newStr != null)
+                                {
+                                    if (ed.Value<bool?>("replace_all") == true)
+                                    {
+                                        acc = acc.Replace(oldStr!, newStr);
+                                    }
+                                    else
+                                    {
+                                        var idx = acc.IndexOf(oldStr!, StringComparison.Ordinal);
+                                        if (idx >= 0) acc = acc.Substring(0, idx) + newStr + acc.Substring(idx + oldStr!.Length);
+                                    }
+                                }
+                            }
+                            proposed = acc;
+                        }
+                    }
+
+                    await _ide.OpenDiffAsync(fullPath, proposed ?? string.Empty, $"TealKit Diff: {Path.GetFileName(fullPath)}");
                     break;
                 }
 
@@ -977,6 +1214,81 @@ namespace TealKit.VisualStudio.Services
                     ["error"] = ex.Message
                 };
             }
+        }
+
+        private static JObject LoadClaudePermissionRules(string workspaceDir)
+        {
+            var filePath = Path.Combine(workspaceDir, ".claude", "settings.local.json");
+            var allow = new JArray();
+            var ask = new JArray();
+            var deny = new JArray();
+            try
+            {
+                if (File.Exists(filePath))
+                {
+                    var parsed = JObject.Parse(File.ReadAllText(filePath));
+                    if (parsed["permissions"] is JObject perms)
+                    {
+                        if (perms["allow"] is JArray a) foreach (var x in a) if (!string.IsNullOrWhiteSpace(x?.ToString())) allow.Add(x!.ToString());
+                        if (perms["ask"] is JArray k) foreach (var x in k) if (!string.IsNullOrWhiteSpace(x?.ToString())) ask.Add(x!.ToString());
+                        if (perms["deny"] is JArray d) foreach (var x in d) if (!string.IsNullOrWhiteSpace(x?.ToString())) deny.Add(x!.ToString());
+                    }
+                }
+            }
+            catch { }
+
+            return new JObject
+            {
+                ["filePath"] = filePath,
+                ["allow"] = allow,
+                ["ask"] = ask,
+                ["deny"] = deny
+            };
+        }
+
+        private static JObject SaveClaudePermissionRules(string workspaceDir, List<string> allowList, List<string> askList, List<string> denyList)
+        {
+            var dir = Path.Combine(workspaceDir, ".claude");
+            var filePath = Path.Combine(dir, "settings.local.json");
+            JObject existing;
+            try
+            {
+                existing = File.Exists(filePath) ? JObject.Parse(File.ReadAllText(filePath)) : new JObject();
+            }
+            catch
+            {
+                existing = new JObject();
+            }
+
+            JArray Clean(List<string> items) => new JArray(
+                items.Select(s => (s ?? string.Empty).Trim())
+                    .Where(s => !string.IsNullOrEmpty(s))
+                    .Distinct(StringComparer.Ordinal));
+
+            var allow = Clean(allowList);
+            var ask = Clean(askList);
+            var deny = Clean(denyList);
+
+            var perms = existing["permissions"] as JObject ?? new JObject();
+            perms["allow"] = allow;
+            perms["ask"] = ask;
+            perms["deny"] = deny;
+            existing["permissions"] = perms;
+
+            try
+            {
+                Directory.CreateDirectory(dir);
+                File.WriteAllText(filePath, existing.ToString(Formatting.Indented) + "\n", new UTF8Encoding(false));
+            }
+            catch { }
+
+            return new JObject
+            {
+                ["filePath"] = filePath,
+                ["allow"] = allow,
+                ["ask"] = ask,
+                ["deny"] = deny
+            };
         }
     }
 }

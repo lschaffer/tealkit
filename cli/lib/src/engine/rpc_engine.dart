@@ -21,7 +21,9 @@ import 'package:tealkit_api/tealkit_api.dart'
         ChatRole,
         MessageType,
         MessageAttachment;
+import '../engine/ask_user_question_tool.dart';
 import '../engine/builtin_mcp_servers.dart';
+import '../engine/checkpoint_manager.dart';
 import '../engine/cli_attachment_helper.dart';
 import '../engine/embedded/cli_embedded_llm_adapter.dart';
 import '../engine/embedded/cli_embedded_model_manager.dart';
@@ -54,6 +56,7 @@ class TealKitRpcEngine {
   McpAgentEngine? _activeEngine;
   bool _isTurnActive = false;
   final Map<String, Completer<bool>> _pendingPermissions = {};
+  final Map<String, Completer<Map<String, String>?>> _pendingQuestions = {};
   final Map<
     String,
     ({String rawTool, String effectiveTool, ToolRiskLevel risk})
@@ -61,6 +64,10 @@ class TealKitRpcEngine {
   _pendingPermissionMeta = {};
   final Set<String> _alwaysApprovedTools = {};
   final Set<String> _attachedSkills = {};
+  final List<AllowedFolder> _extraWorkspaceDirs = [];
+  late final TurnCheckpointManager _checkpoints = TurnCheckpointManager(
+    workspaceDir: workspaceDir,
+  );
   int _sessionTurnCounter = 0;
   String _activeSessionId = 'session_${DateTime.now().millisecondsSinceEpoch}';
   DateTime _activeSessionCreatedAt = DateTime.now();
@@ -102,6 +109,12 @@ class TealKitRpcEngine {
     }
     _pendingPermissions.clear();
     _pendingPermissionMeta.clear();
+    for (final qCompleter in _pendingQuestions.values) {
+      if (!qCompleter.isCompleted) {
+        qCompleter.complete(null);
+      }
+    }
+    _pendingQuestions.clear();
   }
 
   bool _isRagConfigured(CliConfig cfg) {
@@ -280,6 +293,11 @@ class TealKitRpcEngine {
 
     // 2. Initialize native tools bound to the workspace directory
     final builtinTools = BuiltinMcpServers.createAll();
+    if (cliConfig.tempDir.trim().isNotEmpty) {
+      try {
+        Directory(cliConfig.tempDir.trim()).createSync(recursive: true);
+      } catch (_) {}
+    }
     final allDartTools = [
       ...CodingTools.createAll(
         workingDirectory: workspaceDir,
@@ -426,6 +444,11 @@ class TealKitRpcEngine {
                   t.shell = cliConfig.terminalShell;
                 }
               }
+              if (cliConfig.tempDir.trim().isNotEmpty) {
+                try {
+                  Directory(cliConfig.tempDir.trim()).createSync(recursive: true);
+                } catch (_) {}
+              }
               if (currentMode == CodingMode.rag &&
                   !_isRagConfigured(cliConfig)) {
                 currentMode = CodingMode.code;
@@ -437,6 +460,11 @@ class TealKitRpcEngine {
                 'enablePlanning': cliConfig.enablePlanning,
                 'compactTools': cliConfig.compactTools,
                 'terminalShell': cliConfig.terminalShell,
+                'tempDir': cliConfig.tempDir,
+                'outsideWorkspaceAccess': cliConfig.outsideWorkspaceAccess,
+                'allowedFolders': cliConfig.allowedFolders.map((f) => f.toMap()).toList(),
+                'permissionRules': cliConfig.permissionRules.toMap(),
+                'hooks': cliConfig.hooks.toMap(),
                 'ragConfigured': _isRagConfigured(cliConfig),
                 'mode': currentMode.name,
               });
@@ -996,6 +1024,26 @@ class TealKitRpcEngine {
                 ?.toString();
             final allowed =
                 (request['allowed'] ?? request['approved']) as bool? ?? false;
+            if (permReqId != null && _pendingQuestions.containsKey(permReqId)) {
+              final qCompleter = _pendingQuestions.remove(permReqId)!;
+              if (!allowed) {
+                if (!qCompleter.isCompleted) qCompleter.complete(null);
+              } else {
+                final updatedInput = request['updatedInput'];
+                final rawAnswers = (updatedInput is Map &&
+                        updatedInput['answers'] is Map)
+                    ? updatedInput['answers'] as Map
+                    : (request['answers'] is Map ? request['answers'] as Map : null);
+                final answers = <String, String>{};
+                if (rawAnswers != null) {
+                  rawAnswers.forEach((k, v) {
+                    answers[k.toString()] = v?.toString() ?? '';
+                  });
+                }
+                if (!qCompleter.isCompleted) qCompleter.complete(answers);
+              }
+              break;
+            }
             final always = request['always'] as bool? ?? false;
             final meta = permReqId != null
                 ? _pendingPermissionMeta[permReqId]
@@ -1068,15 +1116,92 @@ class TealKitRpcEngine {
             }
 
           case 'set_permissions':
+            final autoRead = request['autoApproveRead'] as bool?;
             final autoWrite = request['autoApproveWrite'] as bool?;
+            final autoDelete = request['autoApproveDelete'] as bool?;
             final autoExec = request['autoApproveExecute'] as bool?;
+            final autoNet = request['autoApproveNetwork'] as bool?;
+            if (autoRead != null) permissions.autoApproveRead = autoRead;
             if (autoWrite != null) permissions.autoApproveWrite = autoWrite;
+            if (autoDelete != null) permissions.autoApproveDelete = autoDelete;
             if (autoExec != null) permissions.autoApproveExecute = autoExec;
+            if (autoNet != null) permissions.autoApproveNetwork = autoNet;
             permissions.save();
             _sendEvent('permissions_updated', {
               'id': ?requestId,
+              'autoApproveRead': permissions.autoApproveRead,
               'autoApproveWrite': permissions.autoApproveWrite,
+              'autoApproveDelete': permissions.autoApproveDelete,
               'autoApproveExecute': permissions.autoApproveExecute,
+              'autoApproveNetwork': permissions.autoApproveNetwork,
+            });
+
+          case 'set_extra_workspace_dirs':
+            final rawDirs = request['dirs'];
+            _extraWorkspaceDirs.clear();
+            if (rawDirs is List) {
+              for (final d in rawDirs) {
+                final s = d?.toString().trim() ?? '';
+                if (s.isNotEmpty) {
+                  _extraWorkspaceDirs.add(AllowedFolder(path: s, allowWrite: true));
+                }
+              }
+            }
+            _sendEvent('extra_workspace_dirs_updated', {
+              'id': ?requestId,
+              'dirs': _extraWorkspaceDirs.map((f) => f.path).toList(),
+            });
+
+          case 'list_checkpoints':
+            _sendEvent('checkpoints_list', {
+              'id': ?requestId,
+              'checkpoints': _checkpoints.listCheckpoints().map((c) => c.toJson()).toList(),
+            });
+
+          case 'rewind_turn':
+            final targetTurnId = request['turnId']?.toString().trim() ?? '';
+            if (targetTurnId.isEmpty) {
+              _sendEvent('error', {
+                'id': ?requestId,
+                'message': 'rewind_turn requires a non-empty turnId',
+              });
+              break;
+            }
+            if (_isTurnActive) {
+              _cancelPendingPermissions();
+              _activeEngine?.cancel('code_agent');
+              await Future.delayed(const Duration(milliseconds: 100));
+            }
+            final rewindRes = _checkpoints.rewindToTurn(targetTurnId);
+            if (rewindRes == null) {
+              _sendEvent('error', {
+                'id': ?requestId,
+                'message': 'Checkpoint not found for turn: $targetTurnId',
+              });
+              break;
+            }
+            final targetHistoryLen = rewindRes.historyIndex.clamp(0, history.length);
+            if (targetHistoryLen < history.length) {
+              history.removeRange(targetHistoryLen, history.length);
+            }
+            if (autoSaveSession || cliConfig.autoSaveSession || saveSessionPath != null) {
+              try {
+                await _autoSaveActiveSession(
+                  workspaceDir: workspaceDir,
+                  history: history,
+                  activeLlmName: activeLlmName,
+                  activeLlmConfig: activeLlmConfig,
+                  maxSessionFiles: cliConfig.maxSessionFiles,
+                );
+              } catch (_) {}
+            }
+            _sendEvent('turn_rewound', {
+              'id': ?requestId,
+              ...rewindRes.toJson(),
+              'messages': _serializeHistoryForUi(history),
+            });
+            _sendEvent('checkpoints_list', {
+              'checkpoints': _checkpoints.listCheckpoints().map((c) => c.toJson()).toList(),
             });
 
           case 'cancel':
@@ -1090,6 +1215,7 @@ class TealKitRpcEngine {
           case 'clear_session':
           case 'new_session':
             history.clear();
+            _checkpoints.clearAll();
             _activeSessionId =
                 'session_${DateTime.now().millisecondsSinceEpoch}';
             _activeSessionCreatedAt = DateTime.now();
@@ -1779,6 +1905,7 @@ class TealKitRpcEngine {
       mode: currentMode,
       workspaceDir: workspaceDir,
       userInstructions: combinedInstructions,
+      cliConfig: cliConfig,
     );
 
     final initialTurnMessages = <ChatMessage>[...history];
@@ -1835,6 +1962,32 @@ class TealKitRpcEngine {
     }
     effectiveDartTools.add(activateTool);
     effectiveDartTools.add(deactivateTool);
+    effectiveDartTools.add(
+      AskUserQuestionTool(
+        onAsk: (questions) async {
+          final qReqId =
+              'ask_${DateTime.now().millisecondsSinceEpoch}_${questions.length}';
+          final completer = Completer<Map<String, String>?>();
+          _pendingQuestions[qReqId] = completer;
+          _sendEvent('permission_request', {
+            'requestId': qReqId,
+            'id': qReqId,
+            'tool': 'AskUserQuestion',
+            'toolName': 'AskUserQuestion',
+            'rawTool': 'ask_user_question',
+            'parameters': {'questions': questions},
+            'risk': 'read',
+          });
+          return await completer.future;
+        },
+      ),
+    );
+
+    _checkpoints.beginTurn(
+      turnId: turnId,
+      historyIndexBeforeTurn: history.length,
+      promptText: promptText,
+    );
 
     final agent = Agent(
       key: 'code_agent',
@@ -2004,6 +2157,31 @@ class TealKitRpcEngine {
                   'output': result,
                 });
 
+                // Fire PostToolUse lifecycle hooks if configured
+                if (cliConfig.hooks.postToolUse.isNotEmpty) {
+                  final hookTarget = AllowedFolder.extractPathFromArguments(
+                    toolName,
+                    parameters,
+                  );
+                  unawaited(
+                    LifecycleHooksRunner.runHooks(
+                      eventName: 'PostToolUse',
+                      hooks: cliConfig.hooks.postToolUse,
+                      toolName: toolName,
+                      parameters: parameters,
+                      workspaceDir: workspaceDir,
+                      targetPath: hookTarget,
+                    ).then((res) {
+                      if (res.output.trim().isNotEmpty) {
+                        _sendEvent('log', {
+                          'id': turnId,
+                          'message': '🪝 PostToolUse ($toolName): ${res.output.trim()}',
+                        });
+                      }
+                    }).catchError((_) {}),
+                  );
+                }
+
                 // Detect and emit diff events for file modifications
                 if (toolName == 'fs_replace_text' ||
                     toolName == 'fs_write_file') {
@@ -2165,25 +2343,116 @@ class TealKitRpcEngine {
               final effectiveRisk = resolved.risk;
               final effectiveParams = resolved.effectiveParams;
 
+              // Enforce Allowed Workspace Folders (+ IDE multi-root folders), Temp Dir & Outside-Workspace policy
+              final targetPath = AllowedFolder.extractPathFromArguments(
+                effectiveTool,
+                effectiveParams,
+              );
+              final isWriteOp = AllowedFolder.isWriteTool(effectiveTool) ||
+                  effectiveRisk == ToolRiskLevel.write ||
+                  effectiveRisk == ToolRiskLevel.delete;
+              final combinedAllowedFolders = <AllowedFolder>[
+                ...cliConfig.allowedFolders,
+                ..._extraWorkspaceDirs,
+              ];
+              bool forceAskOutside = false;
+              if (targetPath != null && targetPath.isNotEmpty) {
+                final accessErr = AllowedFolder.validateAccess(
+                  targetPath: targetPath,
+                  allowedFolders: combinedAllowedFolders,
+                  fallbackWorkspaceDir: workspaceDir,
+                  isWrite: isWriteOp,
+                  tempDir: cliConfig.tempDir,
+                );
+                if (accessErr != null) {
+                  final isReadOnlyWriteDeny = accessErr.contains('Write Permission Denied');
+                  final isStrictDeny = isReadOnlyWriteDeny ||
+                      cliConfig.allowedFolders.isNotEmpty ||
+                      cliConfig.outsideWorkspaceAccess == 'deny';
+                  if (isStrictDeny) {
+                    _sendEvent('log', {'id': turnId, 'message': accessErr});
+                    return false;
+                  }
+                  if (cliConfig.outsideWorkspaceAccess != 'allow') {
+                    forceAskOutside = true;
+                  }
+                }
+              }
+
+              // Granular per-command / per-path permission rules (deny > ask > allow)
+              final ruleMatch = cliConfig.permissionRules.evaluate(
+                effectiveTool,
+                effectiveParams,
+              );
+              if (ruleMatch != null &&
+                  ruleMatch.decision == PermissionRuleDecision.deny) {
+                _sendEvent('log', {
+                  'id': turnId,
+                  'message':
+                      '🚫 Blocked $effectiveTool by deny rule: ${ruleMatch.matchedRule}',
+                });
+                return false;
+              }
+              final forceAskByRule =
+                  ruleMatch?.decision == PermissionRuleDecision.ask;
+              final allowByRule =
+                  ruleMatch?.decision == PermissionRuleDecision.allow;
+
               // Always capture pre-write snapshot (and proposed diff preview) before execution
               final diffPreview = buildWriteDiffPreview(
                 effectiveTool,
                 effectiveParams,
               );
 
-              if (_alwaysApprovedTools.contains(toolName) ||
-                  _alwaysApprovedTools.contains(effectiveTool)) {
+              Future<bool> finalizeApproval(bool approved) async {
+                if (!approved) return false;
+                if (cliConfig.hooks.preToolUse.isNotEmpty) {
+                  final hookRes = await LifecycleHooksRunner.runHooks(
+                    eventName: 'PreToolUse',
+                    hooks: cliConfig.hooks.preToolUse,
+                    toolName: effectiveTool,
+                    parameters: effectiveParams,
+                    workspaceDir: workspaceDir,
+                    targetPath: targetPath,
+                  );
+                  if (hookRes.output.trim().isNotEmpty) {
+                    _sendEvent('log', {
+                      'id': turnId,
+                      'message': hookRes.blocked
+                          ? '🪝 PreToolUse hook BLOCKED $effectiveTool: ${hookRes.output.trim()}'
+                          : '🪝 PreToolUse ($effectiveTool): ${hookRes.output.trim()}',
+                    });
+                  }
+                  if (hookRes.blocked) return false;
+                }
+                if (isWriteOp && targetPath != null && targetPath.isNotEmpty) {
+                  _checkpoints.snapshotFileBeforeEdit(turnId, targetPath);
+                }
                 return true;
               }
 
-              final autoApproved = switch (effectiveRisk) {
-                ToolRiskLevel.read => permissions.autoApproveRead,
-                ToolRiskLevel.write => permissions.autoApproveWrite,
-                ToolRiskLevel.delete => permissions.autoApproveDelete,
-                ToolRiskLevel.execute => permissions.autoApproveExecute,
-                ToolRiskLevel.network => permissions.autoApproveNetwork,
-              };
-              if (autoApproved) return true;
+              if (effectiveTool == 'ask_user_question') {
+                return true;
+              }
+
+              if (!forceAskOutside &&
+                  !forceAskByRule &&
+                  (allowByRule ||
+                      _alwaysApprovedTools.contains(toolName) ||
+                      _alwaysApprovedTools.contains(effectiveTool))) {
+                return await finalizeApproval(true);
+              }
+
+              final autoApproved = !forceAskOutside &&
+                  !forceAskByRule &&
+                  switch (effectiveRisk) {
+                    ToolRiskLevel.read => permissions.autoApproveRead,
+                    ToolRiskLevel.write => permissions.autoApproveWrite,
+                    ToolRiskLevel.delete => permissions.autoApproveDelete,
+                    ToolRiskLevel.execute => permissions.autoApproveExecute,
+                    ToolRiskLevel.network => permissions.autoApproveNetwork,
+                  };
+              if (autoApproved) return await finalizeApproval(true);
 
               final permReqId =
                   'perm_${DateTime.now().millisecondsSinceEpoch}_$effectiveTool';
@@ -2204,7 +2473,8 @@ class TealKitRpcEngine {
                 'risk': effectiveRisk.name,
                 'diff': ?diffPreview,
               });
-              return await completer.future;
+              final userApproved = await completer.future;
+              return await finalizeApproval(userApproved);
             },
       );
 
@@ -2229,9 +2499,12 @@ class TealKitRpcEngine {
         rates: resolvedRates,
       );
 
+      final finalizedCheckpoint = _checkpoints.finalizeTurn(turnId);
       _sendEvent('done', {
         'id': turnId,
         'response': finalResponse,
+        if (finalizedCheckpoint != null)
+          'checkpoint': finalizedCheckpoint.toJson(),
         'usage': {
           'promptTokens': usageTracker.promptTokens,
           'completionTokens': usageTracker.completionTokens,
@@ -2732,42 +3005,87 @@ class TealKitRpcEngine {
         File(customInstructionsPath!).existsSync()) {
       return File(customInstructionsPath!).readAsStringSync().trim();
     }
-    for (final filename in ['tealkit_agent.md', 'AGENTS.md', 'CLAUDE.md']) {
-      final file = File(p.join(workspaceDir, filename));
+    final candidates = [
+      p.join(workspaceDir, 'tealkit_agent.md'),
+      p.join(workspaceDir, 'AGENTS.md'),
+      p.join(workspaceDir, 'CLAUDE.md'),
+      p.join(workspaceDir, '.tealkit', 'AGENTS.md'),
+      p.join(workspaceDir, '.claude', 'CLAUDE.md'),
+    ];
+    final seen = <String>{};
+    final parts = <String>[];
+    for (final filePath in candidates) {
+      final norm = p.normalize(filePath).toLowerCase();
+      if (!seen.add(norm)) continue;
+      final file = File(filePath);
       if (file.existsSync()) {
-        return file.readAsStringSync().trim();
+        try {
+          final text = file.readAsStringSync().trim();
+          if (text.isNotEmpty) {
+            final label = p.relative(filePath, from: workspaceDir);
+            parts.add('### Instructions from $label\n$text');
+          }
+        } catch (_) {}
       }
     }
-    return '';
+    return parts.join('\n\n');
   }
 
   String _buildSystemPrompt({
     required CodingMode mode,
     required String workspaceDir,
     required String userInstructions,
+    CliConfig? cliConfig,
   }) {
     final buffer = StringBuffer();
     final isWin = Platform.isWindows;
     final os = Platform.operatingSystem;
+    final activeShell = (cliConfig?.terminalShell ?? CliConfig.defaultTerminalShellForPlatform()).toLowerCase();
+    final isPosixShell = activeShell.contains('bash') || activeShell == 'zsh' || activeShell == 'sh';
     final osEnv = isWin
-        ? 'HOST ENVIRONMENT: Windows (${Platform.operatingSystemVersion})\n'
-              '- Shell commands run under Windows (cmd.exe / PowerShell).\n'
-              '- NEVER execute Linux/POSIX-specific utilities such as `head`, `tail`, `cat`, `grep`, `ls`, `export`, or bash pipe filters.\n'
-              '- Always use native tool arguments (e.g. `git log -n 20` or `git status --short`) or built-in file tools (`fs_read_file`, `fs_find`).'
+        ? (isPosixShell
+            ? 'HOST ENVIRONMENT: Windows (${Platform.operatingSystemVersion})\n'
+                  '- Active `terminal_exec` shell: Git Bash (`$activeShell`). Standard POSIX bash commands (`ls`, `grep`, `head`, `tail`, `&&`, pipes) and Windows CLI tools (`dotnet`, `git`, `dart`, `npm`, `cargo`) are both supported.\n'
+                  '- Prefer built-in file tools (`fs_read_file`, `fs_find`, `fs_grep`, `fs_replace_text`) for codebase navigation and edits.'
+            : 'HOST ENVIRONMENT: Windows (${Platform.operatingSystemVersion})\n'
+                  '- Active `terminal_exec` shell: $activeShell (Windows cmd.exe / PowerShell).\n'
+                  '- NEVER execute Linux/POSIX-specific utilities such as `head`, `tail`, `cat`, `grep`, `ls`, `export`, or bash pipe filters.\n'
+                  '- Always use native tool arguments (e.g. `git log -n 20` or `git status --short`) or built-in file tools (`fs_read_file`, `fs_find`).')
         : 'HOST ENVIRONMENT: $os (${Platform.operatingSystemVersion})\n'
-              '- Shell commands run under POSIX shell (/bin/sh).';
+              '- Shell commands run under POSIX shell ($activeShell).';
+
+    final scratchDir = cliConfig?.tempDir.trim() ?? CliConfig.defaultTempDirForPlatform();
+    final allowedFoldersSection = StringBuffer();
+    if (scratchDir.isNotEmpty) {
+      allowedFoldersSection.writeln(
+        'Temporary / Scratch Directory (Outside Git, Read & Write): $scratchDir\n'
+        '- ALWAYS write temporary scripts, debug logs, test dumps, and scratch artifacts inside `$scratchDir` so the project Git working tree stays clean.',
+      );
+    }
+    final extraFolders = <AllowedFolder>[
+      ...(cliConfig?.allowedFolders ?? const <AllowedFolder>[]),
+      ..._extraWorkspaceDirs,
+    ];
+    if (extraFolders.isNotEmpty) {
+      allowedFoldersSection.writeln('Additional Allowed Workspace Folders:');
+      for (final f in extraFolders) {
+        allowedFoldersSection.writeln('  - ${f.path} (${f.allowWrite ? "Read/Write" : "Read-Only"})');
+      }
+    }
 
     buffer.writeln('''
 You are an expert autonomous software engineer and coding assistant inside the TealKit CLI environment.
 Working Directory: $workspaceDir
 $osEnv
+${allowedFoldersSection.toString().trimRight()}
 
 Operating Principles:
 1. EXPLORE FIRST: Discover project files, frameworks, build systems, and versions using `fs_find` and `fs_read_file`.
 2. RESEARCH & WEB SEARCH: When needing documentation, latest library APIs, or troubleshooting errors, use the built-in `web_search` tool (powered by web_search.yaml / DuckDuckGo).
 3. SURGICAL EDITS: When modifying existing files, use `fs_replace_text` with unique context blocks instead of rewriting full files whenever possible. Use `fs_write_file` to create new files.
 4. VERIFY WITH TERMINAL: After code changes, execute build and test commands (e.g. `dotnet build`, `dart test`, `npm test`) using `terminal_exec`. Respect host OS commands!
-5. FORMATTING: Use clean markdown, diff blocks, and concise technical explanations.
+5. CLARIFYING QUESTIONS: When requirements or design choices are ambiguous, call `ask_user_question` with 1–4 concise multiple-choice questions instead of writing a wall of text.
+6. FORMATTING: Use clean markdown, diff blocks, and concise technical explanations.
 ''');
 
     switch (mode) {

@@ -342,6 +342,11 @@ Commands:
 
     // workspaceDir already initialized from flags or current directory
     final permissions = ToolPermissionSettings.load();
+    final cliConfig = CliConfig.load();
+    final progressiveArg = argResults?['progressive-tools'] as String?;
+    if (progressiveArg != null && progressiveArg.isNotEmpty) {
+      cliConfig.progressiveTools = progressiveArg;
+    }
 
     // Load workspace custom instructions (tealkit_agent.md, AGENTS.md, or specified)
     String userInstructions = _loadWorkspaceInstructions(
@@ -351,8 +356,16 @@ Commands:
 
     // 1. Initialize Native Coding Tools & Built-in TealKit Tools (web_search, mermaid, toolbox, ssh)
     final builtinTools = BuiltinMcpServers.createAll();
+    if (cliConfig.tempDir.trim().isNotEmpty) {
+      try {
+        Directory(cliConfig.tempDir.trim()).createSync(recursive: true);
+      } catch (_) {}
+    }
     final allDartTools = [
-      ...CodingTools.createAll(workingDirectory: workspaceDir),
+      ...CodingTools.createAll(
+        workingDirectory: workspaceDir,
+        shell: cliConfig.terminalShell,
+      ),
       ...builtinTools,
     ];
     final dartTools = List<McpLocalTool>.from(allDartTools);
@@ -432,11 +445,6 @@ Commands:
       }
     }
 
-    final cliConfig = CliConfig.load();
-    final progressiveArg = argResults?['progressive-tools'] as String?;
-    if (progressiveArg != null && progressiveArg.isNotEmpty) {
-      cliConfig.progressiveTools = progressiveArg;
-    }
     final initialToolCount = dartTools.length + mcpTools.length;
     final initialProgressiveActive = cliConfig.isProgressiveToolsActive(
       totalTools: initialToolCount,
@@ -911,7 +919,10 @@ Commands:
             // Rebuild native coding tools bound to reset workspace
             dartTools.clear();
             dartTools.addAll(
-              CodingTools.createAll(workingDirectory: workspaceDir),
+              CodingTools.createAll(
+                workingDirectory: workspaceDir,
+                shell: cliConfig.terminalShell,
+              ),
             );
             final builtinGroups = <String, List<McpLocalTool>>{
               'web_search': [BuiltinMcpServers.createWebSearchTool()],
@@ -977,7 +988,10 @@ Commands:
             // Rebind native coding tools to new base workspace directory
             dartTools.clear();
             dartTools.addAll(
-              CodingTools.createAll(workingDirectory: workspaceDir),
+              CodingTools.createAll(
+                workingDirectory: workspaceDir,
+                shell: cliConfig.terminalShell,
+              ),
             );
             final builtinGroups = <String, List<McpLocalTool>>{
               'web_search': [BuiltinMcpServers.createWebSearchTool()],
@@ -1491,7 +1505,10 @@ Commands:
                 // Recompute dartTools
                 dartTools.clear();
                 dartTools.addAll(
-                  CodingTools.createAll(workingDirectory: workspaceDir),
+                  CodingTools.createAll(
+                    workingDirectory: workspaceDir,
+                    shell: cliConfig.terminalShell,
+                  ),
                 );
                 for (final bEntry in builtinGroups.entries) {
                   final bFilter = activeFilters[bEntry.key.toLowerCase()];
@@ -1599,7 +1616,10 @@ Commands:
                 activeFilters.remove(entry.key.toLowerCase());
                 dartTools.clear();
                 dartTools.addAll(
-                  CodingTools.createAll(workingDirectory: workspaceDir),
+                  CodingTools.createAll(
+                    workingDirectory: workspaceDir,
+                    shell: cliConfig.terminalShell,
+                  ),
                 );
                 for (final bEntry in builtinGroups.entries) {
                   final bFilter = activeFilters[bEntry.key.toLowerCase()];
@@ -2188,6 +2208,7 @@ Commands:
           mode: currentMode,
           workspaceDir: workspaceDir,
           userInstructions: userInstructions,
+          cliConfig: cliConfig,
         );
 
         final cliMaxToolIterations = int.tryParse(
@@ -2290,6 +2311,28 @@ Commands:
                   result: result,
                   compact: compactMode,
                 );
+                if (cliConfig.hooks.postToolUse.isNotEmpty) {
+                  final hookTarget = AllowedFolder.extractPathFromArguments(
+                    toolName,
+                    parameters,
+                  );
+                  LifecycleHooksRunner.runHooks(
+                    eventName: 'PostToolUse',
+                    hooks: cliConfig.hooks.postToolUse,
+                    toolName: toolName,
+                    parameters: parameters,
+                    workspaceDir: workspaceDir,
+                    targetPath: hookTarget,
+                  ).then((res) {
+                    if (res.output.trim().isNotEmpty) {
+                      stdout.writeln(
+                        TerminalPrinter.dim(
+                          '🪝 PostToolUse ($toolName): ${res.output.trim()}',
+                        ),
+                      );
+                    }
+                  }).catchError((_) {});
+                }
                 spinner.start('Thinking...');
               case AgentAssistantResultEvent(:final response):
                 spinner.clear();
@@ -2478,15 +2521,97 @@ Commands:
                       }
                     }
 
-                    final autoApproved = switch (riskLevel) {
-                      ToolRiskLevel.read => permissions.autoApproveRead,
-                      ToolRiskLevel.write => permissions.autoApproveWrite,
-                      ToolRiskLevel.delete => permissions.autoApproveDelete,
-                      ToolRiskLevel.execute => permissions.autoApproveExecute,
-                      ToolRiskLevel.network => permissions.autoApproveNetwork,
-                    };
+                    final targetPath = AllowedFolder.extractPathFromArguments(
+                      toolName,
+                      parameters,
+                    );
+                    bool forceAskOutside = false;
+                    if (targetPath != null && targetPath.isNotEmpty) {
+                      final isWriteOp = AllowedFolder.isWriteTool(toolName) ||
+                          riskLevel == ToolRiskLevel.write ||
+                          riskLevel == ToolRiskLevel.delete;
+                      final accessErr = AllowedFolder.validateAccess(
+                        targetPath: targetPath,
+                        allowedFolders: cliConfig.allowedFolders,
+                        fallbackWorkspaceDir: workspaceDir,
+                        isWrite: isWriteOp,
+                        tempDir: cliConfig.tempDir,
+                      );
+                      if (accessErr != null) {
+                        final isStrictDeny = accessErr.contains('Write Permission Denied') ||
+                            cliConfig.allowedFolders.isNotEmpty ||
+                            cliConfig.outsideWorkspaceAccess == 'deny';
+                        if (isStrictDeny) {
+                          spinner.clear();
+                          stdout.writeln(TerminalPrinter.red(accessErr));
+                          return false;
+                        }
+                        if (cliConfig.outsideWorkspaceAccess != 'allow') {
+                          forceAskOutside = true;
+                        }
+                      }
+                    }
+
+                    final ruleMatch = cliConfig.permissionRules.evaluate(
+                      toolName,
+                      parameters,
+                    );
+                    if (ruleMatch != null &&
+                        ruleMatch.decision == PermissionRuleDecision.deny) {
+                      spinner.clear();
+                      stdout.writeln(
+                        TerminalPrinter.red(
+                          '🚫 Blocked $toolName by deny rule: ${ruleMatch.matchedRule}',
+                        ),
+                      );
+                      return false;
+                    }
+                    final forceAskByRule =
+                        ruleMatch?.decision == PermissionRuleDecision.ask;
+                    final allowByRule =
+                        ruleMatch?.decision == PermissionRuleDecision.allow;
+
+                    Future<bool> runPreHooksIfApproved(bool approved) async {
+                      if (!approved) return false;
+                      if (cliConfig.hooks.preToolUse.isNotEmpty) {
+                        final hookRes = await LifecycleHooksRunner.runHooks(
+                          eventName: 'PreToolUse',
+                          hooks: cliConfig.hooks.preToolUse,
+                          toolName: toolName,
+                          parameters: parameters,
+                          workspaceDir: workspaceDir,
+                          targetPath: targetPath,
+                        );
+                        if (hookRes.output.trim().isNotEmpty) {
+                          spinner.clear();
+                          stdout.writeln(
+                            hookRes.blocked
+                                ? TerminalPrinter.red(
+                                    '🪝 PreToolUse blocked $toolName: ${hookRes.output.trim()}',
+                                  )
+                                : TerminalPrinter.dim(
+                                    '🪝 PreToolUse ($toolName): ${hookRes.output.trim()}',
+                                  ),
+                          );
+                        }
+                        if (hookRes.blocked) return false;
+                      }
+                      return true;
+                    }
+
+                    final autoApproved = !forceAskOutside &&
+                        !forceAskByRule &&
+                        (allowByRule ||
+                            switch (riskLevel) {
+                              ToolRiskLevel.read => permissions.autoApproveRead,
+                              ToolRiskLevel.write => permissions.autoApproveWrite,
+                              ToolRiskLevel.delete => permissions.autoApproveDelete,
+                              ToolRiskLevel.execute => permissions.autoApproveExecute,
+                              ToolRiskLevel.network => permissions.autoApproveNetwork,
+                            });
 
                     if (autoApproved) {
+                      if (!await runPreHooksIfApproved(true)) return false;
                       spinner.update('Executing tool $toolName...');
                       return true;
                     }
@@ -2673,22 +2798,46 @@ Commands:
     required CodingMode mode,
     required String workspaceDir,
     required String userInstructions,
+    CliConfig? cliConfig,
   }) {
     final buffer = StringBuffer();
     final isWin = Platform.isWindows;
     final os = Platform.operatingSystem;
+    final activeShell = (cliConfig?.terminalShell ?? CliConfig.defaultTerminalShellForPlatform()).toLowerCase();
+    final isPosixShell = activeShell.contains('bash') || activeShell == 'zsh' || activeShell == 'sh';
     final osEnv = isWin
-        ? 'HOST ENVIRONMENT: Windows (${Platform.operatingSystemVersion})\n'
-              '- Shell commands run under Windows (cmd.exe / PowerShell).\n'
-              '- NEVER execute Linux/POSIX-specific utilities such as `head`, `tail`, `cat`, `grep`, `ls`, `export`, or bash pipe filters.\n'
-              '- Always use native tool arguments (e.g. `git log -n 20` or `git status --short`) or built-in file tools (`fs_read_file`, `fs_find`).'
+        ? (isPosixShell
+            ? 'HOST ENVIRONMENT: Windows (${Platform.operatingSystemVersion})\n'
+                  '- Active `terminal_exec` shell: Git Bash (`$activeShell`). Standard POSIX bash commands (`ls`, `grep`, `head`, `tail`, `&&`, pipes) and Windows CLI tools (`dotnet`, `git`, `dart`, `npm`, `cargo`) are both supported.\n'
+                  '- Prefer built-in file tools (`fs_read_file`, `fs_find`, `fs_grep`, `fs_replace_text`) for codebase navigation and edits.'
+            : 'HOST ENVIRONMENT: Windows (${Platform.operatingSystemVersion})\n'
+                  '- Active `terminal_exec` shell: $activeShell (Windows cmd.exe / PowerShell).\n'
+                  '- NEVER execute Linux/POSIX-specific utilities such as `head`, `tail`, `cat`, `grep`, `ls`, `export`, or bash pipe filters.\n'
+                  '- Always use native tool arguments (e.g. `git log -n 20` or `git status --short`) or built-in file tools (`fs_read_file`, `fs_find`).')
         : 'HOST ENVIRONMENT: $os (${Platform.operatingSystemVersion})\n'
-              '- Shell commands run under POSIX shell (/bin/sh).';
+              '- Shell commands run under POSIX shell ($activeShell).';
+
+    final scratchDir = cliConfig?.tempDir.trim() ?? CliConfig.defaultTempDirForPlatform();
+    final allowedFoldersSection = StringBuffer();
+    if (scratchDir.isNotEmpty) {
+      allowedFoldersSection.writeln(
+        'Temporary / Scratch Directory (Outside Git, Read & Write): $scratchDir\n'
+        '- ALWAYS write temporary scripts, debug logs, test dumps, and scratch artifacts inside `$scratchDir` so the project Git working tree stays clean.',
+      );
+    }
+    final extraFolders = cliConfig?.allowedFolders ?? const <AllowedFolder>[];
+    if (extraFolders.isNotEmpty) {
+      allowedFoldersSection.writeln('Additional Allowed Workspace Folders:');
+      for (final f in extraFolders) {
+        allowedFoldersSection.writeln('  - ${f.path} (${f.allowWrite ? "Read/Write" : "Read-Only"})');
+      }
+    }
 
     buffer.writeln('''
 You are an expert autonomous software engineer and coding assistant inside the TealKit CLI environment.
 Working Directory: $workspaceDir
 $osEnv
+${allowedFoldersSection.toString().trimRight()}
 
 Operating Principles:
 1. EXPLORE FIRST: Discover project files, frameworks, build systems, and versions using `fs_find` and `fs_read_file`.

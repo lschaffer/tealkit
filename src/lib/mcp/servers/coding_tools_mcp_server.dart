@@ -14,9 +14,15 @@ class CodingToolsMcpServer extends InternalMcpServer {
   }
 
   void _refreshTools() {
+    final settings = CodingSettingsService.instance;
+    if (settings.tempDir.trim().isNotEmpty) {
+      try {
+        Directory(settings.tempDir.trim()).createSync(recursive: true);
+      } catch (_) {}
+    }
     _tools = CodingTools.createAll(
       workingDirectory: _workspaceDirectory,
-      shell: CodingSettingsService.instance.terminalShell,
+      shell: settings.terminalShell,
     );
   }
 
@@ -48,18 +54,41 @@ class CodingToolsMcpServer extends InternalMcpServer {
 
   @override
   String get defaultSystemPrompt {
+    final settings = CodingSettingsService.instance;
     final isWin = Platform.isWindows;
     final os = Platform.operatingSystem;
+    final shellLower = settings.terminalShell.toLowerCase();
+    final isGitBash =
+        isWin && (shellLower == 'git-bash' || shellLower.contains('bash'));
     final osNotice = isWin
-        ? 'HOST OS: Windows (${Platform.operatingSystemVersion}). '
-          'Terminal commands executed via terminal_exec run under Windows CMD / PowerShell. '
-          'DO NOT use Linux/POSIX commands (e.g. "head", "tail", "cat", "grep", "ls", "export", or bash pipelines). '
-          'Use native CLI flags (e.g. "git log -n 20") or pure-Dart filesystem tools (fs_read_file, fs_find).'
+        ? (isGitBash
+              ? 'HOST OS: Windows (${Platform.operatingSystemVersion}). '
+                'Terminal commands executed via terminal_exec run under Git Bash (POSIX bash on Windows). '
+                'Standard POSIX commands (grep, find, head, tail, awk, sed, pipelines) are available.'
+              : 'HOST OS: Windows (${Platform.operatingSystemVersion}). '
+                'Terminal commands executed via terminal_exec run under Windows CMD / PowerShell. '
+                'DO NOT use Linux/POSIX commands (e.g. "head", "tail", "cat", "grep", "ls", "export", or bash pipelines). '
+                'Use native CLI flags (e.g. "git log -n 20") or pure-Dart filesystem tools (fs_read_file, fs_find).')
         : 'HOST OS: $os (${Platform.operatingSystemVersion}). Terminal commands execute in standard POSIX shell.';
+    final extraLines = StringBuffer();
+    if (settings.tempDir.trim().isNotEmpty) {
+      extraLines.writeln(
+        'SCRATCH / TEMP DIRECTORY (outside Git, Read & Write): ${settings.tempDir.trim()} — place temporary scripts and logs here.',
+      );
+    }
+    if (settings.allowedFolders.isNotEmpty) {
+      extraLines.writeln('ADDITIONAL ALLOWED FOLDERS:');
+      for (final f in settings.allowedFolders) {
+        extraLines.writeln(
+          '- ${f.path} (${f.allowWrite ? "Read & Write" : "Read-Only"})',
+        );
+      }
+    }
     return 'You are a desktop Coding Agent. You have full access to workspace file management '
         '(find, read, write, edit, replace) and terminal execution tools. '
         'Always verify file paths and inspect existing code before making changes.\n'
-        '$osNotice';
+        '$osNotice'
+        '${extraLines.isNotEmpty ? '\n$extraLines' : ''}';
   }
 
   @override

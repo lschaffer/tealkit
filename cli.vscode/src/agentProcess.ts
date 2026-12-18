@@ -287,7 +287,7 @@ export class TealKitAgentProcess extends EventEmitter {
     this.sendCommand('set_model', { model, profile: model });
   }
 
-  public respondPermission(id: string, approved: boolean, always: boolean = false, tool?: string, risk?: string): void {
+  public respondPermission(id: string, approved: boolean, always: boolean = false, tool?: string, risk?: string, updatedInput?: any): void {
     this.sendCommand('permission_response', {
       id,
       requestId: id,
@@ -296,7 +296,20 @@ export class TealKitAgentProcess extends EventEmitter {
       always,
       tool,
       risk,
+      ...(updatedInput !== undefined ? { updatedInput } : {}),
     });
+  }
+
+  public setExtraWorkspaceDirs(dirs: string[]): void {
+    this.sendCommand('set_extra_workspace_dirs', { dirs });
+  }
+
+  public rewindTurn(turnId: string): void {
+    this.sendCommand('rewind_turn', { turnId });
+  }
+
+  public listCheckpoints(): void {
+    this.sendCommand('list_checkpoints');
   }
 
   public getStatus(): void {

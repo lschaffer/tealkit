@@ -3,7 +3,8 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as vscode from 'vscode';
 import * as path from 'path';
-import { TealKitAgentProcess, RpcEvent } from './agentProcess';
+import { RpcEvent } from './agentProcess';
+import { AgentBackendManager } from './agentBackend';
 import { TealKitDiffManager } from './diffManager';
 import {
   TealKitYamlConfigManager,
@@ -21,7 +22,7 @@ export class TealKitChatViewProvider implements vscode.WebviewViewProvider {
 
   constructor(
     private readonly _extensionUri: vscode.Uri,
-    private readonly _agent: TealKitAgentProcess
+    private readonly _agent: AgentBackendManager
   ) {
     this.registerAgentListeners();
   }
@@ -122,8 +123,158 @@ export class TealKitChatViewProvider implements vscode.WebviewViewProvider {
         case 'set_model':
           this._agent.setModel(message.model);
           break;
+        case 'set_effort': {
+          const effort = String(message.effort ?? '');
+          this._agent.setEffort(effort);
+          await vscode.workspace.getConfiguration('tealkit').update(
+            'claudeEffort',
+            effort,
+            vscode.ConfigurationTarget.Global
+          );
+          break;
+        }
+        case 'switch_engine': {
+          const targetEngine = message.engine === 'claude' ? 'claude' : 'tealkit';
+          this._agent.switchEngine(targetEngine);
+          await vscode.workspace.getConfiguration('tealkit').update(
+            'defaultEngine',
+            targetEngine,
+            vscode.ConfigurationTarget.Global
+          );
+          const state = await this._agent.getEngineStatePayload();
+          this._view?.webview.postMessage({ type: 'engine_state', ...state });
+          break;
+        }
+        case 'save_claude_settings': {
+          const cfg = vscode.workspace.getConfiguration('tealkit');
+          const cliPath = String(message.cliPath ?? '').trim();
+          const permissionMode = String(message.permissionMode || 'default');
+          const effort = String(message.effort ?? '');
+          const additionalDirs: string[] = Array.isArray(message.additionalDirs)
+            ? message.additionalDirs.map((d: any) => String(d || '').trim()).filter(Boolean)
+            : [];
+          const shareTealKitMcp = !!message.shareTealKitMcp;
+          await cfg.update('claudeCliPath', cliPath, vscode.ConfigurationTarget.Global);
+          await cfg.update('claudePermissionMode', permissionMode, vscode.ConfigurationTarget.Global);
+          await cfg.update('claudeEffort', effort, vscode.ConfigurationTarget.Global);
+          await cfg.update('claudeAdditionalDirs', additionalDirs, vscode.ConfigurationTarget.Global);
+          await cfg.update('claudeShareMcpServers', shareTealKitMcp, vscode.ConfigurationTarget.Global);
+          this._agent.updateClaudeConfig({ cliPath, permissionMode, effort, additionalDirs, shareTealKitMcp });
+          const state = await this._agent.getEngineStatePayload();
+          this._view?.webview.postMessage({ type: 'engine_state', ...state });
+          this._view?.webview.postMessage({ type: 'claude_settings_saved', ...state });
+          break;
+        }
+        case 'get_claude_rules': {
+          const wsRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath || process.cwd();
+          const rules = this.loadClaudePermissionRules(wsRoot);
+          this._view?.webview.postMessage({ type: 'claude_rules_data', ...rules });
+          break;
+        }
+        case 'save_claude_rules': {
+          const wsRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath || process.cwd();
+          const saved = this.saveClaudePermissionRules(wsRoot, {
+            allow: Array.isArray(message.allow) ? message.allow : [],
+            ask: Array.isArray(message.ask) ? message.ask : [],
+            deny: Array.isArray(message.deny) ? message.deny : [],
+          });
+          this._view?.webview.postMessage({ type: 'claude_rules_data', ...saved, savedAt: new Date().toLocaleTimeString() });
+          break;
+        }
+        case 'open_claude_local_settings': {
+          const wsRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath || process.cwd();
+          const localDir = path.join(wsRoot, '.claude');
+          const localFile = path.join(localDir, 'settings.local.json');
+          try {
+            if (!fs.existsSync(localDir)) fs.mkdirSync(localDir, { recursive: true });
+            if (!fs.existsSync(localFile)) fs.writeFileSync(localFile, JSON.stringify({ permissions: { allow: [], ask: [], deny: [] } }, null, 2) + '\n', 'utf-8');
+            const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(localFile));
+            await vscode.window.showTextDocument(doc);
+          } catch (e: any) {
+            vscode.window.showErrorMessage(`Could not open .claude/settings.local.json: ${e.message}`);
+          }
+          break;
+        }
+        case 'open_claude_md': {
+          const wsRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath || process.cwd();
+          const claudeMd = path.join(wsRoot, 'CLAUDE.md');
+          try {
+            if (!fs.existsSync(claudeMd)) {
+              fs.writeFileSync(claudeMd, '# Project Guidelines for Claude Code\n\n- Build & test commands:\n- Architecture notes:\n', 'utf-8');
+            }
+            const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(claudeMd));
+            await vscode.window.showTextDocument(doc);
+          } catch (e: any) {
+            vscode.window.showErrorMessage(`Could not open CLAUDE.md: ${e.message}`);
+          }
+          break;
+        }
+        case 'open_claude_settings_file': {
+          const claudeDir = path.join(os.homedir(), '.claude');
+          const settingsFile = path.join(claudeDir, 'settings.json');
+          try {
+            if (!fs.existsSync(claudeDir)) fs.mkdirSync(claudeDir, { recursive: true });
+            if (!fs.existsSync(settingsFile)) fs.writeFileSync(settingsFile, '{}\n', 'utf-8');
+            const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(settingsFile));
+            await vscode.window.showTextDocument(doc);
+          } catch (e: any) {
+            vscode.window.showErrorMessage(`Could not open ~/.claude/settings.json: ${e.message}`);
+          }
+          break;
+        }
+        case 'claude_auth_login': {
+          const info = this._agent.getClaudeInfo();
+          if (process.platform === 'win32') {
+            const escaped = (info.path || 'claude').replace(/'/g, "''");
+            const psCmd = info.path
+              ? `& '${escaped}' auth login`
+              : 'claude auth login';
+            const term = vscode.window.createTerminal({
+              name: 'Claude Code Login',
+              shellPath: 'powershell.exe',
+              shellArgs: ['-NoExit', '-Command', psCmd],
+            });
+            term.show(true);
+          } else {
+            const term = vscode.window.createTerminal({ name: 'Claude Code Login' });
+            term.show(true);
+            const cmd = info.path ? `"${info.path}" auth login` : 'claude auth login';
+            term.sendText(cmd, true);
+          }
+          vscode.window.showInformationMessage(
+            'Complete Claude Code sign-in in the terminal/browser, then click 🔄 Reconnect in TealKit Coder.'
+          );
+          break;
+        }
         case 'permission_response':
-          this._agent.respondPermission(message.id, message.approved, message.always, message.tool, message.risk);
+          this._agent.respondPermission(
+            message.id,
+            message.approved,
+            message.always,
+            message.tool,
+            message.risk,
+            message.updatedInput
+          );
+          break;
+        case 'ide_diff_decision':
+          if (message.diffId) {
+            this._agent.resolveIdeDiffDecision(String(message.diffId), !!message.accepted);
+          }
+          break;
+        case 'rewind_turn':
+          if (message.turnId) {
+            const confirmRewind = await vscode.window.showWarningMessage(
+              'Rewind files and conversation back to before this turn? Modified files will be restored and newly created files deleted.',
+              { modal: true },
+              'Rewind'
+            );
+            if (confirmRewind === 'Rewind') {
+              this._agent.rewindTurn(String(message.turnId));
+            }
+          }
+          break;
+        case 'list_checkpoints':
+          this._agent.listCheckpoints();
           break;
         case 'apply_diff':
           if (message.path && message.modified !== undefined) {
@@ -156,11 +307,11 @@ export class TealKitChatViewProvider implements vscode.WebviewViewProvider {
             if ((modifiedContent === undefined || modifiedContent === null) && message.parameters) {
               const params = message.parameters;
               const tool = String(message.tool || '');
-              if (tool === 'fs_write_file' || params.content !== undefined) {
+              if (tool === 'fs_write_file' || tool === 'Write' || params.content !== undefined) {
                 modifiedContent = String(params.content ?? '');
-              } else if (tool === 'fs_replace_text') {
-                const target = params.target ?? params.old_text ?? params.search;
-                const replacement = params.replacement ?? params.new_text ?? params.replace;
+              } else if (tool === 'fs_replace_text' || tool === 'Edit') {
+                const target = params.target ?? params.old_string ?? params.old_text ?? params.search;
+                const replacement = params.replacement ?? params.new_string ?? params.new_text ?? params.replace;
                 if (typeof target === 'string' && typeof replacement === 'string' && target.length > 0) {
                   modifiedContent = params.replace_all === true
                     ? originalContent.split(target).join(replacement)
@@ -168,6 +319,14 @@ export class TealKitChatViewProvider implements vscode.WebviewViewProvider {
                 } else {
                   modifiedContent = originalContent;
                 }
+              } else if (tool === 'MultiEdit' && Array.isArray(params.edits)) {
+                let acc = originalContent;
+                for (const ed of params.edits) {
+                  if (typeof ed?.old_string === 'string' && typeof ed?.new_string === 'string' && ed.old_string.length > 0) {
+                    acc = ed.replace_all === true ? acc.split(ed.old_string).join(ed.new_string) : acc.replace(ed.old_string, ed.new_string);
+                  }
+                }
+                modifiedContent = acc;
               }
             }
             if (modifiedContent !== undefined && modifiedContent !== null) {
@@ -226,6 +385,8 @@ export class TealKitChatViewProvider implements vscode.WebviewViewProvider {
           this._view?.webview.postMessage({
             type: 'cli_config_data',
             ...config,
+            workspaceDir: vscode.workspace.workspaceFolders?.[0]?.uri.fsPath || '',
+            gitBashDetected: !!TealKitYamlConfigManager.detectGitBashOnWindows(),
           });
           break;
         }
@@ -237,11 +398,33 @@ export class TealKitChatViewProvider implements vscode.WebviewViewProvider {
             this._view?.webview.postMessage({
               type: 'cli_config_data',
               ...updated,
+              workspaceDir: vscode.workspace.workspaceFolders?.[0]?.uri.fsPath || '',
+              gitBashDetected: !!TealKitYamlConfigManager.detectGitBashOnWindows(),
               savedAt: new Date().toLocaleTimeString(),
             });
             if (!message.silent) {
               vscode.window.showInformationMessage('TealKit Coder settings saved & reloaded.');
             }
+          }
+          break;
+        }
+        case 'pick_folder': {
+          const defaultUri = (typeof message.initialPath === 'string' && message.initialPath.trim() && fs.existsSync(message.initialPath.trim()))
+            ? vscode.Uri.file(message.initialPath.trim())
+            : vscode.workspace.workspaceFolders?.[0]?.uri;
+          const picked = await vscode.window.showOpenDialog({
+            canSelectFolders: true,
+            canSelectFiles: false,
+            canSelectMany: false,
+            defaultUri,
+            openLabel: 'Select Folder',
+          });
+          if (picked && picked.length > 0) {
+            this._view?.webview.postMessage({
+              type: 'folder_picked',
+              target: message.target || 'allowed_folder',
+              path: picked[0].fsPath,
+            });
           }
           break;
         }
@@ -258,6 +441,8 @@ export class TealKitChatViewProvider implements vscode.WebviewViewProvider {
           break;
         }
         case 'ready_request': {
+          const engineState = await this._agent.getEngineStatePayload();
+          this._view?.webview.postMessage({ type: 'engine_state', ...engineState });
           this._agent.getStatus();
           this._agent.listModels();
           this._agent.listSkills();
@@ -267,6 +452,8 @@ export class TealKitChatViewProvider implements vscode.WebviewViewProvider {
           this._view?.webview.postMessage({
             type: 'cli_config_data',
             ...cliCfg,
+            workspaceDir: vscode.workspace.workspaceFolders?.[0]?.uri.fsPath || '',
+            gitBashDetected: !!TealKitYamlConfigManager.detectGitBashOnWindows(),
           });
           break;
         }
@@ -1383,6 +1570,61 @@ export class TealKitChatViewProvider implements vscode.WebviewViewProvider {
     });
   }
 
+  private loadClaudePermissionRules(wsRoot: string): {
+    filePath: string;
+    allow: string[];
+    ask: string[];
+    deny: string[];
+  } {
+    const filePath = path.join(wsRoot, '.claude', 'settings.local.json');
+    let allow: string[] = [];
+    let ask: string[] = [];
+    let deny: string[] = [];
+    try {
+      if (fs.existsSync(filePath)) {
+        const parsed = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+        const perms = parsed?.permissions || {};
+        if (Array.isArray(perms.allow)) allow = perms.allow.map((s: any) => String(s)).filter(Boolean);
+        if (Array.isArray(perms.ask)) ask = perms.ask.map((s: any) => String(s)).filter(Boolean);
+        if (Array.isArray(perms.deny)) deny = perms.deny.map((s: any) => String(s)).filter(Boolean);
+      }
+    } catch (_) {}
+    return { filePath, allow, ask, deny };
+  }
+
+  private saveClaudePermissionRules(
+    wsRoot: string,
+    rules: { allow: string[]; ask: string[]; deny: string[] }
+  ): { filePath: string; allow: string[]; ask: string[]; deny: string[] } {
+    const dir = path.join(wsRoot, '.claude');
+    const filePath = path.join(dir, 'settings.local.json');
+    let existing: Record<string, any> = {};
+    try {
+      if (fs.existsSync(filePath)) {
+        const parsed = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+        if (parsed && typeof parsed === 'object') existing = parsed;
+      }
+    } catch (_) {}
+
+    const clean = (arr: any[]) =>
+      Array.from(new Set((Array.isArray(arr) ? arr : []).map((s) => String(s || '').trim()).filter(Boolean)));
+    const allow = clean(rules.allow);
+    const ask = clean(rules.ask);
+    const deny = clean(rules.deny);
+
+    existing.permissions = {
+      ...(existing.permissions && typeof existing.permissions === 'object' ? existing.permissions : {}),
+      allow,
+      ask,
+      deny,
+    };
+    try {
+      if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(filePath, JSON.stringify(existing, null, 2) + '\n', 'utf-8');
+    } catch (_) {}
+    return { filePath, allow, ask, deny };
+  }
+
   private _getHtmlForWebview(webview: vscode.Webview): string {
     const scriptUri = webview.asWebviewUri(vscode.Uri.joinPath(this._extensionUri, 'media', 'chat.js'));
     const styleUri = webview.asWebviewUri(vscode.Uri.joinPath(this._extensionUri, 'media', 'chat.css'));
@@ -1403,8 +1645,13 @@ export class TealKitChatViewProvider implements vscode.WebviewViewProvider {
         <div class="brand">
           <span class="brand-dot"></span>
           <span class="agent-title">TealKit Coder</span>
+          <select id="engine-select" class="engine-select" title="Switch Agent Engine (TealKit CLI or user-installed Claude Code CLI)">
+            <option value="tealkit">🦆 TealKit</option>
+            <option value="claude">✦ Claude Code</option>
+          </select>
         </div>
         <div class="header-badges">
+          <span id="claude-quota-badge" class="badge-mini quota-badge hidden" title="Claude Code Rate-Limit Quota"></span>
           <span id="tokens-badge" class="badge-mini tokens-badge" title="Session Tokens &amp; Estimated Cost">0 tok</span>
           <span id="tools-badge" class="badge-mini" title="Active Tools">0 tools</span>
           <span id="agent-status-badge" class="badge">Connecting...</span>
@@ -1436,8 +1683,11 @@ export class TealKitChatViewProvider implements vscode.WebviewViewProvider {
           <option value="ask">💬 Ask</option>
           <option value="rag">📚 RAG</option>
         </select>
-        <select id="model-select" class="dropdown model-select" title="LLM Profile">
+        <select id="model-select" class="dropdown model-select" title="LLM Profile / Model">
           <option value="">(Loading models...)</option>
+        </select>
+        <select id="effort-select" class="dropdown effort-select hidden" title="Reasoning Effort (--effort)">
+          <option value="">Effort: Default</option>
         </select>
       </div>
 
@@ -1449,6 +1699,9 @@ export class TealKitChatViewProvider implements vscode.WebviewViewProvider {
         </div>
         <button id="quick-attach-btn" class="mini-chip-btn" title="Attach Skill to session">+ Attach</button>
       </div>
+
+      <!-- Pinned Claude Code CLI status / login banner -->
+      <div id="claude-banner" class="claude-status-banner hidden"></div>
 
       <!-- Message Thread -->
       <div id="messages" class="messages-container">
@@ -1683,6 +1936,116 @@ export class TealKitChatViewProvider implements vscode.WebviewViewProvider {
 
     <!-- TAB 7: Generic CLI Settings Panel -->
     <div id="panel-settings" class="tab-panel hidden">
+      <!-- Claude Code Engine Settings (shown only when Claude Code engine is active) -->
+      <div id="claude-settings-section" class="settings-form-container hidden">
+        <div class="config-banner">
+          <div class="config-path-box">
+            <span class="config-label">Engine:</span>
+            <span id="claude-cli-status" class="config-path">Detecting Claude Code CLI...</span>
+          </div>
+          <button id="btn-open-claude-settings" class="mini-btn" title="Open ~/.claude/settings.json">📄 ~/.claude/settings.json</button>
+        </div>
+        <div id="claude-save-status" class="hint-status" style="margin-bottom: 4px;"></div>
+
+        <div class="settings-section-card" id="claude-usage-card">
+          <div class="section-card-title">Claude Usage Limits (Pro / Max)</div>
+          <div id="claude-usage-empty" class="field-hint">Send a prompt in Claude Code mode to display live 5-hour &amp; 7-day quota usage.</div>
+          <div id="claude-usage-bars" class="hidden">
+            <div class="quota-row">
+              <div class="quota-row-head">
+                <span>5-Hour Session Window</span>
+                <span id="claude-quota-5h-pct">0%</span>
+              </div>
+              <div class="quota-bar-track"><div id="claude-quota-5h-fill" class="quota-bar-fill" style="width: 0%;"></div></div>
+              <div id="claude-quota-5h-reset" class="field-hint"></div>
+            </div>
+            <div class="quota-row" style="margin-top: 8px;">
+              <div class="quota-row-head">
+                <span>Weekly Limit (7 Days)</span>
+                <span id="claude-quota-7d-pct">0%</span>
+              </div>
+              <div class="quota-bar-track"><div id="claude-quota-7d-fill" class="quota-bar-fill" style="width: 0%;"></div></div>
+              <div id="claude-quota-7d-reset" class="field-hint"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-section-card">
+          <div class="section-card-title">Claude Code CLI Settings</div>
+          <div class="form-group">
+            <label for="claude-cfg-cli-path">Claude CLI Executable Path (optional)</label>
+            <input type="text" id="claude-cfg-cli-path" placeholder="Auto-detect 'claude' on PATH" />
+            <div class="field-hint">Uses your locally installed Claude Code CLI and existing <code>claude auth login</code> session. Leave empty to auto-detect.</div>
+          </div>
+          <div class="form-row-2col">
+            <div class="form-group">
+              <label for="claude-cfg-permission-mode">Permission Mode (<code>--permission-mode</code>)</label>
+              <select id="claude-cfg-permission-mode">
+                <option value="default">default (Ask on edits &amp; commands)</option>
+                <option value="auto">auto (Auto-approve safe actions, guard risky ones)</option>
+                <option value="acceptEdits">acceptEdits (Auto-accept file edits)</option>
+                <option value="plan">plan (Read-only planning)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="claude-cfg-effort">Default Reasoning Effort (<code>--effort</code>)</label>
+              <select id="claude-cfg-effort">
+                <option value="">Model Default</option>
+                <option value="low">low</option>
+                <option value="medium">medium</option>
+                <option value="high">high</option>
+                <option value="xhigh">xhigh</option>
+                <option value="max">max</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="claude-cfg-add-dirs">Additional Allowed Directories (<code>--add-dir</code>, one per line)</label>
+            <textarea id="claude-cfg-add-dirs" rows="2" placeholder="C:\projects\shared-lib&#10;C:\projects\sibling-repo"></textarea>
+            <div class="field-hint">VS Code multi-root folders are forwarded automatically. Add sibling project folders here so Claude can read/edit across repositories.</div>
+          </div>
+          <div class="form-group-checkbox" style="margin-top: 6px;">
+            <label>
+              <input type="checkbox" id="claude-cfg-share-mcp" />
+              <span>Use TealKit MCP Servers (<code>mcp.yaml</code>) in Claude Code (<code>--mcp-config</code>)</span>
+            </label>
+            <div class="field-hint" style="margin-left: 22px;">Forwards enabled MCP servers from TealKit's <code>mcp.yaml</code> (with <code>.env</code> variable expansion) to Claude Code alongside Claude's own MCP config.</div>
+          </div>
+          <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px;">
+            <button type="button" id="btn-claude-compact" class="mini-btn" title="Compact current Claude conversation to free context &amp; save quota">🗜 /compact Context</button>
+            <button type="button" id="btn-open-claude-md" class="mini-btn" title="Open or create project CLAUDE.md memory instructions">📄 CLAUDE.md</button>
+            <button type="button" id="btn-open-claude-local-settings" class="mini-btn" title="Open .claude/settings.local.json">📄 .claude/settings.local.json</button>
+          </div>
+        </div>
+
+        <div class="settings-section-card">
+          <div class="section-card-title" style="display:flex; justify-content:space-between; align-items:center;">
+            <span>Permission Rules (<code>.claude/settings.local.json</code>)</span>
+            <button type="button" id="btn-refresh-claude-rules" class="icon-btn-sm" title="Reload rules">🔄</button>
+          </div>
+          <div class="field-hint">Fine-grained Claude tool patterns, e.g. <code>Read(//c/projects/shared/**)</code>, <code>Bash(git status:*)</code>, <code>WebFetch</code>.</div>
+          <div class="claude-rule-add-row">
+            <select id="claude-rule-bucket" class="dropdown" style="flex:0 0 82px;">
+              <option value="allow">Allow</option>
+              <option value="ask">Ask</option>
+              <option value="deny">Deny</option>
+            </select>
+            <input type="text" id="claude-rule-input" placeholder="e.g. Bash(dotnet test:*) or Read(//c/projects/**)" style="flex:1;" />
+            <button type="button" id="btn-add-claude-rule" class="primary-btn-sm">+ Add</button>
+          </div>
+          <div id="claude-rules-list" class="claude-rules-list">
+            <div class="field-hint">Loading permission rules...</div>
+          </div>
+        </div>
+
+        <div style="display: flex; gap: 6px; flex-wrap: wrap; padding: 6px 0;">
+          <button id="btn-save-claude-settings" class="primary-btn" style="flex: 1;">💾 Save Claude Settings</button>
+          <button id="btn-claude-auth-login" class="secondary-btn" title="Launch 'claude auth login' in a terminal to sign in to Claude Code CLI">🔑 Sign in (claude auth login)</button>
+        </div>
+      </div>
+
+      <!-- TealKit CLI Settings (shown when TealKit engine is active) -->
+      <div id="tealkit-settings-section">
       <div class="config-banner">
         <div class="config-path-box">
           <span class="config-label">config.yaml:</span>
@@ -1759,7 +2122,18 @@ export class TealKitChatViewProvider implements vscode.WebviewViewProvider {
           </div>
           <div class="form-group">
             <label for="cfg-terminal-shell">Default Terminal Shell (<code>agent.terminal_shell</code>)</label>
-            <input type="text" id="cfg-terminal-shell" placeholder="powershell, pwsh, cmd, git-bash, bash, zsh, sh, or custom path" />
+            <input type="text" id="cfg-terminal-shell" list="cfg-terminal-shell-list" placeholder="auto, git-bash, powershell, pwsh, cmd, bash, zsh, sh, or custom path" />
+            <datalist id="cfg-terminal-shell-list">
+              <option value="auto"></option>
+              <option value="git-bash"></option>
+              <option value="powershell"></option>
+              <option value="pwsh"></option>
+              <option value="cmd"></option>
+              <option value="bash"></option>
+              <option value="zsh"></option>
+              <option value="sh"></option>
+            </datalist>
+            <div id="cfg-terminal-shell-hint" class="field-hint">On Windows, <code>auto</code> automatically selects <code>git-bash</code> when Git Bash is detected in PATH (falling back to <code>powershell</code>).</div>
           </div>
           <div class="form-group-checkbox">
             <label>
@@ -1788,6 +2162,45 @@ export class TealKitChatViewProvider implements vscode.WebviewViewProvider {
         </div>
 
         <div class="settings-section-card">
+          <div class="section-card-title">Workspace Folders &amp; Scratch Directory</div>
+          <div class="form-group">
+            <label for="cfg-temp-dir">Temporary / Scratch Directory (Outside Git, <code>temp_dir</code>)</label>
+            <div class="input-with-browse">
+              <input type="text" id="cfg-temp-dir" placeholder="C:\temp\tealkit (Windows) or /tmp/tealkit" />
+              <button type="button" id="btn-browse-temp-dir" class="mini-btn" title="Browse for scratch directory">📂 Browse</button>
+            </div>
+            <div class="field-hint">Temporary scripts, logs, and scratch files are directed here to keep your Git workspace clean (automatically whitelisted Read &amp; Write).</div>
+          </div>
+
+          <div class="form-group" style="margin-top: 10px;">
+            <label>Allowed Workspace Folders &amp; Discovery Scoping (<code>allowed_folders</code>)</label>
+            <div id="cfg-workspace-whitelist-note" class="whitelist-note">Active Project Workspace and Temporary Directory are always whitelisted with Read &amp; Write permissions.</div>
+            <div class="allowed-folder-add-row">
+              <input type="text" id="cfg-allowed-folder-input" placeholder="e.g. C:\projects\shared-lib" style="flex: 1;" />
+              <button type="button" id="btn-browse-allowed-folder" class="mini-btn" title="Browse folder">📂</button>
+              <label class="allowed-folder-write-label" title="Allow creating/editing files in this folder">
+                <input type="checkbox" id="cfg-allowed-folder-write" />
+                <span>Write</span>
+              </label>
+              <button type="button" id="btn-add-allowed-folder" class="primary-btn-sm">+ Add</button>
+            </div>
+            <div id="cfg-allowed-folders-list" class="allowed-folders-list">
+              <div class="field-hint">No additional folders configured.</div>
+            </div>
+          </div>
+
+          <div class="form-group" style="margin-top: 8px;">
+            <label for="cfg-outside-workspace-access">Access Outside Workspace Directory (<code>outside_workspace_access</code>)</label>
+            <select id="cfg-outside-workspace-access">
+              <option value="ask">Ask before access (Default)</option>
+              <option value="deny">Always deny outside allowed folders</option>
+              <option value="allow">Allow access outside workspace</option>
+            </select>
+            <div class="field-hint">Policy when the agent attempts to access paths outside the active workspace, scratch directory, and configured allowed folders.</div>
+          </div>
+        </div>
+
+        <div class="settings-section-card">
           <div class="section-card-title">Tool Auto-Approval Checks</div>
           <div class="form-group-checkbox">
             <label>
@@ -1803,6 +2216,12 @@ export class TealKitChatViewProvider implements vscode.WebviewViewProvider {
           </div>
           <div class="form-group-checkbox">
             <label>
+              <input type="checkbox" id="cfg-perm-delete" />
+              <span>Auto-Approve File Delete Tools (<code>permissions.auto_approve_delete</code>)</span>
+            </label>
+          </div>
+          <div class="form-group-checkbox">
+            <label>
               <input type="checkbox" id="cfg-perm-execute" />
               <span>Auto-Approve Terminal Execution (<code>permissions.auto_approve_execute</code>)</span>
             </label>
@@ -1812,6 +2231,42 @@ export class TealKitChatViewProvider implements vscode.WebviewViewProvider {
               <input type="checkbox" id="cfg-perm-network" />
               <span>Auto-Approve Network / Web Tools (<code>permissions.auto_approve_network</code>)</span>
             </label>
+          </div>
+        </div>
+
+        <div class="settings-section-card">
+          <div class="section-card-title">Granular Permission Rules (<code>permission_rules</code>)</div>
+          <div class="field-hint">Per-command &amp; per-path patterns (<code>deny</code> &gt; <code>ask</code> &gt; <code>allow</code>), e.g. <code>terminal_exec(git status:*)</code>, <code>terminal_exec(rm -rf:*)</code>, <code>fs_write_file(*.g.dart)</code>.</div>
+          <div class="claude-rule-add-row">
+            <select id="cfg-rule-bucket" class="dropdown" style="flex:0 0 82px;">
+              <option value="allow">Allow</option>
+              <option value="ask">Ask</option>
+              <option value="deny">Deny</option>
+            </select>
+            <input type="text" id="cfg-rule-input" placeholder="e.g. terminal_exec(dotnet test:*)" style="flex:1;" />
+            <button type="button" id="btn-add-cfg-rule" class="primary-btn-sm">+ Add</button>
+          </div>
+          <div id="cfg-rules-list" class="claude-rules-list">
+            <div class="field-hint">No granular permission rules configured.</div>
+          </div>
+        </div>
+
+        <div class="settings-section-card">
+          <div class="section-card-title">Lifecycle Hooks (<code>PreToolUse</code> / <code>PostToolUse</code>)</div>
+          <div class="field-hint">Run shell commands before or after tools (env: <code>TEALKIT_TOOL_NAME</code>, <code>TEALKIT_TOOL_PATH</code>, <code>TEALKIT_TOOL_COMMAND</code>). Exit code <code>2</code> on <code>PreToolUse</code> blocks the tool call.</div>
+          <div class="allowed-folder-add-row" style="flex-wrap: wrap;">
+            <select id="cfg-hook-event" class="dropdown" style="flex:0 0 112px;">
+              <option value="postToolUse">PostToolUse</option>
+              <option value="preToolUse">PreToolUse</option>
+            </select>
+            <input type="text" id="cfg-hook-matcher" placeholder="Matcher e.g. fs_write_file|fs_replace_text" style="flex:1; min-width: 130px;" />
+          </div>
+          <div class="allowed-folder-add-row">
+            <input type="text" id="cfg-hook-command" placeholder="Command e.g. dart format %TEALKIT_TOOL_PATH%" style="flex:1;" />
+            <button type="button" id="btn-add-cfg-hook" class="primary-btn-sm">+ Add Hook</button>
+          </div>
+          <div id="cfg-hooks-list" class="claude-rules-list">
+            <div class="field-hint">No lifecycle hooks configured.</div>
           </div>
         </div>
 
@@ -1908,6 +2363,7 @@ export class TealKitChatViewProvider implements vscode.WebviewViewProvider {
         <div style="padding: 6px 0;">
           <button id="btn-save-cli-settings" class="primary-btn" style="width: 100%;">💾 Save & Sync Settings</button>
         </div>
+      </div>
       </div>
     </div>
 

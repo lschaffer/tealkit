@@ -65,6 +65,95 @@ namespace TealKit.VisualStudio.Services
             }
         }
 
+        public async Task<Newtonsoft.Json.Linq.JObject?> GetDetailedSelectionAsync()
+        {
+            await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
+            try
+            {
+                var docView = await VS.Documents.GetActiveDocumentViewAsync();
+                if (docView?.TextView == null || string.IsNullOrWhiteSpace(docView.FilePath)) return null;
+
+                var filePath = docView.FilePath!;
+                var selection = docView.TextView.Selection;
+                var snapshot = docView.TextView.TextSnapshot;
+                var startPt = selection.IsEmpty ? docView.TextView.Caret.Position.BufferPosition : selection.Start.Position;
+                var endPt = selection.IsEmpty ? startPt : selection.End.Position;
+                var startLine = snapshot.GetLineFromPosition(startPt.Position);
+                var endLine = snapshot.GetLineFromPosition(endPt.Position);
+                var selectedText = selection.IsEmpty ? string.Empty : selection.SelectedSpans.FirstOrDefault().GetText();
+
+                return new Newtonsoft.Json.Linq.JObject
+                {
+                    ["text"] = selectedText ?? string.Empty,
+                    ["filePath"] = filePath,
+                    ["fileUrl"] = new Uri(filePath).AbsoluteUri,
+                    ["selection"] = new Newtonsoft.Json.Linq.JObject
+                    {
+                        ["start"] = new Newtonsoft.Json.Linq.JObject
+                        {
+                            ["line"] = startLine.LineNumber,
+                            ["character"] = startPt.Position - startLine.Start.Position
+                        },
+                        ["end"] = new Newtonsoft.Json.Linq.JObject
+                        {
+                            ["line"] = endLine.LineNumber,
+                            ["character"] = endPt.Position - endLine.Start.Position
+                        },
+                        ["isEmpty"] = selection.IsEmpty
+                    }
+                };
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        public async Task<Newtonsoft.Json.Linq.JArray> GetOpenEditorsAsync()
+        {
+            await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
+            var arr = new Newtonsoft.Json.Linq.JArray();
+            try
+            {
+                var active = await VS.Documents.GetActiveDocumentViewAsync();
+                var activePath = active?.FilePath ?? string.Empty;
+                var rdt = new RunningDocumentTable();
+                foreach (var info in rdt)
+                {
+                    if (string.IsNullOrWhiteSpace(info.Moniker) || !File.Exists(info.Moniker)) continue;
+                    arr.Add(new Newtonsoft.Json.Linq.JObject
+                    {
+                        ["uri"] = new Uri(info.Moniker).AbsoluteUri,
+                        ["filePath"] = info.Moniker,
+                        ["label"] = Path.GetFileName(info.Moniker),
+                        ["isActive"] = string.Equals(info.Moniker, activePath, StringComparison.OrdinalIgnoreCase),
+                        ["isDirty"] = false
+                    });
+                }
+            }
+            catch
+            {
+                // Ignore enumeration errors
+            }
+            return arr;
+        }
+
+        public async Task<bool> SaveDocumentAsync(string filePath)
+        {
+            await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
+            try
+            {
+                var docView = await VS.Documents.GetDocumentViewAsync(filePath);
+                if (docView?.Document != null)
+                {
+                    docView.Document.Save();
+                    return true;
+                }
+            }
+            catch { }
+            return false;
+        }
+
         public async Task OpenFileAsync(string filePath, int? line = null, bool createIfMissing = false)
         {
             if (string.IsNullOrWhiteSpace(filePath)) return;
@@ -242,6 +331,23 @@ namespace TealKit.VisualStudio.Services
                 result.AddRange(dialog.FileNames);
             }
             return result;
+        }
+
+        public async Task<string?> PickFolderAsync(string? initialPath = null, string title = "Select Folder")
+        {
+            await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
+            using var dialog = new System.Windows.Forms.FolderBrowserDialog
+            {
+                Description = title,
+                ShowNewFolderButton = true
+            };
+            if (!string.IsNullOrWhiteSpace(initialPath) && Directory.Exists(initialPath))
+            {
+                dialog.SelectedPath = initialPath!;
+            }
+            return dialog.ShowDialog() == System.Windows.Forms.DialogResult.OK && !string.IsNullOrWhiteSpace(dialog.SelectedPath)
+                ? dialog.SelectedPath
+                : null;
         }
 
         public async Task<string?> GetClipboardTextAsync()

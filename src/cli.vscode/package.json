@@ -1,8 +1,8 @@
 {
   "name": "tealkit-vscode",
   "displayName": "TealKit Coder",
-  "description": "Autonomous AI Coding Agent powered by TealKit CLI with sub-agents, MCP servers, and full workspace control.",
-  "version": "0.1.33",
+  "description": "Dual-engine autonomous AI Coding Agent for VS Code — switch seamlessly between TealKit CLI (BYOK, EU sovereign & local LLMs, MCP, Skills, RAG) and your local Claude Code CLI.",
+  "version": "0.1.34",
   "publisher": "tealkit",
   "license": "MIT",
   "icon": "media/icon.png",
@@ -35,7 +35,8 @@
     "onCommand:tealkit.newSession",
     "onCommand:tealkit.setMode",
     "onCommand:tealkit.selectModel",
-    "onCommand:tealkit.openTasks"
+    "onCommand:tealkit.openTasks",
+    "onCommand:tealkit.switchEngine"
   ],
   "main": "./out/extension.js",
   "contributes": {
@@ -90,6 +91,11 @@
         "title": "Restart Agent Process",
         "category": "TealKit",
         "icon": "$(refresh)"
+      },
+      {
+        "command": "tealkit.switchEngine",
+        "title": "Switch Agent Engine (TealKit / Claude Code)",
+        "category": "TealKit"
       }
     ],
     "menus": {
@@ -139,6 +145,57 @@
           "type": "boolean",
           "default": true,
           "description": "Automatically open VS Code side-by-side diff editor when proposing file modifications."
+        },
+        "tealkit.defaultEngine": {
+          "type": "string",
+          "enum": [
+            "tealkit",
+            "claude"
+          ],
+          "default": "tealkit",
+          "description": "Default agent engine backend on startup ('tealkit' for bundled TealKit CLI, 'claude' for user-installed Claude Code CLI)."
+        },
+        "tealkit.claudeCliPath": {
+          "type": "string",
+          "default": "",
+          "description": "Optional custom path to the user-installed Claude Code CLI executable (leave empty to auto-detect on PATH)."
+        },
+        "tealkit.claudePermissionMode": {
+          "type": "string",
+          "enum": [
+            "default",
+            "auto",
+            "acceptEdits",
+            "plan"
+          ],
+          "default": "default",
+          "description": "Default permission mode passed to Claude Code CLI (--permission-mode)."
+        },
+        "tealkit.claudeEffort": {
+          "type": "string",
+          "enum": [
+            "",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "default": "",
+          "description": "Default reasoning effort level passed to Claude Code CLI (--effort). Leave empty for model default."
+        },
+        "tealkit.claudeAdditionalDirs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "Additional workspace/repository folders passed to Claude Code CLI via --add-dir."
+        },
+        "tealkit.claudeShareMcpServers": {
+          "type": "boolean",
+          "default": false,
+          "description": "Forward enabled MCP servers from TealKit's mcp.yaml to Claude Code CLI via --mcp-config."
         }
       }
     },
@@ -164,6 +221,7 @@
     "vscode:prepublish": "npm run prepare-bundle && npm run compile",
     "prepare-bundle": "node ./scripts/prepare-bundle.js",
     "compile": "tsc -p ./",
+    "test": "npm run compile && node --test test/*.test.js",
     "watch": "tsc -watch -p ./",
     "package": "npm run prepare-bundle && npm run compile && npx --yes @vscode/vsce package --baseContentUrl https://tealkit.dev --baseImagesUrl https://tealkit.dev"
   },

@@ -2,6 +2,21 @@
 
 All notable changes to the TealKit CLI package will be documented in this file.
 
+## 1.4.28
+
+- **Allowed Workspace Folders & Discovery Scoping (`allowed_folders`, `outside_workspace_access`)**:
+  - Added `AllowedFolder` (`path`, `allow_write`) and `outside_workspace_access` (`ask` / `deny` / `allow`) to `CliConfig` (`config.yaml`) and enforced read/write scoping in both interactive `/code` and IDE RPC (`rpc_engine.dart`) tool approvals.
+  - Active workspace and scratch directory are always whitelisted Read & Write; configured extra folders can be granted Read-Only or Read & Write permissions.
+- **Temporary / Scratch Directory Outside Git (`temp_dir`)**:
+  - Added configurable `temp_dir` (default `C:\temp\tealkit` on Windows, `/tmp/tealkit` on macOS/Linux), auto-created on startup/reload, whitelisted Read & Write, and injected into the system prompt so temporary scripts/logs do not pollute Git.
+- **Auto-Detect Git Bash on Windows (`agent.terminal_shell`)**:
+  - Automatically detects Git for Windows (`git-bash.exe` / `Git\bin\bash.exe` on `PATH` or standard install paths, skipping WSL `System32\bash.exe`) and defaults `terminal_shell` to `git-bash` on Windows when unset or `auto` (falling back to `powershell`).
+  - Forwarded `cliConfig.terminalShell` to all `CodingTools.createAll(...)` call sites in `code_command.dart` and updated system prompt shell guidance dynamically.
+- **Granular Permission Rules, Lifecycle Hooks, `ask_user_question`, Multi-Root & Per-Turn Rewind Checkpoints**:
+  - Added `permission_rules` (`allow` / `ask` / `deny` with `deny > ask > allow` precedence and glob/prefix matchers like `terminal_exec(git status:*)`, `terminal_exec(rm -rf:*)`, `fs_write_file(*.g.dart)`).
+  - Added `hooks` (`pre_tool_use` / `post_tool_use` shell commands with `TEALKIT_TOOL_NAME`, `TEALKIT_TOOL_PATH`, `TEALKIT_TOOL_COMMAND`, and exit-code-2 blocking on `PreToolUse`).
+  - Added built-in `ask_user_question` tool (reusing the interactive IDE multiple-choice question card), merged `tealkit_agent.md` + `AGENTS.md` + `CLAUDE.md` auto-loading, `set_extra_workspace_dirs` for VS Code multi-root workspaces, and `.tealkit/checkpoints/` per-turn file snapshots + `rewind_turn`.
+
 ## 1.4.27
 
 - **Remove Legacy `hasDuplicateSignature` Short-Circuit (`dart_mcp_core: ^1.5.29`)**:

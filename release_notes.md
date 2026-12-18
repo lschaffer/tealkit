@@ -2,6 +2,27 @@
 
 This file tracks release changes by version.
 
+## v3.0.10+221 - Workspace Scoping, Scratch Dir, Windows Git Bash, Granular Rules, Hooks, `ask_user_question`, Rewind Checkpoints & Dual-Engine IDE Extensions
+
+### Highlights & New Features
+- **Allowed Workspace Folders, Scratch Directory & Windows Git Bash Auto-Detect (App, CLI, VS Code & Visual Studio)**:
+  - Configure additional whitelisted folders beyond the active workspace with per-folder **Read-Only** / **Write** permissions and an **Outside-Workspace Policy** (`ask` / `deny` / `allow`).
+  - Added a dedicated **Temporary / Scratch Directory** (`temp_dir`, default `C:\temp\tealkit` on Windows / `/tmp/tealkit` on macOS & Linux) automatically whitelisted Read & Write and injected into system prompts so temporary scripts and logs keep Git clean.
+  - Automatically detects **Git Bash** on Windows (`git-bash.exe` / `Git\bin\bash.exe` on `PATH` or standard install locations, skipping WSL `System32\bash.exe`) and defaults `terminal_shell` to `git-bash` when available (falling back to `powershell`).
+- **Granular Permission Rules (`Allow` / `Ask` / `Deny`) & Lifecycle Hooks (`PreToolUse` / `PostToolUse`)**:
+  - Per-command and per-path permission matchers (`deny > ask > allow`, e.g. `terminal_exec(git status:*)`, `terminal_exec(rm -rf:*)`, `fs_write_file(*.g.dart)`).
+  - Shell lifecycle hooks with `TEALKIT_TOOL_NAME`, `TEALKIT_TOOL_PATH`, and `TEALKIT_TOOL_COMMAND` environment variables (exit code `2` on `PreToolUse` blocks execution).
+- **Structured `ask_user_question` Tool, Auto-Loaded `AGENTS.md`/`CLAUDE.md` & Per-Turn Rewind Checkpoints**:
+  - Built-in `ask_user_question` tool renders interactive radio/checkbox option dialogs in TealKit App Coding Mode and both IDE extensions.
+  - Automatically merges project instructions from `tealkit_agent.md`, `AGENTS.md`, `CLAUDE.md`, `.tealkit/AGENTS.md`, and `.claude/CLAUDE.md`.
+  - Lightweight `.tealkit/checkpoints/` snapshots let you **Rewind** both modified/created files and conversation history back to any earlier turn in one click.
+- **Dual-Engine Switcher (`🦆 TealKit` ⇄ `✦ Claude Code`) in `tealkit-vscode` `0.1.34` & `TealKit.VisualStudio` `0.1.14`**:
+  - Instant engine switching with live Claude model/effort discovery, Phase 2 localhost WebSocket IDE bridge (`openDiff`, selection, open editors), live 5h/7d quota tracking, Claude session history (`--resume`), multi-root `--add-dir`, `.claude/settings.local.json` rules editor, and optional **`mcp.yaml` → `--mcp-config`** forwarding into Claude Code.
+- **Synchronized Suite Builds**:
+  - Shipped **`tealkit_cli` `1.4.28`**, **`tealkit-vscode` `0.1.34`**, **`TealKit.VisualStudio` `0.1.14`**, and Windows MSIX `3.0.10+221`.
+
+---
+
 ## v3.0.9+217 - Remove Legacy Duplicate-Signature Tool Strip, Deduplicated PDF Chips & HITL Permission Mode UI (`dart_mcp_core: ^1.5.29`, `flutter_ui_mcp*: ^1.5.35`)
 
 ### Highlights & Fixes

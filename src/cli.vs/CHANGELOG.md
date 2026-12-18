@@ -2,6 +2,35 @@
 
 All notable changes to the Visual Studio 2022 & 2026 extension will be documented in this file.
 
+## 0.1.14
+
+### Dual-Engine Switcher: `🦆 TealKit` ⇄ `✦ Claude Code`
+
+- **Instant Engine Switcher in Header**:
+  - Switch at any time between the bundled **🦆 TealKit CLI** engine and your locally installed **✦ Claude Code CLI** (`claude -p --input-format stream-json --output-format stream-json`) from the tool window header, while preserving each engine's session independently.
+- **Dynamic Claude Model & Per-Model Reasoning Effort (`--effort`) Selector**:
+  - Sends the `initialize` control handshake to discover live versioned Claude models (`value`, `displayName`, `supportsEffort`, `supportedEffortLevels`), populates the shared **Model** dropdown, and displays a per-model **Reasoning Effort** dropdown (automatically hidden for models without effort support such as Haiku).
+- **Strict UI Filtering, Interactive Approvals & Structured Questions in Claude Code Mode**:
+  - Automatically hides incompatible TealKit-only tabs (`LLMs`, `MCP Tools`, `Web Search`, `Skills`, `Memory`, `Server`, `.env`), the attached-skills bar, TealKit session history button, and `RAG` mode while Claude Code is active, showing only Claude-compatible settings (`Claude CLI Path`, `--permission-mode` including `default`, `auto`, `acceptEdits`, `plan`, default `--effort`, one-click **`🔑 Sign in (claude auth login)`**, and a quick button to open `~/.claude/settings.json`), persisted in `%LOCALAPPDATA%\TealKit\vs_engine_settings.json`.
+  - Passes `--permission-prompt-tool stdio` to bridge `control_request` (`can_use_tool`) permission prompts directly into TealKit's interactive approval modal (`control_response` with native `permission_suggestions`), and renders Claude's structured **`AskUserQuestion`** tool as clickable radio/checkbox option cards with custom answer support.
+- **Native Visual Studio Localhost IDE WebSocket + MCP Bridge (Phase 2)**:
+  - Hosts a strictly localhost-only (`127.0.0.1`) authenticated WebSocket + MCP JSON-RPC 2.0 server (`~/.claude/ide/<port>.lock`, `x-claude-code-ide-authorization`, `--ide` + `CLAUDE_CODE_SSE_PORT`) when **✦ Claude Code** is active, marshaling Visual Studio APIs onto the UI thread for `openDiff` (native `IVsDifferenceService` side-by-side diff with Accept/Reject → `FILE_SAVED` / `DIFF_REJECTED`), `openFile`, `getCurrentSelection`, `getOpenEditors`, `getWorkspaceFolders`, and `saveDocument`.
+- **Claude Usage Quota, Session History (`🕒`), Multi-Folder `--add-dir` & Permission Rules**:
+  - Parses live `rate_limit_event` windows to display a compact header quota badge (`⚡ 5h: X% · HH:MM`) and full 5-hour / 7-day progress bars in Claude Settings.
+  - Enables the **`🕒` Session History** modal in Claude Code mode to list, inspect, delete, and `--resume` workspace transcripts from `~/.claude/projects/`.
+  - Adds **Additional Allowed Directories (`--add-dir`)**, an optional **"Use TealKit MCP Servers (`mcp.yaml`) in Claude Code (`--mcp-config`)"** toggle with `.env` expansion, a **Permission Rules (`Allow` / `Ask` / `Deny`)** editor backed by `.claude/settings.local.json`, and quick **`🗜 /compact`** and **`📄 CLAUDE.md`** shortcuts.
+
+### TealKit Workspace Scoping, Scratch Dir & Windows Git Bash (`tealkit_cli` 1.4.28)
+
+- **Allowed Workspace Folders & Outside-Workspace Policy (`allowed_folders`, `outside_workspace_access`)**:
+  - Configure additional folders outside the active solution/workspace in TealKit Settings (with native Windows folder browser and per-folder **Write** toggle) plus an outside-workspace policy (`ask` / `deny` / `allow`), enforced live by `tealkit_cli` 1.4.28.
+- **Temporary / Scratch Directory Outside Git (`temp_dir`)**:
+  - Configurable scratch directory (default `C:\temp\tealkit`) automatically whitelisted Read & Write and injected into the system prompt so temporary scripts/logs stay out of Git.
+- **Auto-Detect Git Bash on Windows & Delete Approval Toggle**:
+  - Automatically defaults `agent.terminal_shell` to `git-bash` on Windows when Git Bash is detected on `PATH` (falling back to `powershell`), with shell presets and a dedicated `permissions.auto_approve_delete` checkbox.
+- **Granular Permission Rules, Lifecycle Hooks, `ask_user_question` & Per-Turn Rewind**:
+  - Adds **Granular Permission Rules (`Allow` / `Ask` / `Deny`)** and **Lifecycle Hooks (`PreToolUse` / `PostToolUse`)** editors in TealKit Settings, built-in `ask_user_question` interactive cards for TealKit's own engine, merged `AGENTS.md` / `CLAUDE.md` auto-loading, and one-click **`↩ Rewind`** buttons on user turns to roll back both edited files and conversation history.
+
 ## 0.1.13
 
 ### Remove Legacy Duplicate-Signature Tool Strip (`tealkit_cli` 1.4.27, `dart_mcp_core` 1.5.29)

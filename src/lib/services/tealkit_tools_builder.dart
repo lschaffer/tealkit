@@ -20,6 +20,7 @@ class TealKitToolsBuilder {
   static List<McpLocalTool> buildAllTools({
     String? workspaceDirectory,
     ServerApiClient? serverClient,
+    FlutterAskUserHandler? onAskUserQuestion,
   }) {
     final tools = <McpLocalTool>[];
     final addedNames = <String>{};
@@ -68,16 +69,27 @@ class TealKitToolsBuilder {
       }
     } else if (isDesktop) {
       try {
+        final settings = CodingSettingsService.instance;
+        if (settings.tempDir.trim().isNotEmpty) {
+          try {
+            Directory(settings.tempDir.trim()).createSync(recursive: true);
+          } catch (_) {}
+        }
+        final wsDir = workspaceDirectory ?? Directory.current.path;
         final codingTools = CodingTools.createAll(
-          workingDirectory: workspaceDirectory ?? Directory.current.path,
-          shell: CodingSettingsService.instance.terminalShell,
+          workingDirectory: wsDir,
+          shell: settings.terminalShell,
         );
         for (final t in codingTools) {
-          addTool(t);
+          addTool(GuardedCodingTool(inner: t, workspaceDir: wsDir));
         }
       } catch (e) {
         log.warning('[TealKitToolsBuilder] Could not register CodingTools: $e');
       }
+    }
+
+    if (onAskUserQuestion != null) {
+      addTool(FlutterAskUserQuestionTool(onAsk: onAskUserQuestion));
     }
 
     // 1b. Built-in AI Image Generator (Dart-native GenerateImageTool from dart_mcp_core)

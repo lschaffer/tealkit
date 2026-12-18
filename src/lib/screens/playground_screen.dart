@@ -71,6 +71,7 @@ class _PlaygroundScreenState extends ConsumerState<PlaygroundScreen> {
     'fs_move',
     'fs_delete',
     'terminal_exec',
+    'ask_user_question',
     'fetch_web',
     'fetch',
   ];
@@ -113,6 +114,7 @@ class _PlaygroundScreenState extends ConsumerState<PlaygroundScreen> {
   Set<String>? _previousEnabledTools;
   bool _hasSessionLlmOverride = false;
   bool _pendingInitialTaskApply = false;
+  bool _wasGenerating = false;
 
   @override
   void initState() {
@@ -291,6 +293,9 @@ class _PlaygroundScreenState extends ConsumerState<PlaygroundScreen> {
   void _onCodingSettingsChanged() {
     if (_isDisposed || !mounted) return;
     CodingSettingsService.instance.applyToController(_controller);
+    if (_isCodingMode) {
+      _applyCodingSubMode(_codingSubMode);
+    }
   }
 
   void _syncDefaultLlmFromSettings() {
@@ -324,13 +329,288 @@ class _PlaygroundScreenState extends ConsumerState<PlaygroundScreen> {
     final serverClient = _isRemoteMobileCoding
         ? ref.read(serverApiClientProvider)
         : null;
+    if (_isDesktopPlatform && !_isRemoteMobileCoding) {
+      FlutterCheckpointManager.instance.setWorkspace(_workspaceDirectory);
+    }
     _localTools = TealKitToolsBuilder.buildAllTools(
       workspaceDirectory: _workspaceDirectory,
       serverClient: serverClient,
+      onAskUserQuestion: _handleAskUserQuestion,
     );
     try {
       _controller.updateLocalTools(_localTools);
     } catch (_) {}
+  }
+
+  Future<Map<String, String>?> _handleAskUserQuestion(
+    List<Map<String, dynamic>> questions,
+  ) async {
+    if (!mounted) return null;
+    final selectedSingle = <int, String>{};
+    final selectedMulti = <int, Set<String>>{};
+    final customControllers = <int, TextEditingController>{};
+
+    for (int i = 0; i < questions.length; i++) {
+      final q = questions[i];
+      final opts = (q['options'] as List? ?? const []).cast<Map<String, dynamic>>();
+      final isMulti = q['multiSelect'] == true;
+      customControllers[i] = TextEditingController();
+      if (isMulti) {
+        selectedMulti[i] = <String>{};
+      } else if (opts.isNotEmpty) {
+        selectedSingle[i] = (opts.first['label'] ?? '').toString();
+      }
+    }
+
+    try {
+      return await showDialog<Map<String, String>>(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) {
+          return StatefulBuilder(
+            builder: (ctx, setDialogState) {
+              return AlertDialog(
+                title: const Row(
+                  children: [
+                    Icon(Icons.quiz_outlined, color: Color(0xFF14B8A6)),
+                    SizedBox(width: 8),
+                    Text('TealKit Question'),
+                  ],
+                ),
+                content: SizedBox(
+                  width: 520,
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        for (int i = 0; i < questions.length; i++) ...[
+                          if (i > 0) const Divider(height: 20),
+                          if ((questions[i]['header'] ?? '')
+                              .toString()
+                              .isNotEmpty)
+                            Container(
+                              margin: const EdgeInsets.only(bottom: 4),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF14B8A6).withAlpha(35),
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              child: Text(
+                                questions[i]['header'].toString(),
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFF5EEAD4),
+                                ),
+                              ),
+                            ),
+                          Text(
+                            questions[i]['question'].toString(),
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 13.5,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          for (final opt in (questions[i]['options'] as List? ??
+                                  const [])
+                              .cast<Map<String, dynamic>>())
+                            if (questions[i]['multiSelect'] == true)
+                              CheckboxListTile(
+                                dense: true,
+                                contentPadding: EdgeInsets.zero,
+                                value: selectedMulti[i]!
+                                    .contains(opt['label'].toString()),
+                                title: Text(
+                                  opt['label'].toString(),
+                                  style: const TextStyle(fontSize: 13),
+                                ),
+                                subtitle: (opt['description'] ?? '')
+                                        .toString()
+                                        .isNotEmpty
+                                    ? Text(
+                                        opt['description'].toString(),
+                                        style: const TextStyle(fontSize: 11),
+                                      )
+                                    : null,
+                                onChanged: (v) {
+                                  setDialogState(() {
+                                    final lbl = opt['label'].toString();
+                                    if (v == true) {
+                                      selectedMulti[i]!.add(lbl);
+                                    } else {
+                                      selectedMulti[i]!.remove(lbl);
+                                    }
+                                  });
+                                },
+                              )
+                            else
+                              ListTile(
+                                dense: true,
+                                contentPadding: EdgeInsets.zero,
+                                leading: Icon(
+                                  selectedSingle[i] == opt['label'].toString()
+                                      ? Icons.radio_button_checked
+                                      : Icons.radio_button_unchecked,
+                                  size: 18,
+                                  color: selectedSingle[i] ==
+                                          opt['label'].toString()
+                                      ? const Color(0xFF14B8A6)
+                                      : null,
+                                ),
+                                title: Text(
+                                  opt['label'].toString(),
+                                  style: const TextStyle(fontSize: 13),
+                                ),
+                                subtitle: (opt['description'] ?? '')
+                                        .toString()
+                                        .isNotEmpty
+                                    ? Text(
+                                        opt['description'].toString(),
+                                        style: const TextStyle(fontSize: 11),
+                                      )
+                                    : null,
+                                onTap: () {
+                                  setDialogState(() {
+                                    selectedSingle[i] = opt['label'].toString();
+                                  });
+                                },
+                              ),
+                          const SizedBox(height: 4),
+                          TextField(
+                            controller: customControllers[i],
+                            decoration: const InputDecoration(
+                              hintText: 'Or type a custom answer (optional)...',
+                              isDense: true,
+                              border: OutlineInputBorder(),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.of(ctx).pop(null),
+                    child: const Text('Dismiss'),
+                  ),
+                  FilledButton(
+                    onPressed: () {
+                      final answers = <String, String>{};
+                      for (int i = 0; i < questions.length; i++) {
+                        final qText = questions[i]['question'].toString();
+                        final custom = customControllers[i]!.text.trim();
+                        if (custom.isNotEmpty) {
+                          answers[qText] = custom;
+                        } else if (questions[i]['multiSelect'] == true) {
+                          answers[qText] = selectedMulti[i]!.join(', ');
+                        } else {
+                          answers[qText] = selectedSingle[i] ?? '';
+                        }
+                      }
+                      Navigator.of(ctx).pop(answers);
+                    },
+                    child: const Text('Submit Answers'),
+                  ),
+                ],
+              );
+            },
+          );
+        },
+      );
+    } finally {
+      for (final c in customControllers.values) {
+        c.dispose();
+      }
+    }
+  }
+
+  Future<void> _showRewindCheckpointDialog(BuildContext context) async {
+    final checkpoints = FlutterCheckpointManager.instance.listCheckpoints();
+    if (checkpoints.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('No turn checkpoints recorded in this workspace yet.'),
+        ),
+      );
+      return;
+    }
+
+    final selected = await showDialog<FlutterTurnCheckpoint>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Row(
+          children: [
+            Icon(Icons.history_rounded, color: Color(0xFFEA580C)),
+            SizedBox(width: 8),
+            Text('Rewind to Turn Checkpoint'),
+          ],
+        ),
+        content: SizedBox(
+          width: 480,
+          child: ListView.separated(
+            shrinkWrap: true,
+            itemCount: checkpoints.length,
+            separatorBuilder: (_, _) => const Divider(height: 1),
+            itemBuilder: (_, idx) {
+              final cp = checkpoints[idx];
+              final t =
+                  '${cp.timestamp.hour.toString().padLeft(2, '0')}:${cp.timestamp.minute.toString().padLeft(2, '0')}';
+              return ListTile(
+                dense: true,
+                title: Text(
+                  cp.promptPreview,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                subtitle: Text(
+                  '$t • ${cp.files.length} file(s) snapshotted',
+                  style: const TextStyle(fontSize: 11.5),
+                ),
+                trailing: FilledButton.tonal(
+                  onPressed: () => Navigator.of(ctx).pop(cp),
+                  child: const Text('↩ Rewind'),
+                ),
+              );
+            },
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(null),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+
+    if (selected == null || !mounted) return;
+    final res = FlutterCheckpointManager.instance.rewindToTurn(selected.turnId);
+    if (res == null) return;
+
+    final keepCount = res.messageCountBeforeTurn.clamp(0, _controller.messages.length);
+    final trimmed = _controller.messages.take(keepCount).toList();
+    _controller.loadMessages(trimmed, clearExisting: true);
+    if (_isDesktopPlatform && !_isRemoteMobileCoding) {
+      unawaited(_gitService.refresh());
+    }
+    if (mounted) {
+      setState(() {});
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '↩ Rewound: restored ${res.restoredFiles.length} file(s), removed ${res.deletedFiles.length} created file(s).',
+          ),
+          backgroundColor: AppTheme.success,
+        ),
+      );
+    }
   }
 
   Future<void> _syncRemoteCodingWorkspaceIfNeeded() async {
@@ -565,6 +845,26 @@ class _PlaygroundScreenState extends ConsumerState<PlaygroundScreen> {
         _hasSessionLlmOverride = true;
       }
     }
+    if (_controller.isGenerating && !_wasGenerating) {
+      _wasGenerating = true;
+      if (_isCodingMode && _isDesktopPlatform && !_isRemoteMobileCoding) {
+        final msgs = _controller.messages;
+        final lastUser = msgs.reversed
+            .where((m) => m.role == ChatRole.user)
+            .firstOrNull;
+        FlutterCheckpointManager.instance.beginTurn(
+          messageCountBeforeTurn: (msgs.length - 1).clamp(0, msgs.length),
+          promptPreview: lastUser?.content ?? 'Coding Turn',
+        );
+      }
+    } else if (!_controller.isGenerating && _wasGenerating) {
+      _wasGenerating = false;
+      if (_isCodingMode && _isDesktopPlatform && !_isRemoteMobileCoding) {
+        FlutterCheckpointManager.instance.finalizeTurn();
+        if (mounted) setState(() {});
+      }
+    }
+
     if (_controller.isGenerating) {
       unawaited(
         AssistantForegroundService.startIfEnabled(
@@ -1056,13 +1356,45 @@ class _PlaygroundScreenState extends ConsumerState<PlaygroundScreen> {
     _controller.workspaceDirectory = _workspaceDirectory;
     unawaited(_persistCodingWorkspaceState());
 
+    final settings = CodingSettingsService.instance;
     final isWin = Platform.isWindows;
+    final shellLower = settings.terminalShell.toLowerCase();
+    final isGitBash =
+        isWin && (shellLower == 'git-bash' || shellLower.contains('bash'));
     final osNotice = _isRemoteMobileCoding
         ? 'REMOTE SERVER WORKSPACE: File operations (fs_*) and terminal_exec execute on the connected TealKit Server inside "$_workspaceDirectory" (under the server root directory).'
         : isWin
-            ? 'HOST OS: Windows (${Platform.operatingSystemVersion}). Terminal commands execute via CMD/PowerShell. '
-              'Do NOT use Linux commands like "cat", "grep", "ls -la", "touch". Use pure-Dart tools (fs_read_file, fs_find).'
+            ? (isGitBash
+                ? 'HOST OS: Windows (${Platform.operatingSystemVersion}). Terminal commands execute via Git Bash (POSIX bash on Windows — standard POSIX utilities and pipelines are supported).'
+                : 'HOST OS: Windows (${Platform.operatingSystemVersion}). Terminal commands execute via CMD/PowerShell. '
+                  'Do NOT use Linux commands like "cat", "grep", "ls -la", "touch". Use pure-Dart tools (fs_read_file, fs_find).')
             : 'HOST OS: POSIX (${Platform.operatingSystem}). Standard shell commands supported.';
+
+    final extraWorkspaceBuffer = StringBuffer();
+    if (!_isRemoteMobileCoding && settings.tempDir.trim().isNotEmpty) {
+      extraWorkspaceBuffer.writeln(
+        'SCRATCH / TEMP DIRECTORY (Outside Git, Read & Write): ${settings.tempDir.trim()} — place temporary scripts, debug logs, and scratch files here so Git stays clean.',
+      );
+    }
+    if (settings.allowedFolders.isNotEmpty) {
+      extraWorkspaceBuffer.writeln('ADDITIONAL ALLOWED FOLDERS:');
+      for (final f in settings.allowedFolders) {
+        extraWorkspaceBuffer.writeln(
+          '- ${f.path} (${f.allowWrite ? "Read/Write" : "Read-Only"})',
+        );
+      }
+    }
+    final projectInstructions = _isRemoteMobileCoding
+        ? ''
+        : CodingWorkspaceGuard.loadWorkspaceInstructions(_workspaceDirectory);
+    final extraWorkspaceContext = [
+      if (extraWorkspaceBuffer.isNotEmpty)
+        extraWorkspaceBuffer.toString().trim(),
+      if (projectInstructions.isNotEmpty)
+        'PROJECT INSTRUCTIONS (AGENTS.md / CLAUDE.md / tealkit_agent.md):\n$projectInstructions',
+    ].join('\n\n');
+    final extraSuffix =
+        extraWorkspaceContext.isNotEmpty ? '\n\n$extraWorkspaceContext' : '';
 
     if (mode == '/rag') {
       // 1. Strictly disable all filesystem and terminal tools in RAG mode
@@ -1124,8 +1456,9 @@ class _PlaygroundScreenState extends ConsumerState<PlaygroundScreen> {
             'You are an autonomous Software Architect operating in workspace: "$_workspaceDirectory".\n'
             '$osNotice\n\n'
             'YOUR ROLE: Analyze code, design solutions, explore structure, and create implementation plans.\n'
-            'ALLOWED ACTIONS: You may inspect files, search the web, and create or update planning documents (`tasks.md`, `implementation_plan.md`, `*.md`, `*.txt`, `*.yaml`).\n'
-            'STRICT GUARD: You are FORBIDDEN from modifying source code files (.dart, .c, .cpp, .py, .js, .ts, etc.). Direct source code modifications will be blocked by the system until switching to /code mode.';
+            'ALLOWED ACTIONS: You may inspect files, search the web, call `ask_user_question` for structured multiple-choice clarifications, and create or update planning documents (`tasks.md`, `implementation_plan.md`, `*.md`, `*.txt`, `*.yaml`).\n'
+            'STRICT GUARD: You are FORBIDDEN from modifying source code files (.dart, .c, .cpp, .py, .js, .ts, etc.). Direct source code modifications will be blocked by the system until switching to /code mode.'
+            '$extraSuffix';
         break;
       case '/code':
       default:
@@ -1136,7 +1469,9 @@ class _PlaygroundScreenState extends ConsumerState<PlaygroundScreen> {
             '1. Always inspect and read existing files before modifying or overwriting.\n'
             '2. Prefer targeted text replacements (`fs_replace_text`) over full rewrites for large files.\n'
             '3. Test commands carefully and provide structured summaries of all code edits.\n'
-            '4. If complex tasks require planning, decompose steps cleanly before execution.';
+            '4. If requirements or choices are ambiguous, call `ask_user_question` with 1–4 concise multiple-choice options instead of a wall of text.\n'
+            '5. If complex tasks require planning, decompose steps cleanly before execution.'
+            '$extraSuffix';
         break;
     }
   }
@@ -1844,6 +2179,47 @@ class _PlaygroundScreenState extends ConsumerState<PlaygroundScreen> {
 
             // Session actions: Save, Load, Continue
             ..._buildSessionActionButtons(),
+            if (_isDesktopPlatform && !_isRemoteMobileCoding) ...[
+              const SizedBox(width: 4),
+              InkWell(
+                borderRadius: BorderRadius.circular(20),
+                onTap: () => _showRewindCheckpointDialog(context),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF1E293B),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: FlutterCheckpointManager.instance
+                              .listCheckpoints()
+                              .isNotEmpty
+                          ? const Color(0xFFEA580C)
+                          : const Color(0xFF334155),
+                      width: 0.8,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.history_rounded,
+                        size: 13,
+                        color: Color(0xFFFB923C),
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        'Rewind${FlutterCheckpointManager.instance.listCheckpoints().isNotEmpty ? " (${FlutterCheckpointManager.instance.listCheckpoints().length})" : ""}',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFFCBD5E1),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
             const SizedBox(width: 4),
 
             // Quick HITL Permission Mode selector pill (Ask / Accept Edits / Full Auto / Custom)

@@ -80,8 +80,31 @@ export interface CliRagConfig {
 export interface CliPermissionsConfig {
   autoApproveRead: boolean;
   autoApproveWrite: boolean;
+  autoApproveDelete: boolean;
   autoApproveExecute: boolean;
   autoApproveNetwork: boolean;
+}
+
+export interface AllowedFolderItem {
+  path: string;
+  allowWrite: boolean;
+}
+
+export interface CliPermissionRulesConfig {
+  allow: string[];
+  ask: string[];
+  deny: string[];
+}
+
+export interface CliLifecycleHookItem {
+  matcher: string;
+  command: string;
+  timeoutSeconds: number;
+}
+
+export interface CliLifecycleHooksConfig {
+  preToolUse: CliLifecycleHookItem[];
+  postToolUse: CliLifecycleHookItem[];
 }
 
 export interface CliGenericConfig {
@@ -94,6 +117,11 @@ export interface CliGenericConfig {
   maxToolIterations: number;
   progressiveTools: string;
   terminalShell: string;
+  tempDir: string;
+  allowedFolders: AllowedFolderItem[];
+  outsideWorkspaceAccess: string;
+  permissionRules: CliPermissionRulesConfig;
+  hooks: CliLifecycleHooksConfig;
   compactTools: boolean;
   maxTurns: number;
   maxSizeMb: number;
@@ -839,6 +867,83 @@ export class TealKitYamlConfigManager {
     return path.join(os.homedir(), '.tealkitcoder', 'permissions.yaml');
   }
 
+  public static defaultTempDirForPlatform(): string {
+    return process.platform === 'win32' ? 'C:\\temp\\tealkit' : '/tmp/tealkit';
+  }
+
+  /**
+   * Detects Git Bash on Windows via PATH or standard Git for Windows install folders.
+   * Skips C:\Windows\System32\bash.exe (WSL shim).
+   */
+  public static detectGitBashOnWindows(): string | null {
+    if (process.platform !== 'win32') return null;
+
+    const rawPath = process.env.PATH || process.env.Path || '';
+    const pathEntries = rawPath
+      .split(';')
+      .map((e) => e.trim().replace(/^"+|"+$/g, ''))
+      .filter(Boolean);
+
+    const candidates: string[] = [];
+    for (const dir of pathEntries) {
+      const lowerDir = dir.toLowerCase();
+      if (lowerDir.includes('system32') || lowerDir.includes('windowsapps')) continue;
+
+      const gitBashExe = path.join(dir, 'git-bash.exe');
+      if (fs.existsSync(gitBashExe)) {
+        candidates.push(
+          path.join(dir, 'bin', 'bash.exe'),
+          path.join(dir, 'usr', 'bin', 'bash.exe'),
+          gitBashExe
+        );
+      }
+
+      const bashExe = path.join(dir, 'bash.exe');
+      if (lowerDir.includes('git') && fs.existsSync(bashExe)) {
+        candidates.push(bashExe);
+      }
+
+      const gitExe = path.join(dir, 'git.exe');
+      if (fs.existsSync(gitExe)) {
+        const parent = path.dirname(dir);
+        candidates.push(
+          path.join(parent, 'bin', 'bash.exe'),
+          path.join(parent, 'usr', 'bin', 'bash.exe')
+        );
+      }
+    }
+
+    const progFiles = process.env.ProgramFiles || 'C:\\Program Files';
+    const progFilesX86 = process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)';
+    const localAppData = process.env.LOCALAPPDATA || '';
+    candidates.push(
+      path.join(progFiles, 'Git', 'bin', 'bash.exe'),
+      path.join(progFiles, 'Git', 'usr', 'bin', 'bash.exe'),
+      path.join(progFilesX86, 'Git', 'bin', 'bash.exe'),
+      path.join(progFilesX86, 'Git', 'usr', 'bin', 'bash.exe')
+    );
+    if (localAppData) {
+      candidates.push(
+        path.join(localAppData, 'Programs', 'Git', 'bin', 'bash.exe'),
+        path.join(localAppData, 'Programs', 'Git', 'usr', 'bin', 'bash.exe')
+      );
+    }
+
+    for (const c of candidates) {
+      try {
+        if (fs.existsSync(c)) return c;
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  public static defaultTerminalShellForPlatform(): string {
+    if (process.platform === 'win32') {
+      return this.detectGitBashOnWindows() ? 'git-bash' : 'powershell';
+    }
+    return process.platform === 'darwin' ? 'zsh' : 'bash';
+  }
+
   public static loadCliConfig(): CliGenericConfig {
     const configPath = this.getCliConfigPath();
     let multiline = false;
@@ -848,9 +953,12 @@ export class TealKitYamlConfigManager {
     let compressionThreshold = 4000;
     let maxToolIterations = 100;
     let progressiveTools = 'auto';
-    let terminalShell = process.platform === 'win32'
-      ? 'powershell'
-      : (process.platform === 'darwin' ? 'zsh' : 'bash');
+    let terminalShell = this.defaultTerminalShellForPlatform();
+    let tempDir = this.defaultTempDirForPlatform();
+    let allowedFolders: AllowedFolderItem[] = [];
+    let outsideWorkspaceAccess = 'ask';
+    const permissionRules: CliPermissionRulesConfig = { allow: [], ask: [], deny: [] };
+    const hooks: CliLifecycleHooksConfig = { preToolUse: [], postToolUse: [] };
     let compactTools = true;
     let maxTurns = 500;
     let maxSizeMb = 10;
@@ -861,6 +969,7 @@ export class TealKitYamlConfigManager {
     const permissions: CliPermissionsConfig = {
       autoApproveRead: true,
       autoApproveWrite: false,
+      autoApproveDelete: false,
       autoApproveExecute: false,
       autoApproveNetwork: false,
     };
@@ -891,6 +1000,7 @@ export class TealKitYamlConfigManager {
         const permDoc = YAML.parse(fs.readFileSync(permPath, 'utf-8')) || {};
         if (typeof permDoc.auto_approve_read === 'boolean') permissions.autoApproveRead = permDoc.auto_approve_read;
         if (typeof permDoc.auto_approve_write === 'boolean') permissions.autoApproveWrite = permDoc.auto_approve_write;
+        if (typeof permDoc.auto_approve_delete === 'boolean') permissions.autoApproveDelete = permDoc.auto_approve_delete;
         if (typeof permDoc.auto_approve_execute === 'boolean') permissions.autoApproveExecute = permDoc.auto_approve_execute;
         if (typeof permDoc.auto_approve_network === 'boolean') permissions.autoApproveNetwork = permDoc.auto_approve_network;
       } catch (_) {}
@@ -911,7 +1021,8 @@ export class TealKitYamlConfigManager {
           if (typeof doc.agent.planning === 'boolean') planning = doc.agent.planning;
           if (typeof doc.agent.compression_threshold === 'number') compressionThreshold = doc.agent.compression_threshold;
           if (typeof doc.agent.terminal_shell === 'string' && doc.agent.terminal_shell.trim()) {
-            terminalShell = doc.agent.terminal_shell.trim();
+            const rawShell = doc.agent.terminal_shell.trim();
+            terminalShell = rawShell.toLowerCase() === 'auto' ? this.defaultTerminalShellForPlatform() : rawShell;
           }
           if (typeof doc.agent.max_tool_iterations === 'number') {
             maxToolIterations = doc.agent.max_tool_iterations;
@@ -920,6 +1031,62 @@ export class TealKitYamlConfigManager {
             needsSyncWrite = true;
           }
           if (typeof doc.agent.progressive_tools === 'string') progressiveTools = doc.agent.progressive_tools;
+        }
+        if (typeof doc.terminal_shell === 'string' && doc.terminal_shell.trim() && (!doc.agent || !doc.agent.terminal_shell)) {
+          const rawShell = doc.terminal_shell.trim();
+          terminalShell = rawShell.toLowerCase() === 'auto' ? this.defaultTerminalShellForPlatform() : rawShell;
+        }
+        if (typeof doc.temp_dir === 'string' && doc.temp_dir.trim()) {
+          tempDir = doc.temp_dir.trim();
+        }
+        if (typeof doc.outside_workspace_access === 'string') {
+          const pol = doc.outside_workspace_access.trim().toLowerCase();
+          if (pol === 'ask' || pol === 'deny' || pol === 'allow') {
+            outsideWorkspaceAccess = pol;
+          }
+        }
+        if (Array.isArray(doc.allowed_folders)) {
+          allowedFolders = doc.allowed_folders
+            .map((item: any) => {
+              if (typeof item === 'string' && item.trim()) {
+                return { path: item.trim(), allowWrite: false };
+              }
+              if (item && typeof item === 'object') {
+                const p = String(item.path || '').trim();
+                if (!p) return null;
+                return {
+                  path: p,
+                  allowWrite: item.allow_write === true || item.allowWrite === true,
+                };
+              }
+              return null;
+            })
+            .filter((x: any): x is AllowedFolderItem => x !== null);
+        }
+        if (doc.permission_rules && typeof doc.permission_rules === 'object') {
+          if (Array.isArray(doc.permission_rules.allow)) {
+            permissionRules.allow = doc.permission_rules.allow.map((x: any) => String(x || '').trim()).filter(Boolean);
+          }
+          if (Array.isArray(doc.permission_rules.ask)) {
+            permissionRules.ask = doc.permission_rules.ask.map((x: any) => String(x || '').trim()).filter(Boolean);
+          }
+          if (Array.isArray(doc.permission_rules.deny)) {
+            permissionRules.deny = doc.permission_rules.deny.map((x: any) => String(x || '').trim()).filter(Boolean);
+          }
+        }
+        if (doc.hooks && typeof doc.hooks === 'object') {
+          const parseHooks = (raw: any): CliLifecycleHookItem[] => {
+            if (!Array.isArray(raw)) return [];
+            return raw
+              .filter((h: any) => h && typeof h === 'object' && String(h.command || '').trim())
+              .map((h: any) => ({
+                matcher: String(h.matcher || '*').trim() || '*',
+                command: String(h.command || '').trim(),
+                timeoutSeconds: Number(h.timeout_seconds ?? h.timeoutSeconds) || 30,
+              }));
+          };
+          hooks.preToolUse = parseHooks(doc.hooks.pre_tool_use ?? doc.hooks.PreToolUse);
+          hooks.postToolUse = parseHooks(doc.hooks.post_tool_use ?? doc.hooks.PostToolUse);
         }
         if (typeof doc.compact_tools === 'boolean') compactTools = doc.compact_tools;
         if (doc.session) {
@@ -936,12 +1103,14 @@ export class TealKitYamlConfigManager {
         if (doc.permissions && typeof doc.permissions === 'object') {
           if (typeof doc.permissions.auto_approve_read === 'boolean') permissions.autoApproveRead = doc.permissions.auto_approve_read;
           if (typeof doc.permissions.auto_approve_write === 'boolean') permissions.autoApproveWrite = doc.permissions.auto_approve_write;
+          if (typeof doc.permissions.auto_approve_delete === 'boolean') permissions.autoApproveDelete = doc.permissions.auto_approve_delete;
           if (typeof doc.permissions.auto_approve_execute === 'boolean') permissions.autoApproveExecute = doc.permissions.auto_approve_execute;
           if (typeof doc.permissions.auto_approve_network === 'boolean') permissions.autoApproveNetwork = doc.permissions.auto_approve_network;
         } else {
           doc.permissions = {
             auto_approve_read: permissions.autoApproveRead,
             auto_approve_write: permissions.autoApproveWrite,
+            auto_approve_delete: permissions.autoApproveDelete,
             auto_approve_execute: permissions.autoApproveExecute,
             auto_approve_network: permissions.autoApproveNetwork,
           };
@@ -997,6 +1166,11 @@ export class TealKitYamlConfigManager {
       maxToolIterations,
       progressiveTools,
       terminalShell,
+      tempDir,
+      allowedFolders,
+      outsideWorkspaceAccess,
+      permissionRules,
+      hooks,
       compactTools,
       maxTurns,
       maxSizeMb,
@@ -1032,8 +1206,55 @@ export class TealKitYamlConfigManager {
     if (typeof cfg.compressionThreshold === 'number') doc.agent.compression_threshold = cfg.compressionThreshold;
     if (typeof cfg.maxToolIterations === 'number') doc.agent.max_tool_iterations = cfg.maxToolIterations;
     if (typeof cfg.progressiveTools === 'string') doc.agent.progressive_tools = cfg.progressiveTools;
-    if (typeof cfg.terminalShell === 'string' && cfg.terminalShell.trim()) {
-      doc.agent.terminal_shell = cfg.terminalShell.trim();
+    if (typeof cfg.terminalShell === 'string') {
+      const trimmedShell = cfg.terminalShell.trim();
+      const effectiveShell = trimmedShell || 'auto';
+      doc.agent.terminal_shell = effectiveShell;
+      doc.terminal_shell = effectiveShell;
+    }
+    if (typeof cfg.tempDir === 'string') {
+      const trimmedTemp = cfg.tempDir.trim();
+      doc.temp_dir = trimmedTemp || this.defaultTempDirForPlatform();
+    }
+    if (typeof cfg.outsideWorkspaceAccess === 'string') {
+      const pol = cfg.outsideWorkspaceAccess.trim().toLowerCase();
+      doc.outside_workspace_access = (pol === 'deny' || pol === 'allow') ? pol : 'ask';
+    }
+    if (Array.isArray(cfg.allowedFolders)) {
+      doc.allowed_folders = cfg.allowedFolders
+        .map((f) => ({
+          path: String(f?.path || '').trim(),
+          allow_write: f?.allowWrite === true,
+        }))
+        .filter((f) => f.path.length > 0);
+    }
+    if (cfg.permissionRules && typeof cfg.permissionRules === 'object') {
+      doc.permission_rules = {
+        allow: Array.isArray(cfg.permissionRules.allow)
+          ? cfg.permissionRules.allow.map((s) => String(s || '').trim()).filter(Boolean)
+          : [],
+        ask: Array.isArray(cfg.permissionRules.ask)
+          ? cfg.permissionRules.ask.map((s) => String(s || '').trim()).filter(Boolean)
+          : [],
+        deny: Array.isArray(cfg.permissionRules.deny)
+          ? cfg.permissionRules.deny.map((s) => String(s || '').trim()).filter(Boolean)
+          : [],
+      };
+    }
+    if (cfg.hooks && typeof cfg.hooks === 'object') {
+      const mapHook = (h: any) => ({
+        matcher: String(h?.matcher || '*').trim() || '*',
+        command: String(h?.command || '').trim(),
+        timeout_seconds: Math.max(1, Math.min(300, Number(h?.timeoutSeconds) || 30)),
+      });
+      doc.hooks = {
+        pre_tool_use: Array.isArray(cfg.hooks.preToolUse)
+          ? cfg.hooks.preToolUse.map(mapHook).filter((h) => h.command.length > 0)
+          : [],
+        post_tool_use: Array.isArray(cfg.hooks.postToolUse)
+          ? cfg.hooks.postToolUse.map(mapHook).filter((h) => h.command.length > 0)
+          : [],
+      };
     }
 
     if (typeof cfg.compactTools === 'boolean') doc.compact_tools = cfg.compactTools;
@@ -1052,6 +1273,7 @@ export class TealKitYamlConfigManager {
     if (cfg.permissions) {
       if (typeof cfg.permissions.autoApproveRead === 'boolean') doc.permissions.auto_approve_read = cfg.permissions.autoApproveRead;
       if (typeof cfg.permissions.autoApproveWrite === 'boolean') doc.permissions.auto_approve_write = cfg.permissions.autoApproveWrite;
+      if (typeof cfg.permissions.autoApproveDelete === 'boolean') doc.permissions.auto_approve_delete = cfg.permissions.autoApproveDelete;
       if (typeof cfg.permissions.autoApproveExecute === 'boolean') doc.permissions.auto_approve_execute = cfg.permissions.autoApproveExecute;
       if (typeof cfg.permissions.autoApproveNetwork === 'boolean') doc.permissions.auto_approve_network = cfg.permissions.autoApproveNetwork;
 
@@ -1064,6 +1286,7 @@ export class TealKitYamlConfigManager {
           YAML.stringify({
             auto_approve_read: doc.permissions.auto_approve_read ?? true,
             auto_approve_write: doc.permissions.auto_approve_write ?? false,
+            auto_approve_delete: doc.permissions.auto_approve_delete ?? false,
             auto_approve_execute: doc.permissions.auto_approve_execute ?? false,
             auto_approve_network: doc.permissions.auto_approve_network ?? false,
           }),

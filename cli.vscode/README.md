@@ -1,14 +1,30 @@
 # TealKit Coder for VS Code (`tealkit.vscode`)
 
-An autonomous, multi-agent coding and research extension for **Visual Studio Code** and **Google Antigravity**, powered by the native **TealKit CLI (`tealkit.exe`)** engine.
+An autonomous, **dual-engine** coding and research extension for **Visual Studio Code** and **Google Antigravity** — switch seamlessly at any time between the bundled, privacy-first **🦆 TealKit CLI (`tealkit.exe`)** engine and your locally installed **✦ Claude Code CLI (`claude`)** engine from a single sidebar.
 
-TealKit Coder brings full repository exploration, surgical file editing, automated terminal verification, Model Context Protocol (MCP) tools, reusable Agent Skills, local Retrieval-Augmented Generation (RAG), episodic memory compression, and remote TealKit Server workflow orchestration directly into your IDE sidebar.
+TealKit Coder brings full repository exploration, surgical file editing, automated terminal verification, Model Context Protocol (MCP) tools, reusable Agent Skills, local Retrieval-Augmented Generation (RAG), episodic memory compression, remote TealKit Server workflow orchestration, and native Claude Code CLI streaming (with live model & reasoning effort selection) directly into your IDE sidebar.
+
+---
+
+## 0. Dual-Engine Switching: `🦆 TealKit` ⇄ `✦ Claude Code`
+
+Switch engines at any time using the **Engine Switcher** dropdown in the sidebar header or via the Command Palette (**`TealKit: Switch Agent Engine`**). Each engine preserves its own session independently so you can combine BYOK / EU sovereign / local models with your existing Claude Code workflow without leaving the panel.
+
+| Engine | Powered By | Key Capabilities |
+| :--- | :--- | :--- |
+| **`🦆 TealKit`** *(Default)* | Bundled native `tealkit` CLI (`tealkit rpc`) | Zero subscription, BYOK, EU sovereign providers (`Hetzner AI`, `Melious AI`, `Mistral AI`), `Anthropic`, `OpenAI`, `Google`, `OpenAI-compatible` endpoints, local `llama.cpp` / `Ollama`, MCP servers, Agent Skills, Local RAG, Episodic Memory, `.env` editor, **Multi-Root & Allowed Folders**, **Scratch Dir (`temp_dir`)**, **Windows Git Bash auto-detect**, **Granular Permission Rules**, **Pre/Post Lifecycle Hooks**, **`ask_user_question`**, **Per-Turn `↩ Rewind` Checkpoints**, and TealKit Server workflows. |
+| **`✦ Claude Code`** | User-installed `claude` CLI (`stream-json` + localhost IDE bridge) | Reuses your existing `claude auth login` subscription or Console API key; discovers live versioned Claude models and per-model **Reasoning Effort (`--effort`)** levels (`low`, `medium`, `high`, `xhigh`, `max`, hidden automatically for models without effort support such as Haiku); supports `--permission-mode` (`default`, `auto`, `acceptEdits`, `plan`), interactive `can_use_tool` approvals, clickable **`AskUserQuestion`** option cards, localhost `127.0.0.1` WebSocket IDE MCP bridge (`openDiff`, `openFile`, `getCurrentSelection`, `getOpenEditors`, `getDiagnostics`), live **5h/7d Usage Quota** badge & bars, **`🕒` Claude Session History (`--resume`)**, auto-forwarded multi-root **`--add-dir`** folders, **`.claude/settings.local.json` Permission Rules** editor, optional **`mcp.yaml` → `--mcp-config`** sharing, and `/compact` + `CLAUDE.md` shortcuts. |
+
+> [!TIP]
+> Configure default Claude Code options under the **⚙ Settings** tab (when `✦ Claude Code` is active) or via VS Code Settings: `tealkit.defaultEngine`, `tealkit.claudeCliPath`, `tealkit.claudePermissionMode`, `tealkit.claudeEffort`, `tealkit.claudeAdditionalDirs`, and `tealkit.claudeShareMcpServers`, or click **📄 `~/.claude/settings.json`** to open Claude Code's native config directly in the editor.
 
 ---
 
 ## 1. End-to-End Architecture
 
-Instead of relying on a single stateless chat loop inside the extension host, `tealkit.vscode` runs a persistent headless **TealKit RPC Engine** (`tealkit rpc --workspace <dir> --mode <mode> --auto-save-session --continue`) over newline-delimited JSON-RPC (`stdio`) and synchronizes all settings with `~/.tealkitcoder/`.
+Instead of relying on a single stateless chat loop inside the extension host, `tealkit.vscode` runs a pluggable engine manager (`AgentBackendManager`) supporting:
+- **TealKit CLI Engine**: a persistent headless **TealKit RPC Engine** (`tealkit rpc --workspace <dir> --mode <mode> --auto-save-session --continue`) over newline-delimited JSON-RPC (`stdio`) synchronized with `~/.tealkitcoder/`.
+- **Claude Code CLI Engine**: your locally installed `claude` binary over bidirectional NDJSON (`claude -p --input-format stream-json --output-format stream-json --include-partial-messages --verbose`), preserving your existing `claude login` credentials and `~/.claude/settings.json`.
 
 ![TealKit Coder Architecture](https://lschaffer.github.io/tealkit/cli.vscode/media/architecture.png)
 
@@ -29,10 +45,10 @@ You can switch the agent's operating mode at any time using the **Mode Selector*
 
 ## 3. Sidebar Navigation Tabs & How to Use Them
 
-The TealKit Coder sidebar is organized into **7 dedicated tabs** (all configuration tabs support vertical scrolling and instant YAML synchronization):
+In **🦆 TealKit** mode, the TealKit Coder sidebar provides **9 dedicated tabs** (`Chat`, `LLMs`, `MCP Tools`, `Web Search`, `Skills`, `Memory`, `Server`, `Settings`, and `.env`) with vertical scrolling and instant config synchronization. When switched to **✦ Claude Code** mode, incompatible TealKit-only tabs are automatically hidden so only **`💬 Chat`** and Claude-compatible **`⚙ Settings`** are shown.
 
 ### 💬 1. Chat Tab
-- **Mode & Model Bar**: Select the active mode (`💻 Code`, `📐 Architect`, `💬 Ask`, `📚 RAG`) and switch between any configured **LLM Profile** on the fly.
+- **Engine, Mode, Model & Effort Bar**: Switch between **`🦆 TealKit`** and **`✦ Claude Code`** in the header, pick the active mode (`💻 Code`, `📐 Architect`, `💬 Ask`, plus `📚 RAG` in TealKit mode), switch models on the fly, and — in Claude Code mode — adjust **Reasoning Effort (`--effort`)** per model.
 - **Attached Skills Bar**: View active skills attached to the current session as removable chips (`🧩 coding-agent-skill ✕`) or click **`+ Attach`** to attach additional skills.
 - **Tool Execution & Approval Cards**:
   - Expandable tool cards show tool input/output with a **Copy Output** button.
@@ -40,7 +56,8 @@ The TealKit Coder sidebar is organized into **7 dedicated tabs** (all configurat
     - **`✓ Approve`**: Allow this single tool invocation.
     - **`⚡ Always Allow`**: Approve this tool and automatically enable auto-approval for its risk category (`read`, `write`, `execute`, or `network`) in both the live engine and `config.yaml` / `permissions.yaml` so subsequent calls with different parameters proceed without interrupting your flow.
     - **`✕ Reject`**: Block the tool call.
-- **Session Persistence**: Switching to other VS Code views (Explorer, Source Control, Debug) and back **preserves your active chat state**, including in-progress streaming turns. Use the **History (`🕒`)** button to browse, reload, or delete previous workspace sessions.
+- **Per-Turn Rewind Checkpoints & Structured Questions**: In TealKit mode, modified/created files are snapshotted per turn under `.tealkit/checkpoints/` — click **`↩ Rewind`** on any user message to roll back both file edits and conversation history. Both engines render clickable radio/checkbox **`AskUserQuestion`** / **`ask_user_question`** option cards for clarifying questions.
+- **Session Persistence**: Switching to other VS Code views (Explorer, Source Control, Debug) and back **preserves your active chat state**, including in-progress streaming turns. Use the **History (`🕒`)** button to browse, reload, or delete previous workspace sessions (works for both `.tealkit/sessions` in TealKit mode and `~/.claude/projects/` `--resume` transcripts in Claude Code mode).
 
 <!-- Screenshot placeholder: Chat Tab & Tool Approval -->
 
@@ -107,16 +124,23 @@ All configuration files live in `~/.tealkitcoder/` (or workspace-local `.tealkit
 | **Enable Planning Phase** | `agent.planning` | `true` | Allows the agent to create/maintain `tasks.md` checklists before executing complex multi-file changes. |
 | **Compact Tool Schemas** | `compact_tools` | `true` | Minifies JSON Schema descriptions sent to the LLM to reduce token consumption and latency. |
 | **Multiline CLI Prompt Input** | `prompt.multiline` | `false` | Enables multiline input mode by default in the interactive CLI REPL. |
+| **Default Terminal Shell** | `agent.terminal_shell` | `auto` (`git-bash` on Windows if detected) | Shell used by `terminal_exec` (`auto`, `git-bash`, `powershell`, `pwsh`, `cmd`, `bash`, `zsh`, `sh`, or custom path). Automatically detects Git Bash on Windows (skipping WSL `System32\bash.exe`). |
+| **Temporary / Scratch Directory** | `temp_dir` | `C:\temp\tealkit` / `/tmp/tealkit` | Scratch folder outside Git (automatically created and whitelisted Read & Write) for temporary scripts and logs. |
+| **Allowed Workspace Folders** | `allowed_folders` | `[]` | Additional folders outside the active workspace with per-folder `allow_write` (`Read-Only` vs `Read/Write`). Open VS Code multi-root folders are also forwarded automatically. |
+| **Access Outside Workspace** | `outside_workspace_access` | `ask` | Policy for paths outside workspace, scratch dir, and allowed folders (`ask`, `deny`, or `allow`). |
 | **Auto-Paste Clipboard Images** | `prompt.auto_paste_images` | `true` | Allows attaching clipboard screenshots directly into vision-capable LLM prompts. |
 
-### 4.3 Tool Auto-Approval Permissions (`config.yaml` & `permissions.yaml`)
+### 4.3 Tool Auto-Approval, Granular Rules & Lifecycle Hooks (`config.yaml` & `permissions.yaml`)
 
 | UI Setting | YAML Key | Default | Tools Covered |
 | :--- | :--- | :---: | :--- |
 | **Auto-Approve Read Tools** | `permissions.auto_approve_read` | `true` | `fs_read_file`, `fs_list_dir`, `fs_find`, `rag_search`, `mcp_list_tools`, time/math utilities. |
 | **Auto-Approve Write / File Edit Tools** | `permissions.auto_approve_write` | `false` | `fs_write_file`, `fs_replace_text`, `create_mermaid_png`. |
+| **Auto-Approve File Delete Tools** | `permissions.auto_approve_delete` | `false` | `fs_delete`, `fs_delete_file` (kept separate from routine edits). |
 | **Auto-Approve Terminal Execution** | `permissions.auto_approve_execute` | `false` | `terminal_exec`, `ssh_execute_command`, `ssh_upload_file`. |
 | **Auto-Approve Network / Web Tools** | `permissions.auto_approve_network` | `false` | `web_search`, `web_fetch`, external MCP tool calls (`mcp_call_tool` on remote servers). |
+| **Granular Permission Rules** | `permission_rules.{allow,ask,deny}` | `[]` | Per-command/per-path matchers (`deny > ask > allow`), e.g. `terminal_exec(git status:*)`, `terminal_exec(rm -rf:*)`, `fs_write_file(*.g.dart)`. |
+| **Lifecycle Hooks** | `hooks.{pre_tool_use,post_tool_use}` | `[]` | Shell hooks receiving `TEALKIT_TOOL_NAME`, `TEALKIT_TOOL_PATH`, `TEALKIT_TOOL_COMMAND`. Exit code `2` on `PreToolUse` blocks execution. |
 
 ### 4.4 LLM Profile Parameters (`llm.yaml`)
 
@@ -261,10 +285,10 @@ Type any of the following slash commands directly into the **Chat** input box:
 ```bash
 cd cli.vscode
 npm install
-npm run compile
-npx vsce package
+npm test
+npm run package
 ```
 
 To install the packaged `.vsix` in VS Code or Antigravity:
 1. Open the Extensions view (`Ctrl+Shift+X`).
-2. Click the **`...`** menu → **Install from VSIX...** and select `tealkit-vscode-0.1.0.vsix`.
+2. Click the **`...`** menu → **Install from VSIX...** and select the generated `tealkit-vscode-<version>.vsix`.

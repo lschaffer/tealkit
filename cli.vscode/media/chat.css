@@ -136,11 +136,13 @@ body {
 .controls-row {
   flex-shrink: 0;
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 
 .dropdown {
-  flex: 1;
+  flex: 1 1 0;
+  min-width: 0;
   background-color: var(--vscode-dropdown-background, #252526);
   color: var(--vscode-dropdown-foreground, #ccc);
   border: 1px solid var(--vscode-dropdown-border, #3c3c3c);
@@ -148,6 +150,16 @@ body {
   padding: 4px 6px;
   font-size: 11px;
   outline: none;
+}
+
+.mode-select {
+  flex: 0 0 auto;
+  max-width: 135px;
+}
+
+.model-select {
+  flex: 1 1 120px;
+  min-width: 110px;
 }
 
 .dropdown:focus {
@@ -2066,4 +2078,374 @@ input:checked + .slider:before {
   display: flex;
   justify-content: flex-end;
   padding: 0 8px 6px 8px;
+}
+
+
+/* Engine Switcher & Reasoning Effort Dropdown */
+.engine-select {
+  margin-left: 6px;
+  padding: 2px 6px;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 10px;
+  background: rgba(20, 184, 166, 0.14);
+  color: var(--vscode-foreground, #e2e8f0);
+  border: 1px solid rgba(20, 184, 166, 0.4);
+  cursor: pointer;
+  outline: none;
+}
+
+.engine-select:hover,
+.engine-select:focus {
+  border-color: #14b8a6;
+}
+
+.engine-select option {
+  background: var(--vscode-dropdown-background, #1e1e1e);
+  color: var(--vscode-dropdown-foreground, #e2e8f0);
+}
+
+.effort-select {
+  flex: 0 0 auto;
+  min-width: 96px;
+  max-width: 126px;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* Pinned Claude Code status / setup / login banner */
+.claude-status-banner {
+  flex-shrink: 0;
+  margin: 6px 10px 0 10px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  background: rgba(245, 158, 11, 0.12);
+  color: var(--vscode-foreground, #e2e8f0);
+  font-size: 11.5px;
+  line-height: 1.4;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.claude-status-banner.error {
+  border-color: rgba(239, 68, 68, 0.5);
+  background: rgba(239, 68, 68, 0.12);
+}
+
+.claude-banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* Interactive AskUserQuestion Card */
+.ask-question-card {
+  border-color: rgba(20, 184, 166, 0.55) !important;
+}
+
+.ask-q-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ask-q-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ask-q-title {
+  font-size: 12px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ask-q-header {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(20, 184, 166, 0.18);
+  color: #5eead4;
+}
+
+.ask-opts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ask-opt-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 5px;
+  border: 1px solid var(--vscode-widget-border, #3c3c3c);
+  background: rgba(255, 255, 255, 0.03);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.ask-opt-row:hover {
+  border-color: #14b8a6;
+  background: rgba(20, 184, 166, 0.08);
+}
+
+.ask-opt-row input {
+  margin-top: 2px;
+  accent-color: #14b8a6;
+}
+
+.ask-opt-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ask-opt-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--vscode-foreground);
+}
+
+.ask-opt-desc {
+  font-size: 11px;
+  color: var(--vscode-descriptionForeground, #9ca3af);
+  line-height: 1.35;
+}
+
+.ask-other-input {
+  width: 100%;
+  padding: 5px 8px;
+  font-size: 11.5px;
+  border-radius: 4px;
+  border: 1px solid var(--vscode-input-border, #3c3c3c);
+  background: var(--vscode-input-background, #252526);
+  color: var(--vscode-input-foreground, #e2e8f0);
+  outline: none;
+}
+
+.ask-other-input:focus {
+  border-color: #14b8a6;
+}
+
+/* Claude Quota Badge & Progress Bars */
+.quota-badge {
+  background: rgba(56, 189, 248, 0.14);
+  color: #7dd3fc;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  cursor: pointer;
+}
+
+.quota-badge.quota-warn {
+  background: rgba(245, 158, 11, 0.18);
+  color: #fcd34d;
+  border-color: rgba(245, 158, 11, 0.45);
+}
+
+.quota-badge.quota-danger {
+  background: rgba(239, 68, 68, 0.18);
+  color: #fca5a5;
+  border-color: rgba(239, 68, 68, 0.5);
+}
+
+.quota-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.quota-row-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.quota-bar-track {
+  width: 100%;
+  height: 7px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.quota-bar-fill {
+  height: 100%;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #0d9488, #38bdf8);
+  transition: width 0.25s ease;
+}
+
+.quota-bar-fill.warn {
+  background: linear-gradient(90deg, #d97706, #fbbf24);
+}
+
+.quota-bar-fill.danger {
+  background: linear-gradient(90deg, #dc2626, #f87171);
+}
+
+/* Claude Permission Rules Editor */
+.claude-rule-add-row {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+  margin-bottom: 8px;
+}
+
+.claude-rules-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.claude-rule-group-title {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--vscode-descriptionForeground, #9ca3af);
+  margin-top: 4px;
+}
+
+.claude-rule-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--vscode-widget-border, #333);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.claude-rule-badge {
+  font-size: 9.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  padding: 1px 5px;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+
+.claude-rule-badge.rule-allow {
+  background: rgba(16, 185, 129, 0.2);
+  color: #34d399;
+}
+
+.claude-rule-badge.rule-ask {
+  background: rgba(245, 158, 11, 0.2);
+  color: #fbbf24;
+}
+
+.claude-rule-badge.rule-deny {
+  background: rgba(239, 68, 68, 0.2);
+  color: #f87171;
+}
+
+.claude-rule-text {
+  flex: 1;
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.claude-rule-del {
+  background: transparent;
+  border: none;
+  color: var(--vscode-descriptionForeground, #9ca3af);
+  cursor: pointer;
+  font-size: 11px;
+  padding: 0 4px;
+}
+
+.claude-rule-del:hover {
+  color: #f87171;
+}
+
+/* Workspace Folders & Scratch Directory (TealKit Settings) */
+.input-with-browse {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.input-with-browse input {
+  flex: 1;
+}
+
+.whitelist-note {
+  font-size: 11px;
+  padding: 6px 8px;
+  margin-bottom: 6px;
+  border-radius: 5px;
+  border: 1px solid rgba(20, 184, 166, 0.35);
+  background: rgba(20, 184, 166, 0.08);
+  color: var(--vscode-foreground, #e5e7eb);
+  line-height: 1.4;
+  word-break: break-all;
+}
+
+.allowed-folder-add-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.allowed-folders-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.allowed-folder-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 7px;
+  border-radius: 5px;
+  border: 1px solid var(--vscode-widget-border, #333);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.allowed-folder-icon {
+  flex-shrink: 0;
+  font-size: 12px;
+}
+
+.allowed-folder-path {
+  flex: 1;
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.allowed-folder-write-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  cursor: pointer;
+  flex-shrink: 0;
+  margin: 0;
+}
+
+.allowed-folder-write-label input {
+  margin: 0;
+  width: auto;
 }

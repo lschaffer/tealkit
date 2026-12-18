@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:dart_mcp_core/dart_mcp_core.dart'
     show PermissionMode, TerminalExecTool;
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -58,6 +59,14 @@ class _CodingSettingsCardState extends ConsumerState<CodingSettingsCard> {
   late final TextEditingController _maxReloadMessagesCtrl;
   late final TextEditingController _compressionThresholdCtrl;
   late final TextEditingController _terminalShellCtrl;
+  late final TextEditingController _tempDirCtrl;
+  late final TextEditingController _newAllowedFolderCtrl;
+  bool _newAllowedFolderWrite = false;
+  late final TextEditingController _newRuleCtrl;
+  String _newRuleBucket = 'allow';
+  late final TextEditingController _newHookMatcherCtrl;
+  late final TextEditingController _newHookCommandCtrl;
+  String _newHookEvent = 'postToolUse';
 
   bool _expanded = true;
   bool _saving = false;
@@ -92,6 +101,13 @@ class _CodingSettingsCardState extends ConsumerState<CodingSettingsCard> {
     _terminalShellCtrl = TextEditingController(
       text: _settings.terminalShell,
     );
+    _tempDirCtrl = TextEditingController(
+      text: _settings.tempDir,
+    );
+    _newAllowedFolderCtrl = TextEditingController();
+    _newRuleCtrl = TextEditingController();
+    _newHookMatcherCtrl = TextEditingController();
+    _newHookCommandCtrl = TextEditingController();
     _settings.addListener(_syncControllersFromService);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _maybeSyncFromServer();
@@ -109,6 +125,11 @@ class _CodingSettingsCardState extends ConsumerState<CodingSettingsCard> {
     _maxReloadMessagesCtrl.dispose();
     _compressionThresholdCtrl.dispose();
     _terminalShellCtrl.dispose();
+    _tempDirCtrl.dispose();
+    _newAllowedFolderCtrl.dispose();
+    _newRuleCtrl.dispose();
+    _newHookMatcherCtrl.dispose();
+    _newHookCommandCtrl.dispose();
     super.dispose();
   }
 
@@ -140,6 +161,7 @@ class _CodingSettingsCardState extends ConsumerState<CodingSettingsCard> {
       _settings.compressionThreshold.toString(),
     );
     _setTextIfDifferent(_terminalShellCtrl, _settings.terminalShell);
+    _setTextIfDifferent(_tempDirCtrl, _settings.tempDir);
     setState(() {});
   }
 
@@ -183,6 +205,7 @@ class _CodingSettingsCardState extends ConsumerState<CodingSettingsCard> {
         int.tryParse(_compressionThresholdCtrl.text.trim()) ??
         _settings.compressionThreshold;
     final terminalShell = _terminalShellCtrl.text.trim();
+    final tempDir = _tempDirCtrl.text.trim();
 
     await _applyUpdate(
       maxToolIterations: maxToolIter,
@@ -193,7 +216,140 @@ class _CodingSettingsCardState extends ConsumerState<CodingSettingsCard> {
       maxReloadMessages: maxReloadMessages,
       compressionThreshold: compressionThreshold,
       terminalShell: terminalShell,
+      tempDir: tempDir,
       showFeedback: true,
+    );
+  }
+
+  Future<void> _browseTempDir() async {
+    try {
+      final pickedUri = await FilePicker.pickDirectory();
+      final picked = pickedUri == null
+          ? null
+          : (pickedUri.scheme == 'file'
+                ? pickedUri.toFilePath()
+                : pickedUri.toString());
+      if (picked != null && picked.trim().isNotEmpty) {
+        _tempDirCtrl.text = picked.trim();
+        await _applyUpdate(tempDir: picked.trim(), showFeedback: true);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _browseAndAddAllowedFolder() async {
+    try {
+      final pickedUri = await FilePicker.pickDirectory();
+      final picked = pickedUri == null
+          ? null
+          : (pickedUri.scheme == 'file'
+                ? pickedUri.toFilePath()
+                : pickedUri.toString());
+      if (picked != null && picked.trim().isNotEmpty) {
+        await _addAllowedFolder(picked.trim(), _newAllowedFolderWrite);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _addAllowedFolder(String rawPath, bool allowWrite) async {
+    final trimmed = rawPath.trim();
+    if (trimmed.isEmpty) return;
+    final norm = trimmed.toLowerCase().replaceAll(RegExp(r'[\\/]+$'), '');
+    final updated = List<AllowedFolderEntry>.from(_settings.allowedFolders);
+    final idx = updated.indexWhere(
+      (f) => f.path.toLowerCase().replaceAll(RegExp(r'[\\/]+$'), '') == norm,
+    );
+    if (idx >= 0) {
+      updated[idx] = updated[idx].copyWith(allowWrite: allowWrite);
+    } else {
+      updated.add(AllowedFolderEntry(path: trimmed, allowWrite: allowWrite));
+    }
+    _newAllowedFolderCtrl.clear();
+    if (mounted) setState(() => _newAllowedFolderWrite = false);
+    await _applyUpdate(allowedFolders: updated, showFeedback: true);
+  }
+
+  Future<void> _toggleAllowedFolderWrite(int idx, bool allowWrite) async {
+    final updated = List<AllowedFolderEntry>.from(_settings.allowedFolders);
+    if (idx < 0 || idx >= updated.length) return;
+    updated[idx] = updated[idx].copyWith(allowWrite: allowWrite);
+    await _applyUpdate(allowedFolders: updated);
+  }
+
+  Future<void> _removeAllowedFolder(int idx) async {
+    final updated = List<AllowedFolderEntry>.from(_settings.allowedFolders);
+    if (idx < 0 || idx >= updated.length) return;
+    updated.removeAt(idx);
+    await _applyUpdate(allowedFolders: updated);
+  }
+
+  Future<void> _addPermissionRule() async {
+    final pattern = _newRuleCtrl.text.trim();
+    if (pattern.isEmpty) return;
+    final cur = _settings.permissionRules;
+    final allow = List<String>.from(cur.allow);
+    final ask = List<String>.from(cur.ask);
+    final deny = List<String>.from(cur.deny);
+    final target = switch (_newRuleBucket) {
+      'deny' => deny,
+      'ask' => ask,
+      _ => allow,
+    };
+    if (!target.contains(pattern)) target.add(pattern);
+    _newRuleCtrl.clear();
+    await _applyUpdate(
+      permissionRules: CodingPermissionRules(allow: allow, ask: ask, deny: deny),
+      showFeedback: true,
+    );
+  }
+
+  Future<void> _removePermissionRule(String bucket, int idx) async {
+    final cur = _settings.permissionRules;
+    final allow = List<String>.from(cur.allow);
+    final ask = List<String>.from(cur.ask);
+    final deny = List<String>.from(cur.deny);
+    final target = switch (bucket) {
+      'deny' => deny,
+      'ask' => ask,
+      _ => allow,
+    };
+    if (idx < 0 || idx >= target.length) return;
+    target.removeAt(idx);
+    await _applyUpdate(
+      permissionRules: CodingPermissionRules(allow: allow, ask: ask, deny: deny),
+    );
+  }
+
+  Future<void> _addLifecycleHook() async {
+    final cmd = _newHookCommandCtrl.text.trim();
+    if (cmd.isEmpty) return;
+    final matcher = _newHookMatcherCtrl.text.trim().isEmpty
+        ? '*'
+        : _newHookMatcherCtrl.text.trim();
+    final cur = _settings.hooks;
+    final pre = List<CodingHookEntry>.from(cur.preToolUse);
+    final post = List<CodingHookEntry>.from(cur.postToolUse);
+    final entry = CodingHookEntry(matcher: matcher, command: cmd);
+    if (_newHookEvent == 'preToolUse') {
+      pre.add(entry);
+    } else {
+      post.add(entry);
+    }
+    _newHookCommandCtrl.clear();
+    await _applyUpdate(
+      hooks: CodingLifecycleHooks(preToolUse: pre, postToolUse: post),
+      showFeedback: true,
+    );
+  }
+
+  Future<void> _removeLifecycleHook(String evKey, int idx) async {
+    final cur = _settings.hooks;
+    final pre = List<CodingHookEntry>.from(cur.preToolUse);
+    final post = List<CodingHookEntry>.from(cur.postToolUse);
+    final list = evKey == 'preToolUse' ? pre : post;
+    if (idx < 0 || idx >= list.length) return;
+    list.removeAt(idx);
+    await _applyUpdate(
+      hooks: CodingLifecycleHooks(preToolUse: pre, postToolUse: post),
     );
   }
 
@@ -207,6 +363,8 @@ class _CodingSettingsCardState extends ConsumerState<CodingSettingsCard> {
       maxReloadMessages: 100,
       compressionThreshold: 16000,
       terminalShell: CodingSettingsService.defaultShell,
+      tempDir: CodingSettingsService.defaultTempDirForPlatform(),
+      outsideWorkspaceAccess: 'ask',
       progressiveMcpDiscovery: false,
       enableEpisodicMemory: true,
       enableSubAgents: true,
@@ -229,6 +387,11 @@ class _CodingSettingsCardState extends ConsumerState<CodingSettingsCard> {
     int? maxReloadMessages,
     int? compressionThreshold,
     String? terminalShell,
+    String? tempDir,
+    List<AllowedFolderEntry>? allowedFolders,
+    String? outsideWorkspaceAccess,
+    CodingPermissionRules? permissionRules,
+    CodingLifecycleHooks? hooks,
     bool? progressiveMcpDiscovery,
     bool? enableEpisodicMemory,
     bool? enableSubAgents,
@@ -258,6 +421,11 @@ class _CodingSettingsCardState extends ConsumerState<CodingSettingsCard> {
       maxReloadMessages: maxReloadMessages,
       compressionThreshold: compressionThreshold,
       terminalShell: terminalShell,
+      tempDir: tempDir,
+      allowedFolders: allowedFolders,
+      outsideWorkspaceAccess: outsideWorkspaceAccess,
+      permissionRules: permissionRules,
+      hooks: hooks,
       progressiveMcpDiscovery: progressiveMcpDiscovery,
       enableEpisodicMemory: enableEpisodicMemory,
       enableSubAgents: enableSubAgents,
@@ -381,6 +549,8 @@ class _CodingSettingsCardState extends ConsumerState<CodingSettingsCard> {
           final shellPresets = TerminalExecTool.shellPresetsForPlatform(
             operatingSystem: kIsWeb ? 'linux' : Platform.operatingSystem,
           );
+          final gitBashDetected =
+              CodingSettingsService.detectGitBashOnWindows() != null;
           final terminalShellField = TextField(
             controller: _terminalShellCtrl,
             onSubmitted: (_) => _saveNumericFields(),
@@ -389,9 +559,13 @@ class _CodingSettingsCardState extends ConsumerState<CodingSettingsCard> {
                   ? 'Standard-Terminal-Shell (terminal_exec)'
                   : 'Default Terminal Shell (terminal_exec)',
               hintText: CodingSettingsService.defaultShell,
-              helperText: isDe
-                  ? 'Presets: ${shellPresets.join(', ')} oder benutzerdefinierter Pfad'
-                  : 'Presets: ${shellPresets.join(', ')} or custom executable path',
+              helperText: gitBashDetected
+                  ? (isDe
+                        ? '✓ Git Bash erkannt (Standard). Presets: ${shellPresets.join(', ')}'
+                        : '✓ Git Bash detected (default). Presets: ${shellPresets.join(', ')}')
+                  : (isDe
+                        ? 'Presets: ${shellPresets.join(', ')} oder benutzerdefinierter Pfad'
+                        : 'Presets: ${shellPresets.join(', ')} or custom executable path'),
               helperMaxLines: 2,
               isDense: true,
               border: const OutlineInputBorder(),
@@ -687,6 +861,226 @@ class _CodingSettingsCardState extends ConsumerState<CodingSettingsCard> {
                   if (showToolApprovals) ...[
                     const Divider(height: 24),
 
+                    // ── 2b. Workspace Folders & Scratch Directory ───────
+                    Text(
+                      isDe
+                          ? 'Workspace-Ordner & Temporäres Verzeichnis'
+                          : 'Workspace Folders & Scratch Directory',
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: AppTheme.primaryBlue,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _tempDirCtrl,
+                            onSubmitted: (_) => _saveNumericFields(),
+                            decoration: InputDecoration(
+                              labelText: isDe
+                                  ? 'Temporäres / Scratch-Verzeichnis (außerhalb Git)'
+                                  : 'Temporary / Scratch Directory (Outside Git)',
+                              hintText: CodingSettingsService
+                                  .defaultTempDirForPlatform(),
+                              helperText: isDe
+                                  ? 'Temporäre Skripte & Logs bleiben außerhalb von Git (automatisch Lesen & Schreiben erlaubt).'
+                                  : 'Scratch scripts & logs stay outside Git commits (automatically whitelisted Read & Write).',
+                              helperMaxLines: 2,
+                              isDense: true,
+                              border: const OutlineInputBorder(),
+                              prefixIcon: const Icon(
+                                Icons.folder_special_outlined,
+                                size: 18,
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (!kIsWeb && !isRemote) ...[
+                          const SizedBox(width: 8),
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: OutlinedButton.icon(
+                              onPressed: _browseTempDir,
+                              icon: const Icon(Icons.folder_open, size: 16),
+                              label: Text(isDe ? 'Wählen' : 'Browse'),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      isDe
+                          ? 'Zusätzliche erlaubte Ordner (allowed_folders)'
+                          : 'Allowed Workspace Folders & Discovery Scoping',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      isDe
+                          ? 'Aktiver Projekt-Workspace und Scratch-Ordner sind immer mit Lesen & Schreiben freigegeben.'
+                          : 'Active project workspace and scratch directory are always whitelisted with Read & Write permissions.',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _newAllowedFolderCtrl,
+                            onSubmitted: (v) =>
+                                _addAllowedFolder(v, _newAllowedFolderWrite),
+                            decoration: InputDecoration(
+                              hintText: isDe
+                                  ? r'z.B. C:\projects\shared-lib'
+                                  : r'e.g. C:\projects\shared-lib',
+                              isDense: true,
+                              border: const OutlineInputBorder(),
+                            ),
+                          ),
+                        ),
+                        if (!kIsWeb && !isRemote) ...[
+                          const SizedBox(width: 6),
+                          IconButton(
+                            tooltip: isDe ? 'Ordner wählen' : 'Browse folder',
+                            onPressed: _browseAndAddAllowedFolder,
+                            icon: const Icon(Icons.folder_open, size: 18),
+                          ),
+                        ],
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Checkbox(
+                              value: _newAllowedFolderWrite,
+                              onChanged: (v) => setState(
+                                () => _newAllowedFolderWrite = v ?? false,
+                              ),
+                              visualDensity: VisualDensity.compact,
+                            ),
+                            Text(
+                              isDe ? 'Schreiben' : 'Write',
+                              style: const TextStyle(fontSize: 11.5),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(width: 6),
+                        FilledButton.tonal(
+                          onPressed: () => _addAllowedFolder(
+                            _newAllowedFolderCtrl.text,
+                            _newAllowedFolderWrite,
+                          ),
+                          child: Text(isDe ? '+ Hinzufügen' : '+ Add'),
+                        ),
+                      ],
+                    ),
+                    if (_settings.allowedFolders.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      ...List.generate(_settings.allowedFolders.length, (idx) {
+                        final f = _settings.allowedFolders[idx];
+                        return Container(
+                          margin: const EdgeInsets.only(bottom: 4),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(
+                              color: theme.colorScheme.outlineVariant
+                                  .withAlpha(80),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.folder_outlined, size: 16),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  f.path,
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontFamily: 'monospace',
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              Checkbox(
+                                value: f.allowWrite,
+                                onChanged: (v) => _toggleAllowedFolderWrite(
+                                  idx,
+                                  v ?? false,
+                                ),
+                                visualDensity: VisualDensity.compact,
+                              ),
+                              Text(
+                                isDe ? 'Schreiben' : 'Write',
+                                style: const TextStyle(fontSize: 11),
+                              ),
+                              IconButton(
+                                tooltip: isDe ? 'Entfernen' : 'Remove',
+                                icon: const Icon(Icons.close, size: 16),
+                                visualDensity: VisualDensity.compact,
+                                onPressed: () => _removeAllowedFolder(idx),
+                              ),
+                            ],
+                          ),
+                        );
+                      }),
+                    ],
+                    const SizedBox(height: 10),
+                    DropdownButtonFormField<String>(
+                      initialValue: _settings.outsideWorkspaceAccess,
+                      decoration: InputDecoration(
+                        labelText: isDe
+                            ? 'Zugriff außerhalb des Workspace-Ordners'
+                            : 'Access Outside Workspace Directory',
+                        isDense: true,
+                        border: const OutlineInputBorder(),
+                      ),
+                      items: [
+                        DropdownMenuItem(
+                          value: 'ask',
+                          child: Text(
+                            isDe
+                                ? 'Vor Zugriff nachfragen (Standard)'
+                                : 'Ask before access (Default)',
+                          ),
+                        ),
+                        DropdownMenuItem(
+                          value: 'deny',
+                          child: Text(
+                            isDe
+                                ? 'Außerhalb erlaubter Ordner immer verweigern'
+                                : 'Always deny outside allowed folders',
+                          ),
+                        ),
+                        DropdownMenuItem(
+                          value: 'allow',
+                          child: Text(
+                            isDe
+                                ? 'Zugriff außerhalb des Workspaces erlauben'
+                                : 'Allow access outside workspace',
+                          ),
+                        ),
+                      ],
+                      onChanged: (v) {
+                        if (v != null) {
+                          _applyUpdate(outsideWorkspaceAccess: v);
+                        }
+                      },
+                    ),
+
+                    const Divider(height: 24),
+
                     // ── 3. Tool Auto-Approval Checks ─────────────────
                     Text(
                       isDe
@@ -870,6 +1264,303 @@ class _CodingSettingsCardState extends ConsumerState<CodingSettingsCard> {
                       },
                       onChanged: (v) => _applyUpdate(autoApproveNetwork: v),
                     ),
+
+                    const Divider(height: 24),
+
+                    // ── 4. Granular Permission Rules ──────────────────
+                    Text(
+                      isDe
+                          ? 'Granulare Berechtigungsregeln (permission_rules)'
+                          : 'Granular Permission Rules (Allow / Ask / Deny)',
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: AppTheme.primaryBlue,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      isDe
+                          ? 'Muster pro Befehl/Pfad (deny > ask > allow), z.B. terminal_exec(git status:*), terminal_exec(rm -rf:*), fs_write_file(*.g.dart).'
+                          : 'Per-command & per-path rules (deny > ask > allow), e.g. terminal_exec(git status:*), terminal_exec(rm -rf:*), fs_write_file(*.g.dart).',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        SizedBox(
+                          width: 96,
+                          child: DropdownButtonFormField<String>(
+                            initialValue: _newRuleBucket,
+                            isDense: true,
+                            decoration: const InputDecoration(
+                              isDense: true,
+                              border: OutlineInputBorder(),
+                              contentPadding: EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 8,
+                              ),
+                            ),
+                            items: const [
+                              DropdownMenuItem(value: 'allow', child: Text('Allow', style: TextStyle(fontSize: 12))),
+                              DropdownMenuItem(value: 'ask', child: Text('Ask', style: TextStyle(fontSize: 12))),
+                              DropdownMenuItem(value: 'deny', child: Text('Deny', style: TextStyle(fontSize: 12))),
+                            ],
+                            onChanged: (v) {
+                              if (v != null) setState(() => _newRuleBucket = v);
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: TextField(
+                            controller: _newRuleCtrl,
+                            onSubmitted: (_) => _addPermissionRule(),
+                            decoration: const InputDecoration(
+                              hintText: 'e.g. terminal_exec(dotnet test:*)',
+                              isDense: true,
+                              border: OutlineInputBorder(),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        FilledButton.tonal(
+                          onPressed: _addPermissionRule,
+                          child: Text(isDe ? '+ Regel' : '+ Add'),
+                        ),
+                      ],
+                    ),
+                    if (!_settings.permissionRules.isEmpty) ...[
+                      const SizedBox(height: 6),
+                      for (final bucket in const [
+                        ('allow', 'ALLOW', AppTheme.success),
+                        ('ask', 'ASK', Color(0xFFF59E0B)),
+                        ('deny', 'DENY', Color(0xFFEF4444)),
+                      ])
+                        ...List.generate(
+                          switch (bucket.$1) {
+                            'deny' => _settings.permissionRules.deny.length,
+                            'ask' => _settings.permissionRules.ask.length,
+                            _ => _settings.permissionRules.allow.length,
+                          },
+                          (idx) {
+                            final ruleText = switch (bucket.$1) {
+                              'deny' => _settings.permissionRules.deny[idx],
+                              'ask' => _settings.permissionRules.ask[idx],
+                              _ => _settings.permissionRules.allow[idx],
+                            };
+                            return Container(
+                              margin: const EdgeInsets.only(bottom: 4),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(6),
+                                border: Border.all(
+                                  color: theme.colorScheme.outlineVariant
+                                      .withAlpha(80),
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: bucket.$3.withAlpha(35),
+                                      borderRadius: BorderRadius.circular(4),
+                                    ),
+                                    child: Text(
+                                      bucket.$2,
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w700,
+                                        color: bucket.$3,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      ruleText,
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        fontFamily: 'monospace',
+                                      ),
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  IconButton(
+                                    tooltip: isDe ? 'Entfernen' : 'Remove',
+                                    icon: const Icon(Icons.close, size: 16),
+                                    visualDensity: VisualDensity.compact,
+                                    onPressed: () =>
+                                        _removePermissionRule(bucket.$1, idx),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                    ],
+
+                    const Divider(height: 24),
+
+                    // ── 5. Lifecycle Hooks (PreToolUse / PostToolUse) ──
+                    Text(
+                      isDe
+                          ? 'Lifecycle-Hooks (PreToolUse / PostToolUse)'
+                          : 'Lifecycle Hooks (PreToolUse / PostToolUse)',
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: AppTheme.primaryBlue,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      isDe
+                          ? 'Shell-Befehle vor/nach Tool-Aufrufen (TEALKIT_TOOL_NAME, TEALKIT_TOOL_PATH). Exit-Code 2 bei PreToolUse blockiert den Aufruf.'
+                          : 'Shell commands before/after tools (TEALKIT_TOOL_NAME, TEALKIT_TOOL_PATH). Exit code 2 on PreToolUse blocks execution.',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        SizedBox(
+                          width: 124,
+                          child: DropdownButtonFormField<String>(
+                            initialValue: _newHookEvent,
+                            isDense: true,
+                            decoration: const InputDecoration(
+                              isDense: true,
+                              border: OutlineInputBorder(),
+                              contentPadding: EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 8,
+                              ),
+                            ),
+                            items: const [
+                              DropdownMenuItem(value: 'postToolUse', child: Text('PostToolUse', style: TextStyle(fontSize: 12))),
+                              DropdownMenuItem(value: 'preToolUse', child: Text('PreToolUse', style: TextStyle(fontSize: 12))),
+                            ],
+                            onChanged: (v) {
+                              if (v != null) setState(() => _newHookEvent = v);
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: TextField(
+                            controller: _newHookMatcherCtrl,
+                            decoration: const InputDecoration(
+                              hintText: 'Matcher e.g. fs_write_file|fs_replace_text',
+                              isDense: true,
+                              border: OutlineInputBorder(),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _newHookCommandCtrl,
+                            onSubmitted: (_) => _addLifecycleHook(),
+                            decoration: const InputDecoration(
+                              hintText: 'Command e.g. dart format %TEALKIT_TOOL_PATH%',
+                              isDense: true,
+                              border: OutlineInputBorder(),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        FilledButton.tonal(
+                          onPressed: _addLifecycleHook,
+                          child: Text(isDe ? '+ Hook' : '+ Add Hook'),
+                        ),
+                      ],
+                    ),
+                    if (!_settings.hooks.isEmpty) ...[
+                      const SizedBox(height: 6),
+                      for (final ev in const [
+                        ('preToolUse', 'PRE', Color(0xFFF59E0B)),
+                        ('postToolUse', 'POST', AppTheme.success),
+                      ])
+                        ...List.generate(
+                          ev.$1 == 'preToolUse'
+                              ? _settings.hooks.preToolUse.length
+                              : _settings.hooks.postToolUse.length,
+                          (idx) {
+                            final hk = ev.$1 == 'preToolUse'
+                                ? _settings.hooks.preToolUse[idx]
+                                : _settings.hooks.postToolUse[idx];
+                            return Container(
+                              margin: const EdgeInsets.only(bottom: 4),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(6),
+                                border: Border.all(
+                                  color: theme.colorScheme.outlineVariant
+                                      .withAlpha(80),
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: ev.$3.withAlpha(35),
+                                      borderRadius: BorderRadius.circular(4),
+                                    ),
+                                    child: Text(
+                                      ev.$2,
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w700,
+                                        color: ev.$3,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      '${hk.matcher} → ${hk.command}',
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        fontFamily: 'monospace',
+                                      ),
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  IconButton(
+                                    tooltip: isDe ? 'Entfernen' : 'Remove',
+                                    icon: const Icon(Icons.close, size: 16),
+                                    visualDensity: VisualDensity.compact,
+                                    onPressed: () =>
+                                        _removeLifecycleHook(ev.$1, idx),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                    ],
                   ],
                 ],
               ],

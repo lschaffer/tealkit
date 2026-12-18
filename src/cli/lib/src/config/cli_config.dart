@@ -1,7 +1,250 @@
+import 'dart:io';
 import 'package:dart_mcp_core/dart_mcp_core.dart';
+import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 import '../rag/rag_config.dart';
 import 'global_config.dart';
+import 'permission_rules.dart';
+export 'permission_rules.dart';
+
+/// Represents an allowed workspace folder and its write permission.
+class AllowedFolder {
+  String path;
+  bool allowWrite;
+
+  AllowedFolder({
+    required this.path,
+    this.allowWrite = true,
+  });
+
+  Map<String, dynamic> toMap() => {
+        'path': path,
+        'allow_write': allowWrite,
+      };
+
+  factory AllowedFolder.fromMap(Map<dynamic, dynamic> map) {
+    return AllowedFolder(
+      path: (map['path'] ?? map['folder'] ?? '').toString().trim(),
+      allowWrite: map['allow_write'] == true ||
+          map['write'] == true ||
+          map['allowWrite'] == true,
+    );
+  }
+
+  AllowedFolder copyWith({String? path, bool? allowWrite}) {
+    return AllowedFolder(
+      path: path ?? this.path,
+      allowWrite: allowWrite ?? this.allowWrite,
+    );
+  }
+
+  static bool isWriteTool(String toolName) {
+    final lower = toolName.toLowerCase();
+    return lower == 'fs_write_file' ||
+        lower == 'write_file' ||
+        lower == 'create_file' ||
+        lower == 'fs_replace_text' ||
+        lower == 'replace_text' ||
+        lower == 'edit_code' ||
+        lower == 'fs_delete_file' ||
+        lower == 'fs_delete' ||
+        lower == 'delete_file' ||
+        lower == 'fs_create_dir' ||
+        lower == 'create_dir' ||
+        lower == 'fs_move' ||
+        lower == 'move_file' ||
+        lower == 'rename_file';
+  }
+
+  /// Validates whether [targetPath] is permitted against [allowedFolders],
+  /// [fallbackWorkspaceDir] (always Read/Write), and [tempDir] (always Read/Write).
+  /// Most specific (longest matching canonical path) rule wins.
+  static String? validateAccess({
+    required String targetPath,
+    required List<AllowedFolder> allowedFolders,
+    required String fallbackWorkspaceDir,
+    bool isWrite = false,
+    String? tempDir,
+  }) {
+    if (targetPath.trim().isEmpty) return null;
+
+    String normalizedTarget;
+    try {
+      normalizedTarget = p.isAbsolute(targetPath)
+          ? p.canonicalize(targetPath)
+          : (fallbackWorkspaceDir.trim().isNotEmpty
+              ? p.canonicalize(p.join(fallbackWorkspaceDir, targetPath))
+              : p.canonicalize(p.normalize(targetPath)));
+    } catch (_) {
+      normalizedTarget = p.normalize(targetPath);
+    }
+
+    final effectiveFolders = <AllowedFolder>[];
+    if (fallbackWorkspaceDir.trim().isNotEmpty) {
+      effectiveFolders.add(AllowedFolder(path: fallbackWorkspaceDir, allowWrite: true));
+    }
+    if (tempDir != null && tempDir.trim().isNotEmpty) {
+      effectiveFolders.add(AllowedFolder(path: tempDir.trim(), allowWrite: true));
+    }
+
+    for (final folder in allowedFolders) {
+      if (folder.path.trim().isEmpty) continue;
+      String nFolder;
+      try {
+        nFolder = p.canonicalize(folder.path);
+      } catch (_) {
+        nFolder = p.normalize(folder.path);
+      }
+      final existingIdx = effectiveFolders.indexWhere((ef) {
+        try {
+          return p.canonicalize(ef.path).toLowerCase() == nFolder.toLowerCase();
+        } catch (_) {
+          return p.normalize(ef.path).toLowerCase() == nFolder.toLowerCase();
+        }
+      });
+      if (existingIdx >= 0) {
+        effectiveFolders[existingIdx] = folder;
+      } else {
+        effectiveFolders.add(folder);
+      }
+    }
+
+    if (effectiveFolders.isEmpty) return null;
+
+    AllowedFolder? bestMatch;
+    int bestMatchLength = -1;
+    final targetLower = normalizedTarget.toLowerCase();
+
+    for (final folder in effectiveFolders) {
+      if (folder.path.trim().isEmpty) continue;
+      String normalizedFolder;
+      try {
+        normalizedFolder = p.canonicalize(folder.path);
+      } catch (_) {
+        normalizedFolder = p.normalize(folder.path);
+      }
+      final folderLower = normalizedFolder.toLowerCase();
+
+      final matches = targetLower == folderLower ||
+          targetLower.startsWith(folderLower.endsWith(p.separator)
+              ? folderLower
+              : '$folderLower${p.separator}') ||
+          targetLower.startsWith(folderLower.endsWith('/')
+              ? folderLower
+              : '$folderLower/');
+
+      if (matches && folderLower.length > bestMatchLength) {
+        bestMatchLength = folderLower.length;
+        bestMatch = folder;
+      }
+    }
+
+    if (bestMatch == null) {
+      final allowedListStr = effectiveFolders
+          .map((f) => '  - "${f.path}" (${f.allowWrite ? "Read/Write" : "Read-Only"})')
+          .join('\n');
+      return '⛔ Access Denied: Path "$targetPath" is outside of allowed workspace folders.\n'
+          'Allowed folders:\n$allowedListStr';
+    }
+
+    if (isWrite && !bestMatch.allowWrite) {
+      return '⛔ Write Permission Denied: Folder "${bestMatch.path}" is configured as Read-Only in allowed_folders.';
+    }
+
+    return null;
+  }
+
+  static bool isInside(String targetPath, String parentDir) {
+    if (targetPath.trim().isEmpty) return true;
+    String normalizedTarget;
+    try {
+      normalizedTarget = p.isAbsolute(targetPath)
+          ? p.canonicalize(targetPath)
+          : p.canonicalize(p.join(parentDir, targetPath));
+    } catch (_) {
+      normalizedTarget = p.normalize(targetPath);
+    }
+    String normalizedParent;
+    try {
+      normalizedParent = p.canonicalize(parentDir);
+    } catch (_) {
+      normalizedParent = p.normalize(parentDir);
+    }
+    final targetLower = normalizedTarget.toLowerCase();
+    final parentLower = normalizedParent.toLowerCase();
+    return targetLower == parentLower ||
+        targetLower.startsWith(parentLower.endsWith(p.separator)
+            ? parentLower
+            : '$parentLower${p.separator}') ||
+        targetLower.startsWith(parentLower.endsWith('/')
+            ? parentLower
+            : '$parentLower/');
+  }
+
+  /// Extracts target filesystem path from coding tool arguments (does NOT treat `fs_grep` regex pattern as a path).
+  static String? extractPathFromArguments(
+    String toolName,
+    Map<String, dynamic> arguments,
+  ) {
+    final nameLower = toolName.toLowerCase();
+    final canonicalName = switch (nameLower) {
+      'fs_find' || 'find_by_name' || 'find' => 'fs_find',
+      'fs_grep' || 'grep_search' || 'grep' => 'fs_grep',
+      'fs_read_file' || 'read_file' || 'view_file' => 'fs_read_file',
+      'fs_write_file' || 'write_file' || 'create_file' => 'fs_write_file',
+      'fs_replace_text' || 'replace_text' || 'edit_code' => 'fs_replace_text',
+      'fs_delete_file' || 'fs_delete' || 'delete_file' => 'fs_delete_file',
+      'fs_list_dir' || 'fs_list_directory' || 'list_dir' || 'list_directory' => 'fs_list_dir',
+      'fs_create_dir' || 'create_dir' => 'fs_create_dir',
+      'fs_move' || 'move_file' || 'rename_file' => 'fs_move',
+      'terminal_exec' || 'terminal' || 'execute_command' || 'run_terminal_cmd' => 'terminal_exec',
+      _ => nameLower,
+    };
+
+    if (canonicalName == 'fs_write_file' ||
+        canonicalName == 'fs_replace_text' ||
+        canonicalName == 'fs_delete_file' ||
+        canonicalName == 'fs_create_dir' ||
+        canonicalName == 'fs_read_file' ||
+        canonicalName == 'fs_list_dir') {
+      final pth = (arguments['path'] ??
+              arguments['file_path'] ??
+              arguments['target'] ??
+              arguments['directory'] ??
+              arguments['directory_path'] ??
+              arguments['dir'] ??
+              '')
+          .toString()
+          .trim();
+      return pth.isNotEmpty ? pth : null;
+    }
+
+    if (canonicalName == 'fs_move') {
+      final dest = (arguments['destination'] ?? arguments['to'] ?? arguments['dest'] ?? '').toString().trim();
+      if (dest.isNotEmpty) return dest;
+      final src = (arguments['source'] ?? arguments['from'] ?? arguments['src'] ?? '').toString().trim();
+      if (src.isNotEmpty) return src;
+    }
+
+    if (canonicalName == 'fs_find' || canonicalName == 'fs_grep') {
+      final dir = (arguments['directory'] ??
+              arguments['directory_path'] ??
+              arguments['dir'] ??
+              arguments['path'] ??
+              '')
+          .toString()
+          .trim();
+      if (dir.isNotEmpty) return dir;
+    }
+
+    if (canonicalName == 'terminal_exec') {
+      final cwd = (arguments['working_directory'] ?? arguments['cwd'] ?? '').toString().trim();
+      if (cwd.isNotEmpty) return cwd;
+    }
+
+    return null;
+  }
+}
 
 /// Represents a specialized sub-agent role definition in `config.yaml`.
 class SubAgentDefinition {
@@ -106,8 +349,23 @@ class CliConfig {
   /// In 'auto' mode, it is automatically enabled if total tools > 25 or using embedded/SLM models.
   String progressiveTools;
 
-  /// Default shell used by `terminal_exec` ('powershell', 'pwsh', 'cmd', 'git-bash', 'bash', 'zsh', 'sh', or custom path).
+  /// Default shell used by `terminal_exec` ('git-bash', 'powershell', 'pwsh', 'cmd', 'bash', 'zsh', 'sh', or custom path).
   String terminalShell;
+
+  /// Temporary / scratch directory outside Git (always whitelisted Read & Write).
+  String tempDir;
+
+  /// Additional allowed workspace folders beyond the active project directory.
+  List<AllowedFolder> allowedFolders;
+
+  /// Access policy when a path falls outside active workspace, tempDir, and allowedFolders ('ask' | 'deny' | 'allow').
+  String outsideWorkspaceAccess;
+
+  /// Granular per-command / per-path permission rules (`permission_rules:`).
+  PermissionRulesConfig permissionRules;
+
+  /// Lifecycle shell hooks (`hooks: { pre_tool_use, post_tool_use }`).
+  LifecycleHooksConfig hooks;
 
   /// Session persistence settings.
   int maxTurns;
@@ -122,6 +380,77 @@ class CliConfig {
   /// Configured specialized sub-agents.
   List<SubAgentDefinition> subagents;
 
+  static String defaultTempDirForPlatform({String? operatingSystem}) {
+    final os = (operatingSystem ?? Platform.operatingSystem).toLowerCase();
+    return os == 'windows' ? r'C:\temp\tealkit' : '/tmp/tealkit';
+  }
+
+  /// Detects Git for Windows `bash.exe` / `git-bash.exe` on PATH or standard install locations.
+  static bool detectGitBashOnWindows({
+    Map<String, String>? environment,
+    bool Function(String)? fileExists,
+  }) {
+    final exists = fileExists ?? (String path) => File(path).existsSync();
+    final env = environment ?? Platform.environment;
+    final pathVar = env['PATH'] ?? env['Path'] ?? env['path'] ?? '';
+
+    for (final rawDir in pathVar.split(';')) {
+      final dir = rawDir.trim().replaceAll('"', '');
+      if (dir.isEmpty) continue;
+      final lowerDir = dir.toLowerCase();
+      // Skip WSL System32 bash shim
+      if (lowerDir.contains(r'\windows\system32')) continue;
+
+      if (exists(p.join(dir, 'git-bash.exe'))) return true;
+      if (lowerDir.contains('git') && exists(p.join(dir, 'bash.exe'))) return true;
+
+      // If `git.exe` is in `...\Git\cmd`, check sibling `..\bin\bash.exe` and `..\usr\bin\bash.exe`
+      if (exists(p.join(dir, 'git.exe'))) {
+        final parent = p.dirname(dir);
+        if (exists(p.join(parent, 'bin', 'bash.exe')) ||
+            exists(p.join(parent, 'usr', 'bin', 'bash.exe'))) {
+          return true;
+        }
+      }
+    }
+
+    const standardPaths = [
+      r'C:\Program Files\Git\bin\bash.exe',
+      r'C:\Program Files\Git\usr\bin\bash.exe',
+      r'C:\Program Files (x86)\Git\bin\bash.exe',
+    ];
+    for (final candidate in standardPaths) {
+      if (exists(candidate)) return true;
+    }
+    return false;
+  }
+
+  /// Returns default shell: prefers `'git-bash'` on Windows when Git Bash is detected,
+  /// otherwise falls back to `TerminalExecTool.defaultShellForPlatform()`.
+  static String defaultTerminalShellForPlatform({
+    String? operatingSystem,
+    Map<String, String>? environment,
+    bool Function(String)? fileExists,
+  }) {
+    final os = (operatingSystem ?? Platform.operatingSystem).toLowerCase();
+    if (os == 'windows') {
+      if (detectGitBashOnWindows(environment: environment, fileExists: fileExists)) {
+        return 'git-bash';
+      }
+      return 'powershell';
+    }
+    return TerminalExecTool.defaultShellForPlatform(operatingSystem: os);
+  }
+
+  static String _yamlSingleQuote(String val) => "'${val.replaceAll("'", "''")}'";
+
+  static String _recoverYamlBackslashes(String input) {
+    return input.replaceAllMapped(RegExp(r'"([^"\n]*\\[^"\n]*)"'), (match) {
+      final inner = match.group(1)!;
+      return "'${inner.replaceAll("'", "''")}'";
+    });
+  }
+
   CliConfig({
     this.multilinePrompt = true,
     this.submitKey = 'ctrl-enter',
@@ -132,6 +461,11 @@ class CliConfig {
     this.compactTools = false,
     this.progressiveTools = 'auto',
     String? terminalShell,
+    String? tempDir,
+    List<AllowedFolder>? allowedFolders,
+    this.outsideWorkspaceAccess = 'ask',
+    PermissionRulesConfig? permissionRules,
+    LifecycleHooksConfig? hooks,
     this.maxTurns = 500,
     this.maxSizeMb = 10,
     int maxSessionFiles = 10,
@@ -139,9 +473,17 @@ class CliConfig {
     this.autoSaveSession = true,
     RagConfig? rag,
     List<SubAgentDefinition>? subagents,
-  })  : terminalShell = (terminalShell != null && terminalShell.trim().isNotEmpty)
+  })  : terminalShell = (terminalShell != null &&
+                terminalShell.trim().isNotEmpty &&
+                terminalShell.trim().toLowerCase() != 'auto')
             ? terminalShell.trim()
-            : TerminalExecTool.defaultShellForPlatform(),
+            : defaultTerminalShellForPlatform(),
+        tempDir = (tempDir != null && tempDir.trim().isNotEmpty)
+            ? tempDir.trim()
+            : defaultTempDirForPlatform(),
+        allowedFolders = allowedFolders ?? [],
+        permissionRules = permissionRules ?? const PermissionRulesConfig(),
+        hooks = hooks ?? const LifecycleHooksConfig(),
         maxSessionFiles = maxSessionFiles.clamp(1, 100),
         maxReloadMessages = maxReloadMessages.clamp(10, 500),
         rag = rag ?? RagConfig(),
@@ -168,7 +510,14 @@ class CliConfig {
 
     try {
       final content = file.readAsStringSync();
-      final doc = loadYaml(content);
+      dynamic doc;
+      try {
+        doc = loadYaml(content);
+      } catch (_) {
+        try {
+          doc = loadYaml(_recoverYamlBackslashes(content));
+        } catch (_) {}
+      }
       if (doc is! Map) return CliConfig();
 
       final promptSection = doc['prompt'] is Map ? doc['prompt'] as Map : null;
@@ -207,9 +556,37 @@ class CliConfig {
               : doc['terminal_shell'])
           ?.toString()
           .trim();
-      final terminalShell = (rawShell != null && rawShell.isNotEmpty)
+      final terminalShell = (rawShell != null &&
+              rawShell.isNotEmpty &&
+              rawShell.toLowerCase() != 'auto')
           ? rawShell
-          : TerminalExecTool.defaultShellForPlatform();
+          : defaultTerminalShellForPlatform();
+
+      final rawTempDir = (doc['temp_dir'] ?? agentSection?['temp_dir'])?.toString().trim();
+      final tempDir = (rawTempDir != null && rawTempDir.isNotEmpty)
+          ? rawTempDir
+          : defaultTempDirForPlatform();
+
+      final allowedFoldersList = <AllowedFolder>[];
+      final afSection = doc['allowed_folders'];
+      if (afSection is List) {
+        for (final item in afSection) {
+          if (item is Map) {
+            final af = AllowedFolder.fromMap(item);
+            if (af.path.isNotEmpty) allowedFoldersList.add(af);
+          } else if (item is String && item.trim().isNotEmpty) {
+            allowedFoldersList.add(AllowedFolder(path: item.trim(), allowWrite: true));
+          }
+        }
+      }
+
+      final outsideAccess = (doc['outside_workspace_access']?.toString().trim().toLowerCase() ?? 'ask');
+      final permRules = PermissionRulesConfig.fromMap(
+        doc['permission_rules'] is Map ? doc['permission_rules'] as Map : null,
+      );
+      final hooksConfig = LifecycleHooksConfig.fromMap(
+        doc['hooks'] is Map ? doc['hooks'] as Map : null,
+      );
 
       final compact = doc['compact_tools'] == true;
       final sessionSection = doc['session'] is Map ? doc['session'] as Map : null;
@@ -272,6 +649,11 @@ class CliConfig {
         compactTools: compact,
         progressiveTools: progressive,
         terminalShell: terminalShell,
+        tempDir: tempDir,
+        allowedFolders: allowedFoldersList,
+        outsideWorkspaceAccess: outsideAccess,
+        permissionRules: permRules,
+        hooks: hooksConfig,
         maxTurns: maxSessionTurns,
         maxSizeMb: maxSessionSizeMb,
         maxSessionFiles: maxSessionFiles,
@@ -300,8 +682,56 @@ class CliConfig {
     yamlBuffer.writeln('  compression_threshold: $contextCompressionThreshold');
     yamlBuffer.writeln('  max_tool_iterations: $maxToolIterations');
     yamlBuffer.writeln('  progressive_tools: "$progressiveTools"');
-    yamlBuffer.writeln('  terminal_shell: "$terminalShell"');
+    yamlBuffer.writeln('  terminal_shell: ${_yamlSingleQuote(terminalShell)}');
     yamlBuffer.writeln('');
+    yamlBuffer.writeln('temp_dir: ${_yamlSingleQuote(tempDir)}');
+    yamlBuffer.writeln('outside_workspace_access: ${_yamlSingleQuote(outsideWorkspaceAccess)}');
+    if (allowedFolders.isEmpty) {
+      yamlBuffer.writeln('allowed_folders: []');
+    } else {
+      yamlBuffer.writeln('allowed_folders:');
+      for (final af in allowedFolders) {
+        if (af.path.trim().isEmpty) continue;
+        yamlBuffer.writeln('  - path: ${_yamlSingleQuote(af.path.trim())}');
+        yamlBuffer.writeln('    allow_write: ${af.allowWrite}');
+      }
+    }
+    yamlBuffer.writeln('');
+    if (!permissionRules.isEmpty) {
+      yamlBuffer.writeln('permission_rules:');
+      void writeRuleList(String key, List<String> rules) {
+        if (rules.isEmpty) {
+          yamlBuffer.writeln('  $key: []');
+        } else {
+          yamlBuffer.writeln('  $key:');
+          for (final r in rules) {
+            yamlBuffer.writeln('    - ${_yamlSingleQuote(r)}');
+          }
+        }
+      }
+      writeRuleList('allow', permissionRules.allow);
+      writeRuleList('ask', permissionRules.ask);
+      writeRuleList('deny', permissionRules.deny);
+      yamlBuffer.writeln('');
+    }
+    if (!hooks.isEmpty) {
+      yamlBuffer.writeln('hooks:');
+      void writeHookList(String key, List<LifecycleHookEntry> list) {
+        if (list.isEmpty) {
+          yamlBuffer.writeln('  $key: []');
+        } else {
+          yamlBuffer.writeln('  $key:');
+          for (final h in list) {
+            yamlBuffer.writeln('    - matcher: ${_yamlSingleQuote(h.matcher)}');
+            yamlBuffer.writeln('      command: ${_yamlSingleQuote(h.command)}');
+            yamlBuffer.writeln('      timeout_seconds: ${h.timeoutSeconds}');
+          }
+        }
+      }
+      writeHookList('pre_tool_use', hooks.preToolUse);
+      writeHookList('post_tool_use', hooks.postToolUse);
+      yamlBuffer.writeln('');
+    }
     yamlBuffer.writeln('compact_tools: $compactTools');
     yamlBuffer.writeln('');
     yamlBuffer.writeln('session:');
