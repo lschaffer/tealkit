@@ -2,6 +2,20 @@
 
 This file tracks release changes by version.
 
+## v3.0.9+217 - Remove Legacy Duplicate-Signature Tool Strip, Deduplicated PDF Chips & HITL Permission Mode UI (`dart_mcp_core: ^1.5.29`, `flutter_ui_mcp*: ^1.5.35`)
+
+### Highlights & Fixes
+- **Remove Legacy `hasDuplicateSignature` Force-No-Tools Short-Circuit (`dart_mcp_core: ^1.5.29`, `flutter_ui_mcp_core: ^1.5.35`)**:
+  - Removed the legacy single-repeat `executedSignatures` / `_executedToolCallSignatures` check in `McpAgentEngine` and `PlaygroundController` that stripped all tools (`mcpTools = []`) after normal file re-reads (`fs_read_file`) or repeated commands — eliminating both false *"tool budget exhausted"* stops and literal `[tool call] ...` text outputs. True infinite loops continue to be blocked cleanly by `ToolLoopGuard`.
+- **Clean PDF / DOCX Attachment Chips (`flutter_ui_mcp_core: ^1.5.35`)**:
+  - Deduplicated extracted `DocumentPart` entries against original `MessageAttachment` chips in `ChatBubble._buildParts` and fixed text-only `DocumentPart` size display so attached PDFs render a single chip with their real file size instead of a duplicate `0 KB` chip.
+- **Refined Human-in-the-Loop UI in TealKit App (`CodingSettingsCard` & `PlaygroundScreen`)**:
+  - Wired **Permission Mode** (`Ask` / `Accept Edits` / `Full Auto` / `Custom`) and a dedicated **Auto-Approve Delete Tools** (`fs_delete`, `fs_delete_file`) switch into `CodingSettingsService` & `CodingSettingsCard`, plus a one-click **Permission Mode** pill right in the Coding Mode toolbar.
+- **Synchronized Suite Builds**:
+  - Shipped **`tealkit_cli` `1.4.27`**, **`tealkit-vscode` `0.1.33`**, **`TealKit.VisualStudio` `0.1.13`**, and Windows MSIX `3.0.9+217` (`flutter_ui_mcp_core: ^1.5.35`, `flutter_ui_mcp: ^1.5.35`, `flutter_ui_mcp_embedded: ^1.5.38`).
+
+---
+
 ## v3.0.9 - Refined Human-in-the-Loop (`Accept Edits in Workspace` & `delete` Risk) & Native Linux Server (`dart_mcp_core: ^1.5.28`, `flutter_ui_mcp*: ^1.5.34`)
 
 ### Highlights & Fixes

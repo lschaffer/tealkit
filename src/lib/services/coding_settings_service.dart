@@ -1,6 +1,7 @@
 import 'dart:io';
 
-import 'package:dart_mcp_core/dart_mcp_core.dart' show TerminalExecTool;
+import 'package:dart_mcp_core/dart_mcp_core.dart'
+    show PermissionMode, TerminalExecTool;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_ui_mcp_core/flutter_ui_mcp_core.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -28,8 +29,10 @@ class CodingSettingsService extends ChangeNotifier {
       'coding_pref_progressive_mcp_discovery';
   static const _kEnableEpisodicMemory = 'coding_pref_enable_episodic_memory';
   static const _kEnableSubAgents = 'coding_pref_enable_sub_agents';
+  static const _kPermissionMode = 'coding_pref_permission_mode';
   static const _kAutoApproveRead = 'coding_pref_auto_approve_read';
   static const _kAutoApproveWrite = 'coding_pref_auto_approve_write';
+  static const _kAutoApproveDelete = 'coding_pref_auto_approve_delete';
   static const _kAutoApproveExecute = 'coding_pref_auto_approve_execute';
   static const _kAutoApproveNetwork = 'coding_pref_auto_approve_network';
   static const _kTerminalShell = 'coding_pref_terminal_shell';
@@ -71,9 +74,11 @@ class CodingSettingsService extends ChangeNotifier {
   /// Enable specialized sub-agents (`delegate_task`).
   bool _enableSubAgents = true;
 
-  /// Tool Auto-Approval (Human-in-the-Loop) flags.
+  /// Tool Auto-Approval (Human-in-the-Loop) policy & flags.
+  PermissionMode _permissionMode = PermissionMode.ask;
   bool _autoApproveRead = true;
   bool _autoApproveWrite = false;
+  bool _autoApproveDelete = false;
   bool _autoApproveExecute = false;
   bool _autoApproveNetwork = true;
   String _terminalShell = defaultShell;
@@ -90,8 +95,10 @@ class CodingSettingsService extends ChangeNotifier {
   bool get progressiveMcpDiscovery => _progressiveMcpDiscovery;
   bool get enableEpisodicMemory => _enableEpisodicMemory;
   bool get enableSubAgents => _enableSubAgents;
+  PermissionMode get permissionMode => _permissionMode;
   bool get autoApproveRead => _autoApproveRead;
   bool get autoApproveWrite => _autoApproveWrite;
+  bool get autoApproveDelete => _autoApproveDelete;
   bool get autoApproveExecute => _autoApproveExecute;
   bool get autoApproveNetwork => _autoApproveNetwork;
   String get terminalShell => _terminalShell;
@@ -107,8 +114,10 @@ class CodingSettingsService extends ChangeNotifier {
         'progressive_mcp_discovery': _progressiveMcpDiscovery,
         'enable_episodic_memory': _enableEpisodicMemory,
         'enable_sub_agents': _enableSubAgents,
+        'permission_mode': _permissionMode.wireName,
         'auto_approve_read': _autoApproveRead,
         'auto_approve_write': _autoApproveWrite,
+        'auto_approve_delete': _autoApproveDelete,
         'auto_approve_execute': _autoApproveExecute,
         'auto_approve_network': _autoApproveNetwork,
         'terminal_shell': _terminalShell,
@@ -136,8 +145,19 @@ class CodingSettingsService extends ChangeNotifier {
       _enableSubAgents = prefs.getBool(_kEnableSubAgents) ?? true;
       _autoApproveRead = prefs.getBool(_kAutoApproveRead) ?? true;
       _autoApproveWrite = prefs.getBool(_kAutoApproveWrite) ?? false;
+      _autoApproveDelete = prefs.getBool(_kAutoApproveDelete) ?? false;
       _autoApproveExecute = prefs.getBool(_kAutoApproveExecute) ?? false;
       _autoApproveNetwork = prefs.getBool(_kAutoApproveNetwork) ?? true;
+      final savedMode = PermissionMode.tryParse(
+        prefs.getString(_kPermissionMode),
+      );
+      _permissionMode = savedMode ??
+          ((_autoApproveWrite ||
+                  _autoApproveDelete ||
+                  _autoApproveExecute ||
+                  !_autoApproveRead)
+              ? PermissionMode.custom
+              : PermissionMode.ask);
       final savedShell = prefs.getString(_kTerminalShell)?.trim();
       _terminalShell = (savedShell != null && savedShell.isNotEmpty)
           ? savedShell
@@ -162,8 +182,10 @@ class CodingSettingsService extends ChangeNotifier {
       await prefs.setBool(_kProgressiveMcpDiscovery, _progressiveMcpDiscovery);
       await prefs.setBool(_kEnableEpisodicMemory, _enableEpisodicMemory);
       await prefs.setBool(_kEnableSubAgents, _enableSubAgents);
+      await prefs.setString(_kPermissionMode, _permissionMode.wireName);
       await prefs.setBool(_kAutoApproveRead, _autoApproveRead);
       await prefs.setBool(_kAutoApproveWrite, _autoApproveWrite);
+      await prefs.setBool(_kAutoApproveDelete, _autoApproveDelete);
       await prefs.setBool(_kAutoApproveExecute, _autoApproveExecute);
       await prefs.setBool(_kAutoApproveNetwork, _autoApproveNetwork);
       await prefs.setString(_kTerminalShell, _terminalShell);
@@ -208,8 +230,10 @@ class CodingSettingsService extends ChangeNotifier {
     bool? progressiveMcpDiscovery,
     bool? enableEpisodicMemory,
     bool? enableSubAgents,
+    PermissionMode? permissionMode,
     bool? autoApproveRead,
     bool? autoApproveWrite,
+    bool? autoApproveDelete,
     bool? autoApproveExecute,
     bool? autoApproveNetwork,
     String? terminalShell,
@@ -245,8 +269,20 @@ class CodingSettingsService extends ChangeNotifier {
     if (enableSubAgents != null) {
       _enableSubAgents = enableSubAgents;
     }
+    if (permissionMode != null) {
+      _permissionMode = permissionMode;
+    } else if (autoApproveRead != null ||
+        autoApproveWrite != null ||
+        autoApproveExecute != null ||
+        autoApproveNetwork != null) {
+      _permissionMode = PermissionMode.custom;
+    } else if (autoApproveDelete != null &&
+        _permissionMode != PermissionMode.fullAuto) {
+      _permissionMode = PermissionMode.custom;
+    }
     if (autoApproveRead != null) _autoApproveRead = autoApproveRead;
     if (autoApproveWrite != null) _autoApproveWrite = autoApproveWrite;
+    if (autoApproveDelete != null) _autoApproveDelete = autoApproveDelete;
     if (autoApproveExecute != null) _autoApproveExecute = autoApproveExecute;
     if (autoApproveNetwork != null) _autoApproveNetwork = autoApproveNetwork;
     if (terminalShell != null) {
@@ -335,11 +371,20 @@ class CodingSettingsService extends ChangeNotifier {
     if (data['auto_approve_write'] is bool) {
       _autoApproveWrite = data['auto_approve_write'] as bool;
     }
+    if (data['auto_approve_delete'] is bool) {
+      _autoApproveDelete = data['auto_approve_delete'] as bool;
+    }
     if (data['auto_approve_execute'] is bool) {
       _autoApproveExecute = data['auto_approve_execute'] as bool;
     }
     if (data['auto_approve_network'] is bool) {
       _autoApproveNetwork = data['auto_approve_network'] as bool;
+    }
+    final parsedMode = PermissionMode.tryParse(
+      data['permission_mode']?.toString(),
+    );
+    if (parsedMode != null) {
+      _permissionMode = parsedMode;
     }
     if (data['terminal_shell'] is String) {
       final s = (data['terminal_shell'] as String).trim();
@@ -372,24 +417,22 @@ class CodingSettingsService extends ChangeNotifier {
     }
 
     final perms = controller.permissions;
-    var permsChanged = false;
-    if (perms.autoApproveRead != _autoApproveRead) {
-      perms.autoApproveRead = _autoApproveRead;
-      permsChanged = true;
-    }
-    if (perms.autoApproveWrite != _autoApproveWrite) {
-      perms.autoApproveWrite = _autoApproveWrite;
-      permsChanged = true;
-    }
-    if (perms.autoApproveExecute != _autoApproveExecute) {
-      perms.autoApproveExecute = _autoApproveExecute;
-      permsChanged = true;
-    }
-    if (perms.autoApproveNetwork != _autoApproveNetwork) {
-      perms.autoApproveNetwork = _autoApproveNetwork;
-      permsChanged = true;
-    }
+    final permsChanged =
+        perms.mode != _permissionMode ||
+        perms.autoApproveRead != _autoApproveRead ||
+        perms.autoApproveWrite != _autoApproveWrite ||
+        perms.autoApproveDelete != _autoApproveDelete ||
+        perms.autoApproveExecute != _autoApproveExecute ||
+        perms.autoApproveNetwork != _autoApproveNetwork;
     if (permsChanged) {
+      perms.update(
+        mode: _permissionMode,
+        autoApproveRead: _autoApproveRead,
+        autoApproveWrite: _autoApproveWrite,
+        autoApproveDelete: _autoApproveDelete,
+        autoApproveExecute: _autoApproveExecute,
+        autoApproveNetwork: _autoApproveNetwork,
+      );
       perms.save();
     }
   }

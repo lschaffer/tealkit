@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:dart_mcp_core/dart_mcp_core.dart' show TerminalExecTool;
+import 'package:dart_mcp_core/dart_mcp_core.dart'
+    show PermissionMode, TerminalExecTool;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -209,8 +210,10 @@ class _CodingSettingsCardState extends ConsumerState<CodingSettingsCard> {
       progressiveMcpDiscovery: false,
       enableEpisodicMemory: true,
       enableSubAgents: true,
+      permissionMode: PermissionMode.ask,
       autoApproveRead: true,
       autoApproveWrite: false,
+      autoApproveDelete: false,
       autoApproveExecute: false,
       autoApproveNetwork: true,
       showFeedback: true,
@@ -229,8 +232,10 @@ class _CodingSettingsCardState extends ConsumerState<CodingSettingsCard> {
     bool? progressiveMcpDiscovery,
     bool? enableEpisodicMemory,
     bool? enableSubAgents,
+    PermissionMode? permissionMode,
     bool? autoApproveRead,
     bool? autoApproveWrite,
+    bool? autoApproveDelete,
     bool? autoApproveExecute,
     bool? autoApproveNetwork,
     bool showFeedback = false,
@@ -256,8 +261,10 @@ class _CodingSettingsCardState extends ConsumerState<CodingSettingsCard> {
       progressiveMcpDiscovery: progressiveMcpDiscovery,
       enableEpisodicMemory: enableEpisodicMemory,
       enableSubAgents: enableSubAgents,
+      permissionMode: permissionMode,
       autoApproveRead: autoApproveRead,
       autoApproveWrite: autoApproveWrite,
+      autoApproveDelete: autoApproveDelete,
       autoApproveExecute: autoApproveExecute,
       autoApproveNetwork: autoApproveNetwork,
       serverClient: client,
@@ -690,7 +697,57 @@ class _CodingSettingsCardState extends ConsumerState<CodingSettingsCard> {
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: PermissionMode.values.map((mode) {
+                        final selected = _settings.permissionMode == mode;
+                        final label = switch (mode) {
+                          PermissionMode.ask => isDe ? 'Nachfragen' : 'Ask',
+                          PermissionMode.acceptEdits =>
+                            isDe ? 'Edits akzeptieren' : 'Accept Edits',
+                          PermissionMode.fullAuto =>
+                            isDe ? 'Vollautomatisch' : 'Full Auto',
+                          PermissionMode.custom =>
+                            isDe ? 'Benutzerdefiniert' : 'Custom',
+                        };
+                        return ChoiceChip(
+                          label: Text(
+                            label,
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                          selected: selected,
+                          onSelected: (_) => _applyUpdate(permissionMode: mode),
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      switch (_settings.permissionMode) {
+                        PermissionMode.ask =>
+                          isDe
+                              ? 'Lese-Tools laufen automatisch; Schreiben, Löschen und Terminal-Befehle erfordern Bestätigung.'
+                              : 'Read tools auto-run; file edits, deletes, and terminal commands ask for confirmation.',
+                        PermissionMode.acceptEdits =>
+                          isDe
+                              ? 'Erstellen/Bearbeiten von Dateien im erlaubten Projektordner ohne Rückfrage; Löschen und Terminal-Befehle erfordern weiterhin Bestätigung.'
+                              : 'Auto-approves creating & editing files inside the allowed project folder; deleting files and terminal commands still require confirmation.',
+                        PermissionMode.fullAuto =>
+                          isDe
+                              ? 'Genehmigt Lesen, Schreiben, Terminal und Netzwerk automatisch; Löschen wird separat über den Schalter unten gesteuert.'
+                              : 'Auto-approves read, write, terminal, and network tools; file deletion stays separately controlled below.',
+                        PermissionMode.custom =>
+                          isDe
+                              ? 'Individuelle automatische Genehmigung pro Risiko-Kategorie unten.'
+                              : 'Custom per-category auto-approval flags configured below.',
+                      },
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
                     SwitchListTile.adaptive(
                       contentPadding: EdgeInsets.zero,
                       dense: true,
@@ -707,7 +764,9 @@ class _CodingSettingsCardState extends ConsumerState<CodingSettingsCard> {
                         'fs_read_file, fs_list_dir, fs_grep, fs_find',
                         style: TextStyle(fontSize: 11),
                       ),
-                      value: _settings.autoApproveRead,
+                      value: _settings.permissionMode == PermissionMode.custom
+                          ? _settings.autoApproveRead
+                          : true,
                       onChanged: (v) => _applyUpdate(autoApproveRead: v),
                     ),
                     SwitchListTile.adaptive(
@@ -715,19 +774,55 @@ class _CodingSettingsCardState extends ConsumerState<CodingSettingsCard> {
                       dense: true,
                       title: Text(
                         isDe
-                            ? 'Schreib-Tools automatisch genehmigen'
+                            ? 'Schreib- / Datei-Edit-Tools automatisch genehmigen'
                             : 'Auto-Approve Write / File Edit Tools',
                         style: const TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
+                      subtitle: Text(
+                        _settings.permissionMode == PermissionMode.acceptEdits
+                            ? (isDe
+                                  ? 'fs_write_file, fs_replace_text, fs_patch_file (nur im Projektordner)'
+                                  : 'fs_write_file, fs_replace_text, fs_patch_file (inside project folder)')
+                            : 'fs_write_file, fs_replace_text, fs_patch_file, fs_create_dir',
+                        style: const TextStyle(fontSize: 11),
+                      ),
+                      value: switch (_settings.permissionMode) {
+                        PermissionMode.ask => false,
+                        PermissionMode.acceptEdits ||
+                        PermissionMode.fullAuto => true,
+                        PermissionMode.custom => _settings.autoApproveWrite,
+                      },
+                      onChanged: (v) => _applyUpdate(autoApproveWrite: v),
+                    ),
+                    SwitchListTile.adaptive(
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      title: Text(
+                        isDe
+                            ? 'Lösch-Tools automatisch genehmigen'
+                            : 'Auto-Approve Delete Tools',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: _settings.autoApproveDelete
+                              ? theme.colorScheme.error
+                              : null,
+                        ),
+                      ),
                       subtitle: const Text(
-                        'fs_write_file, fs_patch_file, fs_delete',
+                        'fs_delete, fs_delete_file',
                         style: TextStyle(fontSize: 11),
                       ),
-                      value: _settings.autoApproveWrite,
-                      onChanged: (v) => _applyUpdate(autoApproveWrite: v),
+                      value: switch (_settings.permissionMode) {
+                        PermissionMode.ask ||
+                        PermissionMode.acceptEdits => false,
+                        PermissionMode.fullAuto ||
+                        PermissionMode.custom => _settings.autoApproveDelete,
+                      },
+                      onChanged: (v) => _applyUpdate(autoApproveDelete: v),
                     ),
                     SwitchListTile.adaptive(
                       contentPadding: EdgeInsets.zero,
@@ -745,7 +840,12 @@ class _CodingSettingsCardState extends ConsumerState<CodingSettingsCard> {
                         'terminal_exec',
                         style: TextStyle(fontSize: 11),
                       ),
-                      value: _settings.autoApproveExecute,
+                      value: switch (_settings.permissionMode) {
+                        PermissionMode.ask ||
+                        PermissionMode.acceptEdits => false,
+                        PermissionMode.fullAuto => true,
+                        PermissionMode.custom => _settings.autoApproveExecute,
+                      },
                       onChanged: (v) => _applyUpdate(autoApproveExecute: v),
                     ),
                     SwitchListTile.adaptive(
@@ -764,7 +864,10 @@ class _CodingSettingsCardState extends ConsumerState<CodingSettingsCard> {
                         'fetch_web, web_search',
                         style: TextStyle(fontSize: 11),
                       ),
-                      value: _settings.autoApproveNetwork,
+                      value: switch (_settings.permissionMode) {
+                        PermissionMode.fullAuto => true,
+                        _ => _settings.autoApproveNetwork,
+                      },
                       onChanged: (v) => _applyUpdate(autoApproveNetwork: v),
                     ),
                   ],

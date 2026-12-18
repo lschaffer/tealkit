@@ -2,6 +2,12 @@
 
 All notable changes to the TealKit CLI package will be documented in this file.
 
+## 1.4.27
+
+- **Remove Legacy `hasDuplicateSignature` Short-Circuit (`dart_mcp_core: ^1.5.29`)**:
+  - Upgraded to `dart_mcp_core: ^1.5.29`: removed the legacy single-repeat `executedSignatures` / `hasDuplicateSignature` check in `McpAgentEngine` that stripped all tools (`forceNoToolCalls = true`) after a normal file re-read (`fs_read_file`) or test re-run, eliminating false *"tool budget exhausted"* stops and unparsed `[tool call]` text fallbacks.
+  - Preserved `hasDuplicateId` strictly for protocol duplicate tool-call IDs and delegated infinite-loop protection cleanly to `ToolLoopGuard`.
+
 ## 1.4.26
 
 - **Refined Human-in-the-Loop Policy & Separate `delete` Risk Level (`dart_mcp_core: ^1.5.28`)**:

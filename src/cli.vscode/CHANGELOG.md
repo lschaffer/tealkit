@@ -2,6 +2,13 @@
 
 All notable changes to the TealKit Coder extension will be documented in this file.
 
+## 0.1.33
+
+### Remove Legacy Duplicate-Signature Tool Strip (`tealkit_cli` 1.4.27, `dart_mcp_core` 1.5.29)
+
+- **Bundled `tealkit_cli` 1.4.27 (`dart_mcp_core` 1.5.29)**:
+  - Removes the legacy single-repeat `hasDuplicateSignature` short-circuit that stripped tools after normal file re-reads (`fs_read_file`) or repeated `git status` / test commands, relying on `ToolLoopGuard` for true consecutive infinite loops.
+
 ## 0.1.32
 
 ### Refined Human-in-the-Loop Policy & Separate `delete` Risk (`tealkit_cli` 1.4.26, `dart_mcp_core` 1.5.28)

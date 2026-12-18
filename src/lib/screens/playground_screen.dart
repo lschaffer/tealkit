@@ -1846,6 +1846,101 @@ class _PlaygroundScreenState extends ConsumerState<PlaygroundScreen> {
             ..._buildSessionActionButtons(),
             const SizedBox(width: 4),
 
+            // Quick HITL Permission Mode selector pill (Ask / Accept Edits / Full Auto / Custom)
+            PopupMenuButton<PermissionMode>(
+              tooltip: 'Human-in-the-Loop Permission Mode',
+              padding: EdgeInsets.zero,
+              initialValue: controller.permissions.mode,
+              onSelected: (mode) async {
+                final isRemote =
+                    ref.read(serverModeProvider).value?.isRemote ?? false;
+                final client =
+                    isRemote ? ref.read(serverApiClientProvider) : null;
+                await CodingSettingsService.instance.update(
+                  permissionMode: mode,
+                  serverClient: client,
+                );
+                CodingSettingsService.instance.applyToController(controller);
+                if (mounted) setState(() {});
+              },
+              itemBuilder: (_) => const [
+                PopupMenuItem(
+                  value: PermissionMode.ask,
+                  child: Text('Ask (Confirm writes & deletes)'),
+                ),
+                PopupMenuItem(
+                  value: PermissionMode.acceptEdits,
+                  child: Text('Accept Edits (Auto-edit in project folder)'),
+                ),
+                PopupMenuItem(
+                  value: PermissionMode.fullAuto,
+                  child: Text('Full Auto (Delete still guarded)'),
+                ),
+                PopupMenuItem(
+                  value: PermissionMode.custom,
+                  child: Text('Custom (Use individual switches)'),
+                ),
+              ],
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                decoration: BoxDecoration(
+                  color: controller.permissions.mode == PermissionMode.acceptEdits
+                      ? const Color(0xFF0F3D3E)
+                      : controller.permissions.mode == PermissionMode.fullAuto
+                          ? const Color(0xFF3F2305)
+                          : const Color(0xFF1E293B),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: controller.permissions.mode ==
+                            PermissionMode.acceptEdits
+                        ? const Color(0xFF14B8A6)
+                        : controller.permissions.mode ==
+                                PermissionMode.fullAuto
+                            ? const Color(0xFFF59E0B)
+                            : const Color(0xFF334155),
+                    width: 0.8,
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      controller.permissions.mode == PermissionMode.acceptEdits
+                          ? Icons.edit_note
+                          : controller.permissions.mode ==
+                                  PermissionMode.fullAuto
+                              ? Icons.bolt
+                              : Icons.verified_user_outlined,
+                      size: 13,
+                      color: controller.permissions.mode ==
+                              PermissionMode.acceptEdits
+                          ? const Color(0xFF5EEAD4)
+                          : controller.permissions.mode ==
+                                  PermissionMode.fullAuto
+                              ? const Color(0xFFFCD34D)
+                              : const Color(0xFF94A3B8),
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      controller.permissions.mode.displayName,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: controller.permissions.mode ==
+                                PermissionMode.acceptEdits
+                            ? const Color(0xFF5EEAD4)
+                            : controller.permissions.mode ==
+                                    PermissionMode.fullAuto
+                                ? const Color(0xFFFCD34D)
+                                : const Color(0xFFCBD5E1),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(width: 6),
+
             // Stats badge: Turns: ∞ • Tools: N
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
