@@ -437,3 +437,99 @@ test('buildClaudeMcpConfigObject exports enabled mcp.yaml servers and expands .e
   assert.deepEqual(out.mcpServers.github.args, ['-y', '@modelcontextprotocol/server-github']);
   assert.equal(out.mcpServers.github.env.GITHUB_TOKEN, 'secret_123');
 });
+
+test('translateClaudeStreamObject tracks system task_started, task_progress, task_notification and deduplicates XML', () => {
+  const state = createClaudeParserState();
+
+  const startedEvs = translateClaudeStreamObject(
+    {
+      type: 'system',
+      subtype: 'task_started',
+      task_id: 'bg-42',
+      task_type: 'local_bash',
+      description: 'Upgrade Go services in iotvl',
+    },
+    state,
+    1000
+  );
+  assert.equal(startedEvs.length, 1);
+  assert.equal(startedEvs[0].event, 'background_task_started');
+  assert.equal(startedEvs[0].taskId, 'bg-42');
+  assert.equal(startedEvs[0].activeTasks.length, 1);
+  assert.equal(state.activeBackgroundTasks.size, 1);
+
+  const progEvs = translateClaudeStreamObject(
+    {
+      type: 'system',
+      subtype: 'task_progress',
+      task_id: 'bg-42',
+      last_tool_name: 'Bash',
+      summary: 'Building iotvl with Go 1.27.5',
+    },
+    state,
+    2000
+  );
+  assert.equal(progEvs.length, 1);
+  assert.equal(progEvs[0].event, 'background_task_progress');
+  assert.equal(progEvs[0].lastToolName, 'Bash');
+  assert.equal(progEvs[0].activeTasks[0].summary, 'Building iotvl with Go 1.27.5');
+
+  const doneEvs = translateClaudeStreamObject(
+    {
+      type: 'system',
+      subtype: 'task_notification',
+      task_id: 'bg-42',
+      status: 'completed',
+      summary: 'All 6 Go services upgraded cleanly',
+      output_file: 'C:\\temp\\bg-42.log',
+    },
+    state,
+    3000
+  );
+  assert.equal(doneEvs.length, 1);
+  assert.equal(doneEvs[0].event, 'background_task_done');
+  assert.equal(doneEvs[0].status, 'completed');
+  assert.equal(doneEvs[0].description, 'Upgrade Go services in iotvl');
+  assert.equal(doneEvs[0].summary, 'All 6 Go services upgraded cleanly');
+  assert.equal(doneEvs[0].outputFile, 'C:\\temp\\bg-42.log');
+  assert.equal(doneEvs[0].remainingCount, 0);
+  assert.equal(state.activeBackgroundTasks.size, 0);
+
+  // Duplicate XML <task-notification> for same task_id is ignored
+  const dupXmlEvs = translateClaudeStreamObject(
+    {
+      type: 'user',
+      message: {
+        role: 'user',
+        content: '<task-notification><task-id>bg-42</task-id><status>completed</status><summary>dup</summary></task-notification>',
+      },
+    },
+    state,
+    3500
+  );
+  assert.equal(dupXmlEvs.length, 0);
+
+  // Standalone XML <task-notification> for a new task_id emits background_task_done
+  const xmlEvs = translateClaudeStreamObject(
+    {
+      type: 'user',
+      message: {
+        role: 'user',
+        content: [
+          {
+            type: 'text',
+            text: '<task-notification><task-id>bg-99</task-id><status>failed</status><summary>go test failed</summary><output-file>/tmp/bg-99.out</output-file></task-notification>',
+          },
+        ],
+      },
+    },
+    state,
+    4000
+  );
+  assert.equal(xmlEvs.length, 1);
+  assert.equal(xmlEvs[0].event, 'background_task_done');
+  assert.equal(xmlEvs[0].taskId, 'bg-99');
+  assert.equal(xmlEvs[0].status, 'failed');
+  assert.equal(xmlEvs[0].summary, 'go test failed');
+  assert.equal(xmlEvs[0].outputFile, '/tmp/bg-99.out');
+});

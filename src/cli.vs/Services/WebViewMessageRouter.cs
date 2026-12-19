@@ -85,6 +85,18 @@ namespace TealKit.VisualStudio.Services
                     ["archives"] = ev["archives"] ?? new JArray()
                 });
             }
+            else if (string.Equals(eventName, "background_task_started", StringComparison.OrdinalIgnoreCase))
+            {
+                var desc = ev.Value<string>("description") ?? "Background task";
+                _ = _ide.ShowStatusMessageAsync($"Claude Code: background task running — {desc}");
+            }
+            else if (string.Equals(eventName, "background_task_done", StringComparison.OrdinalIgnoreCase))
+            {
+                var status = ev.Value<string>("status") ?? "completed";
+                var summary = ev.Value<string>("summary") ?? ev.Value<string>("description") ?? "Background task";
+                if (summary.Length > 120) summary = summary.Substring(0, 120) + "...";
+                _ = _ide.ShowStatusMessageAsync($"Claude Code: background task {status} — {summary}");
+            }
         }
 
         private void PushAllConfigs()
@@ -172,7 +184,8 @@ namespace TealKit.VisualStudio.Services
                         message.Value<string>("permissionMode") ?? "default",
                         message.Value<string>("effort") ?? string.Empty,
                         dirs,
-                        message.Value<bool?>("shareTealKitMcp"));
+                        message.Value<bool?>("shareTealKitMcp"),
+                        message.Value<bool?>("autoContinueBackgroundTasks"));
                     var stateMsg = (JObject)state.DeepClone();
                     stateMsg["type"] = "engine_state";
                     _postToWebView(stateMsg);

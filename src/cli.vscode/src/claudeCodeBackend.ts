@@ -25,6 +25,19 @@ export interface ClaudeBackendConfig {
   model: string; // '' | 'default' | 'sonnet' | 'opus' | 'haiku' | full model id
   additionalDirs: string[];
   shareTealKitMcp?: boolean;
+  autoContinueBackgroundTasks?: boolean;
+}
+
+export interface ClaudeBackgroundTask {
+  taskId: string;
+  taskType?: string;
+  description: string;
+  status: 'running' | 'completed' | 'failed' | 'stopped';
+  lastToolName?: string;
+  summary?: string;
+  outputFile?: string;
+  startedAt: number;
+  updatedAt: number;
 }
 
 export interface TealKitMcpServerSpec {
@@ -103,6 +116,8 @@ export interface ClaudeParserState {
   lastThinkingHeartbeat: number;
   toolNamesById: Map<string, string>;
   pendingControlRequests: Map<string, { toolName: string; input: any; permissionSuggestions?: any[] }>;
+  activeBackgroundTasks: Map<string, ClaudeBackgroundTask>;
+  notifiedTaskIds: Set<string>;
   models: ClaudeModelOption[];
   loggedIn: boolean | null;
   rateLimit: ClaudeRateLimitInfo | null;
@@ -154,10 +169,42 @@ export function createClaudeParserState(): ClaudeParserState {
     lastThinkingHeartbeat: 0,
     toolNamesById: new Map(),
     pendingControlRequests: new Map(),
+    activeBackgroundTasks: new Map(),
+    notifiedTaskIds: new Set(),
     models: [...FALLBACK_CLAUDE_MODELS],
     loggedIn: null,
     rateLimit: null,
   };
+}
+
+function extractXmlTag(xml: string, tag: string): string {
+  const re = new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, 'i');
+  const m = xml.match(re);
+  return m ? m[1].trim() : '';
+}
+
+function parseTaskNotificationXml(text: string): {
+  taskId: string;
+  status: 'completed' | 'failed' | 'stopped';
+  summary: string;
+  outputFile?: string;
+} | null {
+  if (!text || !text.includes('<task-notification>')) return null;
+  const blockMatch = text.match(/<task-notification>([\s\S]*?)<\/task-notification>/i);
+  if (!blockMatch) return null;
+  const inner = blockMatch[1];
+  const taskId = extractXmlTag(inner, 'task-id') || extractXmlTag(inner, 'task_id') || '';
+  if (!taskId) return null;
+  const rawStatus = (extractXmlTag(inner, 'status') || 'completed').toLowerCase();
+  const status: 'completed' | 'failed' | 'stopped' =
+    rawStatus === 'failed' || rawStatus === 'error'
+      ? 'failed'
+      : rawStatus === 'stopped' || rawStatus === 'cancelled' || rawStatus === 'killed'
+        ? 'stopped'
+        : 'completed';
+  const summary = extractXmlTag(inner, 'summary') || extractXmlTag(inner, 'result') || '';
+  const outputFile = extractXmlTag(inner, 'output-file') || extractXmlTag(inner, 'output_file') || undefined;
+  return { taskId, status, summary, outputFile };
 }
 
 export function encodeClaudeProjectSlug(workspaceDir: string): string {
@@ -297,6 +344,85 @@ export function translateClaudeStreamObject(
         });
       } else if (subtype === 'status' && obj.status) {
         events.push({ event: 'log', message: `[Claude] ${String(obj.status)}` });
+      } else if (subtype === 'task_started') {
+        const taskId = String(obj.task_id || obj.taskId || `bg_${nowMs}`).trim();
+        const taskType = String(obj.task_type || obj.taskType || '').trim() || undefined;
+        const description = String(obj.description || obj.summary || 'Background task').trim();
+        state.notifiedTaskIds.delete(taskId);
+        const task: ClaudeBackgroundTask = {
+          taskId,
+          taskType,
+          description,
+          status: 'running',
+          startedAt: nowMs,
+          updatedAt: nowMs,
+        };
+        state.activeBackgroundTasks.set(taskId, task);
+        events.push({
+          event: 'background_task_started',
+          engine: 'claude',
+          taskId,
+          taskType,
+          description,
+          activeTasks: Array.from(state.activeBackgroundTasks.values()),
+        });
+      } else if (subtype === 'task_progress') {
+        const taskId = String(obj.task_id || obj.taskId || '').trim();
+        if (taskId) {
+          const existing = state.activeBackgroundTasks.get(taskId);
+          const description = String(obj.description || existing?.description || 'Background task').trim();
+          const lastToolName = String(obj.last_tool_name || obj.lastToolName || existing?.lastToolName || '').trim() || undefined;
+          const summary = String(obj.summary || existing?.summary || '').trim() || undefined;
+          const updated: ClaudeBackgroundTask = {
+            taskId,
+            taskType: existing?.taskType || (String(obj.task_type || obj.taskType || '').trim() || undefined),
+            description,
+            status: 'running',
+            lastToolName,
+            summary,
+            startedAt: existing?.startedAt || nowMs,
+            updatedAt: nowMs,
+          };
+          state.activeBackgroundTasks.set(taskId, updated);
+          events.push({
+            event: 'background_task_progress',
+            engine: 'claude',
+            taskId,
+            description,
+            lastToolName,
+            summary,
+            activeTasks: Array.from(state.activeBackgroundTasks.values()),
+          });
+        }
+      } else if (subtype === 'task_notification') {
+        const taskId = String(obj.task_id || obj.taskId || `bg_${nowMs}`).trim();
+        if (!state.notifiedTaskIds.has(taskId)) {
+          state.notifiedTaskIds.add(taskId);
+          const existing = state.activeBackgroundTasks.get(taskId);
+          state.activeBackgroundTasks.delete(taskId);
+          const rawStatus = String(obj.status || 'completed').trim().toLowerCase();
+          const status: 'completed' | 'failed' | 'stopped' =
+            rawStatus === 'failed' || rawStatus === 'error'
+              ? 'failed'
+              : rawStatus === 'stopped' || rawStatus === 'cancelled' || rawStatus === 'killed'
+                ? 'stopped'
+                : 'completed';
+          const description = String(obj.description || existing?.description || 'Background task').trim();
+          const summary = String(obj.summary || obj.result || description).trim();
+          const outputFile = String(obj.output_file || obj.outputFile || '').trim() || undefined;
+          events.push({
+            event: 'background_task_done',
+            engine: 'claude',
+            taskId,
+            taskType: existing?.taskType || (String(obj.task_type || obj.taskType || '').trim() || undefined),
+            description,
+            status,
+            summary,
+            outputFile,
+            remainingCount: state.activeBackgroundTasks.size,
+            activeTasks: Array.from(state.activeBackgroundTasks.values()),
+          });
+        }
       }
       break;
     }
@@ -392,10 +518,37 @@ export function translateClaudeStreamObject(
     }
 
     case 'user': {
-      const content = Array.isArray(obj.message?.content) ? obj.message.content : [];
+      const rawMsgContent = obj.message?.content;
+      const emitXmlTaskNotification = (rawText: string) => {
+        const parsedNotif = parseTaskNotificationXml(rawText);
+        if (!parsedNotif || state.notifiedTaskIds.has(parsedNotif.taskId)) return;
+        state.notifiedTaskIds.add(parsedNotif.taskId);
+        const existing = state.activeBackgroundTasks.get(parsedNotif.taskId);
+        state.activeBackgroundTasks.delete(parsedNotif.taskId);
+        const description = existing?.description || parsedNotif.summary || 'Background task';
+        events.push({
+          event: 'background_task_done',
+          engine: 'claude',
+          taskId: parsedNotif.taskId,
+          taskType: existing?.taskType,
+          description,
+          status: parsedNotif.status,
+          summary: parsedNotif.summary || description,
+          outputFile: parsedNotif.outputFile,
+          remainingCount: state.activeBackgroundTasks.size,
+          activeTasks: Array.from(state.activeBackgroundTasks.values()),
+        });
+      };
+
+      if (typeof rawMsgContent === 'string') {
+        emitXmlTaskNotification(rawMsgContent);
+      }
+      const content = Array.isArray(rawMsgContent) ? rawMsgContent : [];
       for (const block of content) {
         if (!block || typeof block !== 'object') continue;
-        if (block.type === 'tool_result') {
+        if (block.type === 'text' && typeof block.text === 'string') {
+          emitXmlTaskNotification(block.text);
+        } else if (block.type === 'tool_result') {
           const toolId = String(block.tool_use_id || '');
           const toolName = state.toolNamesById.get(toolId) || 'tool';
           const isError = block.is_error === true;
@@ -538,6 +691,8 @@ export class ClaudeCodeBackend extends EventEmitter {
   private extraWorkspaceDirs: string[] = [];
   private mcpServersProvider: (() => TealKitMcpServerSpec[]) | null = null;
   private tempMcpConfigPath: string | null = null;
+  private autoContinueTimer: NodeJS.Timeout | null = null;
+  private pendingCompletedTasks: Array<{ taskId: string; status: string; description: string; summary: string }> = [];
   private readonly logFn: (line: string) => void;
 
   constructor(
@@ -553,7 +708,43 @@ export class ClaudeCodeBackend extends EventEmitter {
       model: initialConfig.model || '',
       additionalDirs: Array.isArray(initialConfig.additionalDirs) ? initialConfig.additionalDirs : [],
       shareTealKitMcp: !!initialConfig.shareTealKitMcp,
+      autoContinueBackgroundTasks: initialConfig.autoContinueBackgroundTasks !== false,
     };
+  }
+
+  private cancelAutoContinueTimer(): void {
+    if (this.autoContinueTimer) {
+      clearTimeout(this.autoContinueTimer);
+      this.autoContinueTimer = null;
+    }
+  }
+
+  private scheduleIdleAutoContinue(): void {
+    this.cancelAutoContinueTimer();
+    if (this.config.autoContinueBackgroundTasks === false) return;
+    if (!this.isRunning || this.state.isTurnActive || this.state.activeBackgroundTasks.size > 0) return;
+    if (this.pendingCompletedTasks.length === 0) return;
+
+    this.autoContinueTimer = setTimeout(() => {
+      this.autoContinueTimer = null;
+      if (!this.isRunning || this.state.isTurnActive || this.state.activeBackgroundTasks.size > 0) {
+        return;
+      }
+      if (this.pendingCompletedTasks.length === 0) return;
+      const finished = this.pendingCompletedTasks.splice(0, this.pendingCompletedTasks.length);
+      const summaryLines = finished.map((t) => {
+        const desc = t.description && t.description !== t.summary ? `${t.description}: ${t.summary}` : (t.summary || t.description || t.taskId);
+        return `- Task ${t.taskId} (${t.status}): ${desc}`;
+      });
+      const prompt = `[Background task notification]\n${summaryLines.join('\n')}\n\nAll background tasks have finished. Please review their outputs and continue.`;
+      this.logFn(`[ClaudeCode] Auto-continuing idle session after ${finished.length} background task(s) finished.`);
+      this.emitEvent({
+        event: 'log',
+        engine: 'claude',
+        message: `Background task finished — resuming Claude automatically...`,
+      });
+      this.sendPrompt(prompt);
+    }, 2500);
   }
 
   public setMcpServersProvider(provider: (() => TealKitMcpServerSpec[]) | null): void {
@@ -905,6 +1096,26 @@ export class ClaudeCodeBackend extends EventEmitter {
           const parsed = JSON.parse(trimmed);
           const mapped = translateClaudeStreamObject(parsed, this.state);
           for (const ev of mapped) {
+            if (ev.event === 'start' || ev.event === 'chunk') {
+              // Claude woke up on its own — cancel any pending auto-continue nudge
+              this.cancelAutoContinueTimer();
+              this.pendingCompletedTasks = [];
+            } else if (ev.event === 'background_task_started') {
+              this.cancelAutoContinueTimer();
+            } else if (ev.event === 'background_task_done') {
+              this.pendingCompletedTasks.push({
+                taskId: String(ev.taskId || ''),
+                status: String(ev.status || 'completed'),
+                description: String(ev.description || ''),
+                summary: String(ev.summary || ''),
+              });
+              this.scheduleIdleAutoContinue();
+            } else if (ev.event === 'done') {
+              // If a background task finished right before `result`, give Claude a moment then resume if still pending
+              if (this.pendingCompletedTasks.length > 0 && this.state.activeBackgroundTasks.size === 0) {
+                this.scheduleIdleAutoContinue();
+              }
+            }
             this.emitEvent(ev);
           }
         } catch (_) {
@@ -928,6 +1139,9 @@ export class ClaudeCodeBackend extends EventEmitter {
 
       child.on('close', (code) => {
         if (this.proc !== child) return;
+        this.cancelAutoContinueTimer();
+        this.pendingCompletedTasks = [];
+        this.state.activeBackgroundTasks.clear();
         this.isRunning = false;
         this.proc = null;
         this.state.isTurnActive = false;
@@ -1023,6 +1237,8 @@ export class ClaudeCodeBackend extends EventEmitter {
 
     if (contentBlocks.length === 0) return;
 
+    this.cancelAutoContinueTimer();
+    this.pendingCompletedTasks = [];
     this.state.isTurnActive = true;
     this.state.streamedTextInTurn = false;
     this.emitEvent({ event: 'start', engine: 'claude' });
@@ -1115,6 +1331,7 @@ export class ClaudeCodeBackend extends EventEmitter {
       toolsCount: this.state.toolsCount,
       ragConfigured: false,
       isTurnActive: this.state.isTurnActive,
+      backgroundTasks: Array.from(this.state.activeBackgroundTasks.values()),
     });
     this.emitEvent({
       event: 'models',
@@ -1268,6 +1485,9 @@ export class ClaudeCodeBackend extends EventEmitter {
   }
 
   private stopProcessOnly(): void {
+    this.cancelAutoContinueTimer();
+    this.pendingCompletedTasks = [];
+    this.state.activeBackgroundTasks.clear();
     if (this.rl) {
       try {
         this.rl.close();

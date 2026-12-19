@@ -2,6 +2,16 @@
 
 All notable changes to the TealKit Coder extension will be documented in this file.
 
+## 0.1.35
+
+- **Claude Code Background Task Detection, Live Status Bar & Host Notifications**:
+  - Parses Claude Code `stream-json` `system` lifecycle events (`task_started`, `task_progress`, `task_notification`) as well as synthetic `<task-notification>` XML blocks (deduplicated by `task_id`).
+  - Displays a live **Background Tasks Running** bar above the input box (plus VS Code status bar spinner `Claude: N bg task(s)`) even while the main chat turn is `Ready`.
+  - Renders a completion card (`✅ Completed` / `❌ Failed` / `⏹ Stopped`) with summary, **`▶ Continue with Results`** button, and **`📄 Open Output`** link, and fires a native VS Code notification toast (`Focus TealKit` / `Continue`).
+  - Adds **`Auto-continue when background tasks finish while idle`** (`tealkit.claudeAutoContinueBackgroundTasks`, default `true`) with a 2.5s grace window so Claude Code automatically resumes after all background agents/shells finish without duplicating turns when Claude wakes up on its own.
+- **Automatic Windows Git Bash Detection for Claude Code**:
+  - Automatically sets `CLAUDE_CODE_GIT_BASH_PATH` on Windows when unset (skipping WSL `System32\bash.exe`) so Claude Code's `Bash` tool works reliably alongside `PowerShell`.
+
 ## 0.1.34
 
 ### Dual-Engine Switcher: `🦆 TealKit` ⇄ `✦ Claude Code`

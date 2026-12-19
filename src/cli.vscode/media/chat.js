@@ -1730,6 +1730,10 @@
         if (claudeCfgShareMcpEl && typeof payload.claudeConfig.shareTealKitMcp === 'boolean') {
           claudeCfgShareMcpEl.checked = payload.claudeConfig.shareTealKitMcp;
         }
+        const claudeCfgAutoContEl = document.getElementById('claude-cfg-auto-continue-bg');
+        if (claudeCfgAutoContEl) {
+          claudeCfgAutoContEl.checked = payload.claudeConfig.autoContinueBackgroundTasks !== false;
+        }
       }
       if (claudeCliStatusEl) {
         if (payload.claudeAvailable) {
@@ -1744,8 +1748,9 @@
 
     if (isClaude) {
       updateEffortDropdownForModel(modelSelect ? modelSelect.value : '');
-    } else if (effortSelect) {
-      effortSelect.classList.add('hidden');
+    } else {
+      if (effortSelect) effortSelect.classList.add('hidden');
+      updateActiveBackgroundTasks([]);
     }
     renderClaudeBanner();
     renderClaudeQuotaUi();
@@ -1792,6 +1797,8 @@
         .filter(Boolean);
       const claudeCfgShareMcpEl = document.getElementById('claude-cfg-share-mcp');
       const shareTealKitMcp = claudeCfgShareMcpEl ? !!claudeCfgShareMcpEl.checked : false;
+      const claudeCfgAutoContEl = document.getElementById('claude-cfg-auto-continue-bg');
+      const autoContinueBackgroundTasks = claudeCfgAutoContEl ? !!claudeCfgAutoContEl.checked : true;
       activeClaudeEffort = effort;
       if (effortSelect) effortSelect.value = effort;
       vscode.postMessage({
@@ -1801,6 +1808,7 @@
         effort,
         additionalDirs,
         shareTealKitMcp,
+        autoContinueBackgroundTasks,
       });
     });
   }
@@ -3543,6 +3551,9 @@ system_prompt: |
           }
           updateTokensBadge();
         }
+        if (Array.isArray(ev.backgroundTasks)) {
+          updateActiveBackgroundTasks(ev.backgroundTasks);
+        }
         if (Array.isArray(ev.history) && ev.history.length > 0) {
           renderRestoredSessionMessages(ev.history, !!ev.isTurnActive, false);
         } else if (ev.isTurnActive && !isGenerating) {
@@ -3804,6 +3815,18 @@ system_prompt: |
         setActivity(true, 'Synthesizing sub-agent results...');
         break;
 
+      case 'background_task_started':
+      case 'background_task_progress':
+        if (Array.isArray(ev.activeTasks)) {
+          updateActiveBackgroundTasks(ev.activeTasks);
+        }
+        break;
+
+      case 'background_task_done':
+        updateActiveBackgroundTasks(Array.isArray(ev.activeTasks) ? ev.activeTasks : []);
+        renderBackgroundTaskDoneCard(ev);
+        break;
+
       case 'permission_request':
         renderPermissionCard(ev);
         if ((ev.tool || ev.toolName) === 'AskUserQuestion') {
@@ -3826,6 +3849,7 @@ system_prompt: |
 
       case 'process_closed': {
         const wasBusy = isGenerating;
+        updateActiveBackgroundTasks([]);
         setActivity(false, '', { keepBadge: true });
         updateStatusBadge('error', 'Disconnected');
         if (wasBusy) {
@@ -3926,6 +3950,7 @@ system_prompt: |
       }
 
       case 'cancelled':
+        updateActiveBackgroundTasks([]);
         setActivity(false);
         currentAssistantBubble = null;
         break;
@@ -3952,6 +3977,7 @@ system_prompt: |
       case 'session_cleared':
         messagesContainer.innerHTML = '';
         currentAssistantBubble = null;
+        updateActiveBackgroundTasks([]);
         setActivity(false);
         resetSessionUsage();
         break;
@@ -4139,6 +4165,87 @@ system_prompt: |
     document.getElementById(`reject-${cardId}`).addEventListener('click', () => {
       card.remove();
     });
+  }
+
+  let activeBgTasks = [];
+  const bgTasksBar = document.getElementById('bg-tasks-bar');
+
+  function updateActiveBackgroundTasks(tasks) {
+    activeBgTasks = Array.isArray(tasks) ? tasks : [];
+    renderBackgroundTasksBar();
+  }
+
+  function renderBackgroundTasksBar() {
+    if (!bgTasksBar) return;
+    if (!activeBgTasks || activeBgTasks.length === 0) {
+      bgTasksBar.classList.add('hidden');
+      bgTasksBar.innerHTML = '';
+      return;
+    }
+    const itemsHtml = activeBgTasks.map((t) => {
+      const desc = escapeHtml(String(t.description || t.taskId || 'Background task'));
+      const toolTag = t.lastToolName ? ` <span class="bg-task-tool">${escapeHtml(String(t.lastToolName))}</span>` : '';
+      const summary = t.summary && t.summary !== t.description
+        ? `<div class="bg-task-summary">${escapeHtml(String(t.summary).slice(0, 140))}</div>`
+        : '';
+      return `
+        <div class="bg-task-item">
+          <div class="bg-task-row">
+            <span class="bg-task-dot"></span>
+            <span class="bg-task-desc">${desc}${toolTag}</span>
+          </div>
+          ${summary}
+        </div>
+      `;
+    }).join('');
+    bgTasksBar.innerHTML = `
+      <div class="bg-tasks-header">
+        <span>⏳ Background ${activeBgTasks.length === 1 ? 'Task' : `Tasks (${activeBgTasks.length})`} Running</span>
+      </div>
+      <div class="bg-tasks-list">${itemsHtml}</div>
+    `;
+    bgTasksBar.classList.remove('hidden');
+  }
+
+  function renderBackgroundTaskDoneCard(ev) {
+    const status = String(ev.status || 'completed').toLowerCase();
+    const icon = status === 'failed' ? '❌' : status === 'stopped' ? '⏹' : '✅';
+    const statusLabel = status === 'failed' ? 'Failed' : status === 'stopped' ? 'Stopped' : 'Completed';
+    const desc = String(ev.description || ev.taskId || 'Background task');
+    const summary = String(ev.summary || '');
+    const showSummary = summary && summary !== desc;
+
+    const card = document.createElement('div');
+    card.className = `bg-task-done-card bg-task-${escapeHtml(status)}`;
+    card.innerHTML = `
+      <div class="bg-task-done-header">
+        <span>${icon} <strong>Background task ${escapeHtml(statusLabel)}</strong>: ${escapeHtml(desc)}</span>
+      </div>
+      ${showSummary ? `<div class="bg-task-done-summary">${escapeHtml(summary.slice(0, 300))}</div>` : ''}
+      <div class="bg-task-done-actions">
+        <button type="button" class="mini-chip-btn bg-task-continue-btn">▶ Continue with Results</button>
+        ${ev.outputFile ? '<button type="button" class="mini-chip-btn bg-task-open-out-btn">📄 Open Output</button>' : ''}
+      </div>
+    `;
+
+    const contBtn = card.querySelector('.bg-task-continue-btn');
+    if (contBtn) {
+      contBtn.addEventListener('click', () => {
+        window.sendQuickPrompt(
+          `Background task ${ev.taskId || ''} finished (${status}). Please review the results and continue.`
+        );
+      });
+    }
+    const openBtn = card.querySelector('.bg-task-open-out-btn');
+    if (openBtn && ev.outputFile) {
+      openBtn.addEventListener('click', () => {
+        vscode.postMessage({ type: 'open_file', filePath: String(ev.outputFile) });
+      });
+    }
+
+    messagesContainer.appendChild(card);
+    currentAssistantBubble = null;
+    scrollToBottom();
   }
 
   function renderSubAgentCard(ev) {

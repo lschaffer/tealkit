@@ -2,6 +2,16 @@
 
 All notable changes to the Visual Studio 2022 & 2026 extension will be documented in this file.
 
+## 0.1.15
+
+- **Claude Code Background Task Detection, Live Status Bar & Visual Studio Notifications**:
+  - Parses Claude Code `stream-json` `system` lifecycle events (`task_started`, `task_progress`, `task_notification`) and synthetic `<task-notification>` XML blocks (deduplicated by `task_id`).
+  - Displays a live **Background Tasks Running** bar above the chat input even while the main chat turn is `Ready`, and updates Visual Studio's status bar (`VS.StatusBar.ShowMessageAsync`) when background agents/shells start and finish.
+  - Renders a completion card (`✅ Completed` / `❌ Failed` / `⏹ Stopped`) with summary, **`▶ Continue with Results`** button, and **`📄 Open Output`** link.
+  - Adds **`Auto-continue when background tasks finish while idle`** (default `true`, persisted in `vs_engine_settings.json`) with a 2.5s grace window so Claude Code automatically resumes after all background tasks complete without duplicating turns when Claude wakes up on its own.
+- **Automatic Windows Git Bash Detection for Claude Code**:
+  - Automatically sets `CLAUDE_CODE_GIT_BASH_PATH` from `YamlConfigService.DetectGitBashOnWindows()` when unset so Claude Code finds Git Bash reliably even under Visual Studio's modified `PATH`.
+
 ## 0.1.14
 
 ### Dual-Engine Switcher: `🦆 TealKit` ⇄ `✦ Claude Code`

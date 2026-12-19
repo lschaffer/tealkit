@@ -4,6 +4,8 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -18,6 +20,7 @@ namespace TealKit.VisualStudio.Services
         public string Model { get; set; } = string.Empty;
         public List<string> AdditionalDirs { get; set; } = new List<string>();
         public bool ShareTealKitMcp { get; set; } = false;
+        public bool AutoContinueBackgroundTasks { get; set; } = true;
     }
 
     /// <summary>
@@ -30,7 +33,15 @@ namespace TealKit.VisualStudio.Services
         private readonly Dictionary<string, string> _toolNamesById = new Dictionary<string, string>();
         private readonly Dictionary<string, (string ToolName, JToken Input, JArray? Suggestions)> _pendingControls =
             new Dictionary<string, (string, JToken, JArray?)>();
+        private readonly Dictionary<string, JObject> _activeBackgroundTasks =
+            new Dictionary<string, JObject>(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> _notifiedTaskIds =
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private readonly List<(string TaskId, string Status, string Description, string Summary)> _pendingCompletedTasks =
+            new List<(string, string, string, string)>();
         private readonly Queue<string> _recentStderr = new Queue<string>();
+
+        private CancellationTokenSource? _autoContinueCts;
 
         private Process? _process;
         private string _workspaceDir = string.Empty;
@@ -210,7 +221,8 @@ namespace TealKit.VisualStudio.Services
                     ["effort"] = Settings.Effort ?? string.Empty,
                     ["model"] = Settings.Model ?? string.Empty,
                     ["additionalDirs"] = new JArray(Settings.AdditionalDirs ?? new List<string>()),
-                    ["shareTealKitMcp"] = Settings.ShareTealKitMcp
+                    ["shareTealKitMcp"] = Settings.ShareTealKitMcp,
+                    ["autoContinueBackgroundTasks"] = Settings.AutoContinueBackgroundTasks
                 }
             };
             if (_loggedIn.HasValue)
@@ -249,7 +261,8 @@ namespace TealKit.VisualStudio.Services
                 Effort = next.Effort ?? string.Empty,
                 Model = next.Model ?? string.Empty,
                 AdditionalDirs = nextDirsList,
-                ShareTealKitMcp = next.ShareTealKitMcp
+                ShareTealKitMcp = next.ShareTealKitMcp,
+                AutoContinueBackgroundTasks = next.AutoContinueBackgroundTasks
             };
 
             if (changed && restartIfRunning && IsRunning)
@@ -514,6 +527,9 @@ namespace TealKit.VisualStudio.Services
                         lock (_sync)
                         {
                             _isTurnActive = false;
+                            CancelAutoContinueLocked();
+                            _pendingCompletedTasks.Clear();
+                            _activeBackgroundTasks.Clear();
                             stderrSummary = string.Join("\n", _recentStderr);
                         }
                         OnStatusChanged?.Invoke("disconnected");
@@ -651,6 +667,8 @@ namespace TealKit.VisualStudio.Services
 
             lock (_sync)
             {
+                CancelAutoContinueLocked();
+                _pendingCompletedTasks.Clear();
                 _isTurnActive = true;
                 _streamedTextInTurn = false;
                 OnEvent?.Invoke(new JObject { ["event"] = "start", ["engine"] = "claude" });
@@ -764,6 +782,11 @@ namespace TealKit.VisualStudio.Services
 
         public void GetStatus()
         {
+            JArray bgSnapshot;
+            lock (_sync)
+            {
+                bgSnapshot = SnapshotBackgroundTasksLocked();
+            }
             OnEvent?.Invoke(new JObject
             {
                 ["event"] = "status",
@@ -773,7 +796,8 @@ namespace TealKit.VisualStudio.Services
                 ["effort"] = Settings.Effort ?? string.Empty,
                 ["toolsCount"] = _toolsCount,
                 ["ragConfigured"] = false,
-                ["isTurnActive"] = _isTurnActive
+                ["isTurnActive"] = _isTurnActive,
+                ["backgroundTasks"] = bgSnapshot
             });
             ListModels();
         }
@@ -810,6 +834,10 @@ namespace TealKit.VisualStudio.Services
                 _streamedTextInTurn = false;
                 _toolNamesById.Clear();
                 _pendingControls.Clear();
+                CancelAutoContinueLocked();
+                _pendingCompletedTasks.Clear();
+                _activeBackgroundTasks.Clear();
+                _notifiedTaskIds.Clear();
             }
             OnEvent?.Invoke(new JObject { ["event"] = "session_cleared", ["engine"] = "claude" });
             if (IsRunning) Start(_workspaceDir, _mode);
@@ -904,6 +932,108 @@ namespace TealKit.VisualStudio.Services
                         LastReadyEvent = readyEvt;
                         OnEvent?.Invoke(readyEvt);
                     }
+                    else if (subtype == "status")
+                    {
+                        var st = obj.Value<string>("status");
+                        if (!string.IsNullOrWhiteSpace(st))
+                        {
+                            OnEvent?.Invoke(new JObject { ["event"] = "log", ["engine"] = "claude", ["message"] = $"[Claude] {st}" });
+                        }
+                    }
+                    else if (subtype == "task_started")
+                    {
+                        var nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                        var taskId = (obj.Value<string>("task_id") ?? obj.Value<string>("taskId") ?? $"bg_{nowMs}").Trim();
+                        var taskType = (obj.Value<string>("task_type") ?? obj.Value<string>("taskType") ?? string.Empty).Trim();
+                        var desc = (obj.Value<string>("description") ?? obj.Value<string>("summary") ?? "Background task").Trim();
+                        JArray activeTasks;
+                        lock (_sync)
+                        {
+                            CancelAutoContinueLocked();
+                            _notifiedTaskIds.Remove(taskId);
+                            var entry = new JObject
+                            {
+                                ["taskId"] = taskId,
+                                ["description"] = desc,
+                                ["status"] = "running",
+                                ["startedAt"] = nowMs,
+                                ["updatedAt"] = nowMs
+                            };
+                            if (!string.IsNullOrEmpty(taskType)) entry["taskType"] = taskType;
+                            _activeBackgroundTasks[taskId] = entry;
+                            activeTasks = SnapshotBackgroundTasksLocked();
+                        }
+                        var ev = new JObject
+                        {
+                            ["event"] = "background_task_started",
+                            ["engine"] = "claude",
+                            ["taskId"] = taskId,
+                            ["description"] = desc,
+                            ["activeTasks"] = activeTasks
+                        };
+                        if (!string.IsNullOrEmpty(taskType)) ev["taskType"] = taskType;
+                        OnEvent?.Invoke(ev);
+                    }
+                    else if (subtype == "task_progress")
+                    {
+                        var taskId = (obj.Value<string>("task_id") ?? obj.Value<string>("taskId") ?? string.Empty).Trim();
+                        if (!string.IsNullOrEmpty(taskId))
+                        {
+                            var nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                            string desc;
+                            string lastTool;
+                            string summary;
+                            JArray activeTasks;
+                            lock (_sync)
+                            {
+                                _activeBackgroundTasks.TryGetValue(taskId, out var existing);
+                                desc = (obj.Value<string>("description") ?? existing?.Value<string>("description") ?? "Background task").Trim();
+                                lastTool = (obj.Value<string>("last_tool_name") ?? obj.Value<string>("lastToolName") ?? existing?.Value<string>("lastToolName") ?? string.Empty).Trim();
+                                summary = (obj.Value<string>("summary") ?? existing?.Value<string>("summary") ?? string.Empty).Trim();
+                                var taskType = (existing?.Value<string>("taskType") ?? obj.Value<string>("task_type") ?? obj.Value<string>("taskType") ?? string.Empty).Trim();
+                                var entry = new JObject
+                                {
+                                    ["taskId"] = taskId,
+                                    ["description"] = desc,
+                                    ["status"] = "running",
+                                    ["startedAt"] = existing?.Value<long?>("startedAt") ?? nowMs,
+                                    ["updatedAt"] = nowMs
+                                };
+                                if (!string.IsNullOrEmpty(taskType)) entry["taskType"] = taskType;
+                                if (!string.IsNullOrEmpty(lastTool)) entry["lastToolName"] = lastTool;
+                                if (!string.IsNullOrEmpty(summary)) entry["summary"] = summary;
+                                _activeBackgroundTasks[taskId] = entry;
+                                activeTasks = SnapshotBackgroundTasksLocked();
+                            }
+                            var ev = new JObject
+                            {
+                                ["event"] = "background_task_progress",
+                                ["engine"] = "claude",
+                                ["taskId"] = taskId,
+                                ["description"] = desc,
+                                ["activeTasks"] = activeTasks
+                            };
+                            if (!string.IsNullOrEmpty(lastTool)) ev["lastToolName"] = lastTool;
+                            if (!string.IsNullOrEmpty(summary)) ev["summary"] = summary;
+                            OnEvent?.Invoke(ev);
+                        }
+                    }
+                    else if (subtype == "task_notification")
+                    {
+                        var nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                        var taskId = (obj.Value<string>("task_id") ?? obj.Value<string>("taskId") ?? $"bg_{nowMs}").Trim();
+                        var rawStatus = (obj.Value<string>("status") ?? "completed").Trim().ToLowerInvariant();
+                        var status = (rawStatus == "failed" || rawStatus == "error")
+                            ? "failed"
+                            : (rawStatus == "stopped" || rawStatus == "cancelled" || rawStatus == "killed")
+                                ? "stopped"
+                                : "completed";
+                        var desc = (obj.Value<string>("description") ?? string.Empty).Trim();
+                        var summary = (obj.Value<string>("summary") ?? obj.Value<string>("result") ?? string.Empty).Trim();
+                        var outputFile = (obj.Value<string>("output_file") ?? obj.Value<string>("outputFile") ?? string.Empty).Trim();
+                        var taskType = (obj.Value<string>("task_type") ?? obj.Value<string>("taskType") ?? string.Empty).Trim();
+                        EmitBackgroundTaskDone(taskId, status, desc, summary, outputFile, taskType);
+                    }
                     break;
                 }
 
@@ -948,6 +1078,11 @@ namespace TealKit.VisualStudio.Services
                             var txt = delta?.Value<string>("text");
                             if (!string.IsNullOrEmpty(txt))
                             {
+                                lock (_sync)
+                                {
+                                    CancelAutoContinueLocked();
+                                    _pendingCompletedTasks.Clear();
+                                }
                                 if (!_isTurnActive)
                                 {
                                     _isTurnActive = true;
@@ -995,6 +1130,11 @@ namespace TealKit.VisualStudio.Services
                                 var txt = block.Value<string>("text");
                                 if (!string.IsNullOrEmpty(txt) && !_streamedTextInTurn)
                                 {
+                                    lock (_sync)
+                                    {
+                                        CancelAutoContinueLocked();
+                                        _pendingCompletedTasks.Clear();
+                                    }
                                     if (!_isTurnActive)
                                     {
                                         _isTurnActive = true;
@@ -1023,11 +1163,22 @@ namespace TealKit.VisualStudio.Services
 
                 case "user":
                 {
-                    if (obj["message"]?["content"] is JArray content)
+                    var rawUserContent = obj["message"]?["content"];
+                    if (rawUserContent?.Type == JTokenType.String)
+                    {
+                        TryEmitTaskNotificationXml(rawUserContent.Value<string>() ?? string.Empty);
+                    }
+                    if (rawUserContent is JArray content)
                     {
                         foreach (var block in content.OfType<JObject>())
                         {
-                            if (block.Value<string>("type") != "tool_result") continue;
+                            var bType = block.Value<string>("type");
+                            if (bType == "text")
+                            {
+                                TryEmitTaskNotificationXml(block.Value<string>("text") ?? string.Empty);
+                                continue;
+                            }
+                            if (bType != "tool_result") continue;
                             var id = block.Value<string>("tool_use_id") ?? string.Empty;
                             var name = _toolNamesById.TryGetValue(id, out var found) ? found : "tool";
                             var isErr = block.Value<bool?>("is_error") == true;
@@ -1118,6 +1269,13 @@ namespace TealKit.VisualStudio.Services
 
                     _isTurnActive = false;
                     _streamedTextInTurn = false;
+                    lock (_sync)
+                    {
+                        if (_pendingCompletedTasks.Count > 0 && _activeBackgroundTasks.Count == 0)
+                        {
+                            ScheduleIdleAutoContinueLocked();
+                        }
+                    }
                     OnEvent?.Invoke(new JObject { ["event"] = "done", ["engine"] = "claude" });
                     break;
                 }
@@ -1398,8 +1556,157 @@ namespace TealKit.VisualStudio.Services
             }
         }
 
+        private JArray SnapshotBackgroundTasksLocked()
+        {
+            var arr = new JArray();
+            foreach (var kv in _activeBackgroundTasks)
+            {
+                arr.Add((JObject)kv.Value.DeepClone());
+            }
+            return arr;
+        }
+
+        private void CancelAutoContinueLocked()
+        {
+            if (_autoContinueCts != null)
+            {
+                try { _autoContinueCts.Cancel(); } catch { }
+                try { _autoContinueCts.Dispose(); } catch { }
+                _autoContinueCts = null;
+            }
+        }
+
+        private void ScheduleIdleAutoContinueLocked()
+        {
+            CancelAutoContinueLocked();
+            if (!Settings.AutoContinueBackgroundTasks) return;
+            if (_process == null || _process.HasExited || _isTurnActive || _activeBackgroundTasks.Count > 0 || _pendingCompletedTasks.Count == 0)
+            {
+                return;
+            }
+
+            var cts = new CancellationTokenSource();
+            _autoContinueCts = cts;
+            var ct = cts.Token;
+
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await Task.Delay(2500, ct);
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
+
+                string? followUpPrompt = null;
+                lock (_sync)
+                {
+                    if (ct.IsCancellationRequested || _disposed) return;
+                    if (_process == null || _process.HasExited || _isTurnActive || _activeBackgroundTasks.Count > 0 || _pendingCompletedTasks.Count == 0)
+                    {
+                        return;
+                    }
+                    var lines = _pendingCompletedTasks.Select(t =>
+                    {
+                        var desc = (!string.IsNullOrEmpty(t.Description) && !string.Equals(t.Description, t.Summary, StringComparison.Ordinal))
+                            ? $"{t.Description}: {t.Summary}"
+                            : (!string.IsNullOrEmpty(t.Summary) ? t.Summary : (!string.IsNullOrEmpty(t.Description) ? t.Description : t.TaskId));
+                        return $"- Task {t.TaskId} ({t.Status}): {desc}";
+                    }).ToList();
+                    _pendingCompletedTasks.Clear();
+                    followUpPrompt = $"[Background task notification]\n{string.Join("\n", lines)}\n\nAll background tasks have finished. Please review their outputs and continue.";
+                }
+
+                if (!string.IsNullOrEmpty(followUpPrompt))
+                {
+                    OnLog?.Invoke("[ClaudeCode] Auto-continuing idle session after background task(s) finished.");
+                    OnEvent?.Invoke(new JObject
+                    {
+                        ["event"] = "log",
+                        ["engine"] = "claude",
+                        ["message"] = "Background task finished — resuming Claude automatically..."
+                    });
+                    SendPrompt(followUpPrompt!, null, null, null);
+                }
+            });
+        }
+
+        private void EmitBackgroundTaskDone(string taskId, string status, string description, string summary, string outputFile, string taskType)
+        {
+            JObject? evToEmit = null;
+            lock (_sync)
+            {
+                if (_notifiedTaskIds.Contains(taskId)) return;
+                _notifiedTaskIds.Add(taskId);
+                _activeBackgroundTasks.TryGetValue(taskId, out var existing);
+                _activeBackgroundTasks.Remove(taskId);
+
+                var finalDesc = !string.IsNullOrEmpty(description)
+                    ? description
+                    : (existing?.Value<string>("description") ?? (!string.IsNullOrEmpty(summary) ? summary : "Background task"));
+                var finalSummary = !string.IsNullOrEmpty(summary) ? summary : finalDesc;
+                var finalType = !string.IsNullOrEmpty(taskType) ? taskType : (existing?.Value<string>("taskType") ?? string.Empty);
+
+                _pendingCompletedTasks.Add((taskId, status, finalDesc, finalSummary));
+                var activeTasks = SnapshotBackgroundTasksLocked();
+                var ev = new JObject
+                {
+                    ["event"] = "background_task_done",
+                    ["engine"] = "claude",
+                    ["taskId"] = taskId,
+                    ["description"] = finalDesc,
+                    ["status"] = status,
+                    ["summary"] = finalSummary,
+                    ["remainingCount"] = _activeBackgroundTasks.Count,
+                    ["activeTasks"] = activeTasks
+                };
+                if (!string.IsNullOrEmpty(finalType)) ev["taskType"] = finalType;
+                if (!string.IsNullOrEmpty(outputFile)) ev["outputFile"] = outputFile;
+                evToEmit = ev;
+
+                if (!_isTurnActive && _activeBackgroundTasks.Count == 0)
+                {
+                    ScheduleIdleAutoContinueLocked();
+                }
+            }
+            if (evToEmit != null) OnEvent?.Invoke(evToEmit);
+        }
+
+        private void TryEmitTaskNotificationXml(string text)
+        {
+            if (string.IsNullOrEmpty(text) || !text.Contains("<task-notification>")) return;
+            var blockMatch = Regex.Match(text, @"<task-notification>([\s\S]*?)</task-notification>", RegexOptions.IgnoreCase);
+            if (!blockMatch.Success) return;
+            var inner = blockMatch.Groups[1].Value;
+            string Extract(string tag)
+            {
+                var m = Regex.Match(inner, $@"<{tag}>([\s\S]*?)</{tag}>", RegexOptions.IgnoreCase);
+                return m.Success ? m.Groups[1].Value.Trim() : string.Empty;
+            }
+            var taskId = Extract("task-id");
+            if (string.IsNullOrEmpty(taskId)) taskId = Extract("task_id");
+            if (string.IsNullOrEmpty(taskId)) return;
+
+            var rawStatus = Extract("status").ToLowerInvariant();
+            var status = (rawStatus == "failed" || rawStatus == "error")
+                ? "failed"
+                : (rawStatus == "stopped" || rawStatus == "cancelled" || rawStatus == "killed")
+                    ? "stopped"
+                    : "completed";
+            var summary = Extract("summary");
+            if (string.IsNullOrEmpty(summary)) summary = Extract("result");
+            var outputFile = Extract("output-file");
+            if (string.IsNullOrEmpty(outputFile)) outputFile = Extract("output_file");
+            EmitBackgroundTaskDone(taskId, status, string.Empty, summary, outputFile, string.Empty);
+        }
+
         private void StopInternal()
         {
+            CancelAutoContinueLocked();
+            _pendingCompletedTasks.Clear();
+            _activeBackgroundTasks.Clear();
             if (_process != null)
             {
                 try

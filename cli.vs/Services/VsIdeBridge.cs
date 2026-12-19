@@ -18,6 +18,20 @@ namespace TealKit.VisualStudio.Services
     /// </summary>
     public sealed class VsIdeBridge
     {
+        public async Task ShowStatusMessageAsync(string message)
+        {
+            if (string.IsNullOrWhiteSpace(message)) return;
+            await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
+            try
+            {
+                await VS.StatusBar.ShowMessageAsync(message);
+            }
+            catch
+            {
+                // Ignore status bar errors
+            }
+        }
+
         public async Task<string> GetWorkspaceDirectoryAsync()
         {
             await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();

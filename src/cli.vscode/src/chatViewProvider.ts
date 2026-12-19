@@ -154,12 +154,14 @@ export class TealKitChatViewProvider implements vscode.WebviewViewProvider {
             ? message.additionalDirs.map((d: any) => String(d || '').trim()).filter(Boolean)
             : [];
           const shareTealKitMcp = !!message.shareTealKitMcp;
+          const autoContinueBackgroundTasks = message.autoContinueBackgroundTasks !== false;
           await cfg.update('claudeCliPath', cliPath, vscode.ConfigurationTarget.Global);
           await cfg.update('claudePermissionMode', permissionMode, vscode.ConfigurationTarget.Global);
           await cfg.update('claudeEffort', effort, vscode.ConfigurationTarget.Global);
           await cfg.update('claudeAdditionalDirs', additionalDirs, vscode.ConfigurationTarget.Global);
           await cfg.update('claudeShareMcpServers', shareTealKitMcp, vscode.ConfigurationTarget.Global);
-          this._agent.updateClaudeConfig({ cliPath, permissionMode, effort, additionalDirs, shareTealKitMcp });
+          await cfg.update('claudeAutoContinueBackgroundTasks', autoContinueBackgroundTasks, vscode.ConfigurationTarget.Global);
+          this._agent.updateClaudeConfig({ cliPath, permissionMode, effort, additionalDirs, shareTealKitMcp, autoContinueBackgroundTasks });
           const state = await this._agent.getEngineStatePayload();
           this._view?.webview.postMessage({ type: 'engine_state', ...state });
           this._view?.webview.postMessage({ type: 'claude_settings_saved', ...state });
@@ -936,6 +938,28 @@ export class TealKitChatViewProvider implements vscode.WebviewViewProvider {
         this._view?.webview.postMessage({
           type: 'memory_archives_data',
           archives,
+        });
+      }
+
+      // Host notification when a Claude background agent/command finishes
+      if (event.event === 'background_task_done') {
+        const status = String(event.status || 'completed');
+        const label = String(event.summary || event.description || event.taskId || 'Background task').slice(0, 140);
+        const msg = `Claude background task ${status}: ${label}`;
+        const autoCont = this._agent.getClaudeConfig().autoContinueBackgroundTasks !== false;
+        const buttons = autoCont ? ['Focus TealKit'] : ['Focus TealKit', 'Continue'];
+        const showFn = status === 'failed' || status === 'stopped'
+          ? vscode.window.showWarningMessage
+          : vscode.window.showInformationMessage;
+        void showFn(msg, ...buttons).then((choice) => {
+          if (choice === 'Focus TealKit' || choice === 'Continue') {
+            void vscode.commands.executeCommand('tealkit.chatView.focus');
+          }
+          if (choice === 'Continue') {
+            this._agent.sendPrompt(
+              `Background task ${event.taskId || ''} finished (${status}). Please review the results and continue.`
+            );
+          }
         });
       }
 
@@ -1716,6 +1740,9 @@ export class TealKitChatViewProvider implements vscode.WebviewViewProvider {
         </div>
       </div>
 
+      <!-- Active Background Tasks Indicator (Claude Code subagents / background shells) -->
+      <div id="bg-tasks-bar" class="bg-tasks-bar hidden"></div>
+
       <!-- Active Sub-Agent / Tool Indicator -->
       <div id="activity-indicator" class="activity-bar hidden">
         <div class="spinner"></div>
@@ -2010,6 +2037,13 @@ export class TealKitChatViewProvider implements vscode.WebviewViewProvider {
               <span>Use TealKit MCP Servers (<code>mcp.yaml</code>) in Claude Code (<code>--mcp-config</code>)</span>
             </label>
             <div class="field-hint" style="margin-left: 22px;">Forwards enabled MCP servers from TealKit's <code>mcp.yaml</code> (with <code>.env</code> variable expansion) to Claude Code alongside Claude's own MCP config.</div>
+          </div>
+          <div class="form-group-checkbox" style="margin-top: 6px;">
+            <label>
+              <input type="checkbox" id="claude-cfg-auto-continue-bg" checked />
+              <span>Auto-continue when background tasks finish while idle</span>
+            </label>
+            <div class="field-hint" style="margin-left: 22px;">Automatically notifies and resumes Claude Code if all background shells/agents finish while the chat is idle.</div>
           </div>
           <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px;">
             <button type="button" id="btn-claude-compact" class="mini-btn" title="Compact current Claude conversation to free context &amp; save quota">🗜 /compact Context</button>

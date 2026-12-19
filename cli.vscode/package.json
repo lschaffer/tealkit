@@ -2,7 +2,7 @@
   "name": "tealkit-vscode",
   "displayName": "TealKit Coder",
   "description": "Dual-engine autonomous AI Coding Agent for VS Code — switch seamlessly between TealKit CLI (BYOK, EU sovereign & local LLMs, MCP, Skills, RAG) and your local Claude Code CLI.",
-  "version": "0.1.34",
+  "version": "0.1.35",
   "publisher": "tealkit",
   "license": "MIT",
   "icon": "media/icon.png",
@@ -196,6 +196,11 @@
           "type": "boolean",
           "default": false,
           "description": "Forward enabled MCP servers from TealKit's mcp.yaml to Claude Code CLI via --mcp-config."
+        },
+        "tealkit.claudeAutoContinueBackgroundTasks": {
+          "type": "boolean",
+          "default": true,
+          "description": "Automatically prompt Claude Code to continue when all background tasks/agents finish while the session is idle."
         }
       }
     },

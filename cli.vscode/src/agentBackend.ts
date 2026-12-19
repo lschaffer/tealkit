@@ -38,6 +38,7 @@ export class AgentBackendManager extends EventEmitter {
         effort: cfg.get<string>('claudeEffort') || '',
         additionalDirs: cfg.get<string[]>('claudeAdditionalDirs') || [],
         shareTealKitMcp: !!cfg.get<boolean>('claudeShareMcpServers', false),
+        autoContinueBackgroundTasks: cfg.get<boolean>('claudeAutoContinueBackgroundTasks', true) !== false,
       },
       (line) => outputChannel.appendLine(line)
     );

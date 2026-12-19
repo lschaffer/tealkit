@@ -72,6 +72,18 @@ export function activate(context: vscode.ExtensionContext): void {
     if (e.event === 'error' && e.code === 'ENOENT') {
       statusBarItem.text = '$(error) TealKit: CLI Not Found';
       statusBarItem.tooltip = 'Click to configure or install TealKit CLI';
+    } else if (e.event === 'background_task_started' || e.event === 'background_task_progress') {
+      const count = Array.isArray(e.activeTasks) ? e.activeTasks.length : 1;
+      statusBarItem.text = `$(sync~spin) Claude: ${count} bg task${count === 1 ? '' : 's'}`;
+      statusBarItem.tooltip = e.description ? `Running in background: ${e.description}` : 'Claude Code background task running';
+    } else if (e.event === 'background_task_done') {
+      const rem = typeof e.remainingCount === 'number' ? e.remainingCount : 0;
+      if (rem > 0) {
+        statusBarItem.text = `$(sync~spin) Claude: ${rem} bg task${rem === 1 ? '' : 's'}`;
+      } else {
+        statusBarItem.text = `$(hubot) Claude: Ready`;
+        statusBarItem.tooltip = 'Click to open TealKit Coder AI Assistant';
+      }
     }
   });
 
@@ -85,7 +97,8 @@ export function activate(context: vscode.ExtensionContext): void {
         ev.affectsConfiguration('tealkit.claudePermissionMode') ||
         ev.affectsConfiguration('tealkit.claudeEffort') ||
         ev.affectsConfiguration('tealkit.claudeAdditionalDirs') ||
-        ev.affectsConfiguration('tealkit.claudeShareMcpServers')
+        ev.affectsConfiguration('tealkit.claudeShareMcpServers') ||
+        ev.affectsConfiguration('tealkit.claudeAutoContinueBackgroundTasks')
       ) {
         const cfg = vscode.workspace.getConfiguration('tealkit');
         agentProcess?.updateClaudeConfig({
@@ -94,6 +107,7 @@ export function activate(context: vscode.ExtensionContext): void {
           effort: cfg.get<string>('claudeEffort') || '',
           additionalDirs: cfg.get<string[]>('claudeAdditionalDirs') || [],
           shareTealKitMcp: !!cfg.get<boolean>('claudeShareMcpServers', false),
+          autoContinueBackgroundTasks: cfg.get<boolean>('claudeAutoContinueBackgroundTasks', true) !== false,
         });
       }
     })

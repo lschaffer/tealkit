@@ -97,7 +97,8 @@ namespace TealKit.VisualStudio.Services
                     Effort = obj.Value<string>("claudeEffort") ?? string.Empty,
                     Model = obj.Value<string>("claudeModel") ?? string.Empty,
                     AdditionalDirs = addDirs,
-                    ShareTealKitMcp = obj.Value<bool?>("claudeShareMcpServers") ?? false
+                    ShareTealKitMcp = obj.Value<bool?>("claudeShareMcpServers") ?? false,
+                    AutoContinueBackgroundTasks = obj.Value<bool?>("claudeAutoContinueBackgroundTasks") ?? true
                 }, restartIfRunning: false);
             }
             catch { }
@@ -117,7 +118,8 @@ namespace TealKit.VisualStudio.Services
                     ["claudeEffort"] = _claude.Settings.Effort ?? string.Empty,
                     ["claudeModel"] = _claude.Settings.Model ?? string.Empty,
                     ["claudeAdditionalDirs"] = new JArray(_claude.Settings.AdditionalDirs ?? new List<string>()),
-                    ["claudeShareMcpServers"] = _claude.Settings.ShareTealKitMcp
+                    ["claudeShareMcpServers"] = _claude.Settings.ShareTealKitMcp,
+                    ["claudeAutoContinueBackgroundTasks"] = _claude.Settings.AutoContinueBackgroundTasks
                 };
                 File.WriteAllText(StateFilePath, obj.ToString(Formatting.Indented));
             }
@@ -212,7 +214,7 @@ namespace TealKit.VisualStudio.Services
             return state;
         }
 
-        public async Task<JObject> SaveClaudeSettingsAsync(string cliPath, string permissionMode, string effort, List<string>? additionalDirs = null, bool? shareTealKitMcp = null)
+        public async Task<JObject> SaveClaudeSettingsAsync(string cliPath, string permissionMode, string effort, List<string>? additionalDirs = null, bool? shareTealKitMcp = null, bool? autoContinueBackgroundTasks = null)
         {
             _claude.UpdateSettings(new ClaudeBackendSettings
             {
@@ -221,7 +223,8 @@ namespace TealKit.VisualStudio.Services
                 Effort = effort,
                 Model = _claude.Settings.Model,
                 AdditionalDirs = additionalDirs ?? _claude.Settings.AdditionalDirs,
-                ShareTealKitMcp = shareTealKitMcp ?? _claude.Settings.ShareTealKitMcp
+                ShareTealKitMcp = shareTealKitMcp ?? _claude.Settings.ShareTealKitMcp,
+                AutoContinueBackgroundTasks = autoContinueBackgroundTasks ?? _claude.Settings.AutoContinueBackgroundTasks
             }, restartIfRunning: _activeEngine == "claude");
             SavePersistedState();
             return await GetEngineStatePayloadAsync();
