@@ -13,6 +13,8 @@ TealKit is completely free. All features are available to every user with no tri
 
 [**English User Guide**](https://lschaffer.github.io/tealkit/guide/) | [**Deutsches Handbuch**](https://lschaffer.github.io/tealkit/guide/de/) | [**Privacy Policy**](https://lschaffer.github.io/tealkit/)
 
+> **🤖 AI-Assisted Development & Ethics:** In the spirit of transparency, the code in this repository is primarily written with AI coding agents (**Antigravity** and **TealKit Coder** itself). However, the project is architected, directed, tested, reviewed, controlled, and published by a human.
+
 ---
 
 > ### ⚠️ BREAKING CHANGES & MANDATORY DATABASE UPGRADE (v2.4.0+ Bridge Release)
