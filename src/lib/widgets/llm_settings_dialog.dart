@@ -106,7 +106,11 @@ class _LlmSettingsDialogState extends State<LlmSettingsDialog>
   final TextEditingController _repeatPenaltyCtrl = TextEditingController();
   final TextEditingController _seedCtrl = TextEditingController();
   final TextEditingController _timeoutSecondsCtrl = TextEditingController(text: '180');
+  final TextEditingController _claudeCliPathCtrl = TextEditingController();
+  final TextEditingController _claudeAdditionalDirsCtrl = TextEditingController();
   String? _reasoningEffort;
+  String _claudePermissionMode = 'default';
+  bool _shareTealKitMcp = false;
   bool _isSlm = false;
   bool _isMultiModal = true;
   bool _thinking = false;
@@ -185,6 +189,8 @@ class _LlmSettingsDialogState extends State<LlmSettingsDialog>
     _repeatPenaltyCtrl.dispose();
     _seedCtrl.dispose();
     _timeoutSecondsCtrl.dispose();
+    _claudeCliPathCtrl.dispose();
+    _claudeAdditionalDirsCtrl.dispose();
     super.dispose();
   }
 
@@ -206,6 +212,10 @@ class _LlmSettingsDialogState extends State<LlmSettingsDialog>
       _seedCtrl.text = profile.seed?.toString() ?? '';
       _timeoutSecondsCtrl.text = profile.timeoutSeconds.toString();
       _reasoningEffort = profile.reasoningEffort;
+      _claudeCliPathCtrl.text = profile.claudeCliPath;
+      _claudeAdditionalDirsCtrl.text = profile.claudeAdditionalDirs.join('\n');
+      _claudePermissionMode = profile.claudePermissionMode;
+      _shareTealKitMcp = profile.shareTealKitMcp;
       _isSlm = profile.isSlm;
       _isMultiModal = profile.isMultiModal;
       _thinking = profile.thinking;
@@ -234,6 +244,10 @@ class _LlmSettingsDialogState extends State<LlmSettingsDialog>
       _seedCtrl.clear();
       _timeoutSecondsCtrl.text = '180';
       _reasoningEffort = null;
+      _claudeCliPathCtrl.clear();
+      _claudeAdditionalDirsCtrl.clear();
+      _claudePermissionMode = 'default';
+      _shareTealKitMcp = false;
       _isSlm = false;
       _isMultiModal = true;
       _thinking = false;
@@ -321,8 +335,13 @@ class _LlmSettingsDialogState extends State<LlmSettingsDialog>
       name: name,
       provider: _provider,
       model: _modelCtrl.text.trim(),
-      apiKey: _provider == LlmProvider.embedded ? '' : _apiKeyCtrl.text.trim(),
-      baseUrl: _baseUrlCtrl.text.trim(),
+      apiKey: (_provider == LlmProvider.embedded ||
+              _provider == LlmProvider.claudeCode)
+          ? ''
+          : _apiKeyCtrl.text.trim(),
+      baseUrl: _provider == LlmProvider.claudeCode
+          ? ''
+          : _baseUrlCtrl.text.trim(),
       temperature: double.tryParse(_temperatureCtrl.text) ?? 0.2,
       maxTokens: int.tryParse(_maxTokensCtrl.text) ?? 0,
       maxToolOutputSize: int.tryParse(_maxToolOutputSizeCtrl.text) ?? 2560000,
@@ -339,6 +358,14 @@ class _LlmSettingsDialogState extends State<LlmSettingsDialog>
       timeoutSeconds:
           (int.tryParse(_timeoutSecondsCtrl.text.trim()) ?? 180).clamp(10, 7200),
       reasoningEffort: _reasoningEffort,
+      claudeCliPath: _claudeCliPathCtrl.text.trim(),
+      claudePermissionMode: _claudePermissionMode,
+      claudeAdditionalDirs: _claudeAdditionalDirsCtrl.text
+          .split(RegExp(r'\r?\n'))
+          .map((e) => e.trim())
+          .where((e) => e.isNotEmpty)
+          .toList(growable: false),
+      shareTealKitMcp: _shareTealKitMcp,
     );
 
     await widget.service.saveProfile(updated);
@@ -798,6 +825,14 @@ class _LlmSettingsDialogState extends State<LlmSettingsDialog>
           timeoutSecondsController: _timeoutSecondsCtrl,
           reasoningEffort: _reasoningEffort,
           onReasoningEffortChanged: (v) => setState(() => _reasoningEffort = v),
+          claudeCliPathController: _claudeCliPathCtrl,
+          claudeAdditionalDirsController: _claudeAdditionalDirsCtrl,
+          claudePermissionMode: _claudePermissionMode,
+          onClaudePermissionModeChanged: (v) =>
+              setState(() => _claudePermissionMode = v),
+          shareTealKitMcp: _shareTealKitMcp,
+          onShareTealKitMcpChanged: (v) =>
+              setState(() => _shareTealKitMcp = v),
           isSlm: _isSlm,
           isMultiModal: _isMultiModal,
           thinking: _thinking,
@@ -1312,6 +1347,8 @@ class _LlmSettingsDialogState extends State<LlmSettingsDialog>
         return Icons.api;
       case LlmProvider.embedded:
         return Icons.memory;
+      case LlmProvider.claudeCode:
+        return Icons.auto_awesome_mosaic_outlined;
     }
   }
 

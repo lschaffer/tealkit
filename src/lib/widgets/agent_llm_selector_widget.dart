@@ -23,6 +23,7 @@ class AgentLlmSelectorWidget extends StatelessWidget {
   final ValueChanged<String> onProviderSelected;
   final Widget? editablePanel;
   final bool showEmbeddedOption;
+  final bool showClaudeCodeOption;
   final VoidCallback? onManageProfiles;
 
   const AgentLlmSelectorWidget({
@@ -34,6 +35,7 @@ class AgentLlmSelectorWidget extends StatelessWidget {
     required this.onProviderSelected,
     this.editablePanel,
     this.showEmbeddedOption = true,
+    this.showClaudeCodeOption = true,
     this.onManageProfiles,
   });
 
@@ -41,6 +43,7 @@ class AgentLlmSelectorWidget extends StatelessWidget {
     LlmProvider.gemini,
     LlmProvider.openai,
     LlmProvider.claude,
+    LlmProvider.claudeCode,
     LlmProvider.mistral,
     LlmProvider.ollama,
     LlmProvider.openaiCompatible,
@@ -55,15 +58,24 @@ class AgentLlmSelectorWidget extends StatelessWidget {
 
     final effectiveShowEmbedded =
         showEmbeddedOption && BuildFlavor.supportsEmbeddedLlm;
-    final profiles = effectiveShowEmbedded
-        ? llmSettings.profiles
-        : llmSettings.profiles
-              .where((p) => p.provider != LlmProvider.embedded)
-              .toList();
+    final effectiveShowClaudeCode =
+        showClaudeCodeOption && LlmProvider.isClaudeCodeSupported;
+    final profiles = llmSettings.profiles.where((p) {
+      if (!effectiveShowEmbedded && p.provider == LlmProvider.embedded) {
+        return false;
+      }
+      if (!effectiveShowClaudeCode && p.provider == LlmProvider.claudeCode) {
+        return false;
+      }
+      return true;
+    }).toList();
     final defaultProfile =
         (llmSettings.selectedProfile != null &&
             (effectiveShowEmbedded ||
-                llmSettings.selectedProfile!.provider != LlmProvider.embedded))
+                llmSettings.selectedProfile!.provider != LlmProvider.embedded) &&
+            (effectiveShowClaudeCode ||
+                llmSettings.selectedProfile!.provider !=
+                    LlmProvider.claudeCode))
         ? llmSettings.selectedProfile
         : (profiles.isNotEmpty ? profiles.first : null);
 
@@ -87,6 +99,7 @@ class AgentLlmSelectorWidget extends StatelessWidget {
 
     final providersToDisplay = supportedProviders.where((p) {
       if (!effectiveShowEmbedded && p == LlmProvider.embedded) return false;
+      if (!effectiveShowClaudeCode && p == LlmProvider.claudeCode) return false;
       return true;
     }).toList();
 

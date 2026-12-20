@@ -1546,6 +1546,8 @@ class _VisualBuilderScreenState extends ConsumerState<VisualBuilderScreen> {
         displayProvider = 'OpenAI-Compatible';
       case LlmProvider.embedded:
         displayProvider = 'Embedded';
+      case LlmProvider.claudeCode:
+        displayProvider = 'Claude Code';
       default:
         displayProvider = provider.toUpperCase();
     }

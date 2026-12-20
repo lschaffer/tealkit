@@ -23,7 +23,12 @@ enum LlmProvider {
   mistral,
   ollama,
   openaiCompatible,
-  embedded;
+  embedded,
+  claudeCode;
+
+  /// Claude Code CLI is a local desktop subprocess engine — hidden on Web, Android, and iOS.
+  static bool get isClaudeCodeSupported =>
+      !kIsWeb && (Platform.isWindows || Platform.isMacOS || Platform.isLinux);
 
   String get label {
     switch (this) {
@@ -43,6 +48,8 @@ enum LlmProvider {
         return 'OpenAI-compatible';
       case LlmProvider.embedded:
         return 'Embedded (on-device)';
+      case LlmProvider.claudeCode:
+        return 'Claude Code (Local CLI)';
     }
   }
 
@@ -65,6 +72,8 @@ enum LlmProvider {
         return 'openai_compatible';
       case LlmProvider.embedded:
         return 'embedded';
+      case LlmProvider.claudeCode:
+        return 'claude_code';
     }
   }
 
@@ -117,6 +126,7 @@ const Map<LlmProvider, List<String>> defaultModels = {
   LlmProvider.ollama: [],
   LlmProvider.openaiCompatible: [],
   LlmProvider.embedded: [],
+  LlmProvider.claudeCode: ['default', 'opus', 'sonnet', 'haiku'],
 };
 
 class ModelTokenPrice {

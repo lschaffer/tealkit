@@ -135,6 +135,61 @@ class _GitDiffPanelState extends State<GitDiffPanel> {
     final files = gitService.changedFiles;
     final selected = gitService.selectedFile;
 
+    if (!gitService.isGitRepo) {
+      return Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (gitService.isLoading)
+                const SizedBox(
+                  width: 28,
+                  height: 28,
+                  child: CircularProgressIndicator(strokeWidth: 2.5),
+                )
+              else
+                Icon(
+                  Icons.difference_outlined,
+                  size: 40,
+                  color: theme.colorScheme.onSurfaceVariant.withAlpha(140),
+                ),
+              const SizedBox(height: 12),
+              Text(
+                gitService.isLoading
+                    ? 'Checking Git repository...'
+                    : 'No Git repository detected',
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 14,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                gitService.isLoading
+                    ? 'Inspecting workspace Git status...'
+                    : (gitService.errorMessage ??
+                          'Select a project folder containing a .git repository in the workspace bar to inspect diffs.'),
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              if (!gitService.isLoading) ...[
+                const SizedBox(height: 14),
+                OutlinedButton.icon(
+                  onPressed: () => gitService.refresh(force: true),
+                  icon: const Icon(Icons.refresh_rounded, size: 16),
+                  label: const Text('Refresh Git Status'),
+                ),
+              ],
+            ],
+          ),
+        ),
+      );
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -236,8 +291,8 @@ class _GitDiffPanelState extends State<GitDiffPanel> {
         Expanded(
           child: (files.isEmpty && gitService.currentDiff == null)
               ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(20),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [

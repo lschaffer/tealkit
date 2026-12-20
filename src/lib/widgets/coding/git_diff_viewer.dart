@@ -145,7 +145,7 @@ class _GitDiffViewerState extends State<GitDiffViewer> {
 
     if (data == null) {
       return Center(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
           child: Text(
             'Select a changed file to inspect source & Git diff.',
@@ -497,7 +497,7 @@ class _GitDiffViewerState extends State<GitDiffViewer> {
 
     if (data.errorMessage != null) {
       return Center(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
           child: Text(
             data.errorMessage!,
@@ -542,8 +542,8 @@ class _GitDiffViewerState extends State<GitDiffViewer> {
     String subtitle,
   ) {
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -551,6 +551,7 @@ class _GitDiffViewerState extends State<GitDiffViewer> {
             const SizedBox(height: 10),
             Text(
               title,
+              textAlign: TextAlign.center,
               style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
             ),
             const SizedBox(height: 4),

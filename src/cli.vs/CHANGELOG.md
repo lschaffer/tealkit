@@ -2,6 +2,11 @@
 
 All notable changes to the Visual Studio 2022 & 2026 extension will be documented in this file.
 
+## 0.1.16
+
+- **Bundled `tealkit_cli` `1.4.29` (`dart_mcp_core: ^1.5.31`)**:
+  - Refreshed the bundled native `tealkit.exe` engine to `1.4.29` with deterministic tool/schema ordering for Hypura / `llama.cpp` Disk KV prefix caching, SSE keep-alive cold-prefill timeout resilience, and live `[Hypura]` prefill progress streaming.
+
 ## 0.1.15
 
 - **Claude Code Background Task Detection, Live Status Bar & Visual Studio Notifications**:

@@ -32,6 +32,7 @@ import '../services/tealkit_database_storage_delegate.dart';
 import '../services/tealkit_tools_builder.dart';
 import '../widgets/coding/coding_right_side_panel.dart';
 import '../widgets/coding/git_diff_dialog.dart';
+import '../widgets/coding/git_diff_panel.dart';
 import '../widgets/coding/tealkit_memory_archive_dialog.dart';
 import '../widgets/tealkit_assistant_settings_dialog.dart';
 import 'skills_list_screen.dart';
@@ -99,6 +100,7 @@ class _PlaygroundScreenState extends ConsumerState<PlaygroundScreen> {
 
   bool _showCodingSidePanel = true;
   int _rightPanelTabIndex = 0; // 0 = Git Diff (left), 1 = Agent Inspector (right)
+  int _mobileCodingTabIndex = 0; // 0 = Chat, 1 = Git Diff (mobile / compact Coding Mode)
   double _rightPanelWidth = 420.0;
 
   bool get _isDesktopPlatform =>
@@ -121,7 +123,15 @@ class _PlaygroundScreenState extends ConsumerState<PlaygroundScreen> {
     super.initState();
     SessionService.instance.resetActiveSession();
     _storageDelegate = TealKitDatabaseStorageDelegate();
-    _gitService = GitService(workspaceDirProvider: () => _workspaceDirectory);
+    _gitService = GitService(
+      workspaceDirProvider: () => _workspaceDirectory,
+      serverClientProvider: () {
+        final sm = ref.read(serverModeProvider).value;
+        return (sm?.isRemote ?? false)
+            ? ref.read(serverApiClientProvider)
+            : null;
+      },
+    );
     _refreshTools();
 
     final initialLlm = _storageDelegate.getTealKitLlmConfig();
@@ -295,6 +305,7 @@ class _PlaygroundScreenState extends ConsumerState<PlaygroundScreen> {
     CodingSettingsService.instance.applyToController(_controller);
     if (_isCodingMode) {
       _applyCodingSubMode(_codingSubMode);
+      unawaited(_gitService.refresh(force: true));
     }
   }
 
@@ -597,9 +608,7 @@ class _PlaygroundScreenState extends ConsumerState<PlaygroundScreen> {
     final keepCount = res.messageCountBeforeTurn.clamp(0, _controller.messages.length);
     final trimmed = _controller.messages.take(keepCount).toList();
     _controller.loadMessages(trimmed, clearExisting: true);
-    if (_isDesktopPlatform && !_isRemoteMobileCoding) {
-      unawaited(_gitService.refresh());
-    }
+    unawaited(_gitService.refresh());
     if (mounted) {
       setState(() {});
       ScaffoldMessenger.of(context).showSnackBar(
@@ -667,6 +676,7 @@ class _PlaygroundScreenState extends ConsumerState<PlaygroundScreen> {
         });
         if (_isCodingMode) {
           _applyCodingSubMode(_codingSubMode);
+          unawaited(_gitService.refresh(force: true));
         }
       }
     } catch (_) {
@@ -824,6 +834,7 @@ class _PlaygroundScreenState extends ConsumerState<PlaygroundScreen> {
         _refreshTools();
       });
       _applyCodingSubMode(_codingSubMode);
+      unawaited(_gitService.refresh(force: true));
     }
   }
 
@@ -899,7 +910,7 @@ class _PlaygroundScreenState extends ConsumerState<PlaygroundScreen> {
           ),
         );
       }
-      if (_isCodingMode && _isDesktopPlatform && !_isRemoteMobileCoding) {
+      if (_isCodingMode) {
         _gitService.scheduleRefresh();
       }
     }
@@ -1200,6 +1211,7 @@ class _PlaygroundScreenState extends ConsumerState<PlaygroundScreen> {
     _controller.toggleToolEnabled('fetch_web', false);
     setState(() {
       _isCodingMode = false;
+      _mobileCodingTabIndex = 0;
     });
     unawaited(_persistCodingWorkspaceState());
     unawaited(_reloadProjectEpisodicMemory());
@@ -1315,9 +1327,7 @@ class _PlaygroundScreenState extends ConsumerState<PlaygroundScreen> {
     });
     unawaited(_persistCodingWorkspaceState());
     unawaited(_reloadProjectEpisodicMemory());
-    if (_isDesktopPlatform && !_isRemoteMobileCoding) {
-      unawaited(_gitService.refresh());
-    }
+    unawaited(_gitService.refresh());
     if (showSnackbar && mounted) {
       final l = L.of(context);
       ScaffoldMessenger.of(context).showSnackBar(
@@ -3332,8 +3342,154 @@ class _PlaygroundScreenState extends ConsumerState<PlaygroundScreen> {
       ),
     );
 
-    final useCodingSidePanel =
-        _isCodingMode && isDesktop && !isRemoteServerMode;
+    final useCodingSidePanel = _isCodingMode && isDesktop;
+    final useMobileGitTab = _isCodingMode && !useCodingSidePanel;
+
+    PreferredSizeWidget? buildMobileCodingTabBar() {
+      if (!useMobileGitTab) return null;
+      return PreferredSize(
+        preferredSize: const Size.fromHeight(40),
+        child: ListenableBuilder(
+          listenable: _gitService,
+          builder: (context, _) {
+            final changedCount = _gitService.changedFileCount;
+            final branch = _gitService.branchName;
+            return Container(
+              height: 40,
+              decoration: BoxDecoration(
+                color: AppTheme.surfaceDark,
+                border: Border(
+                  top: BorderSide(
+                    color: Colors.white.withValues(alpha: 0.06),
+                  ),
+                  bottom: BorderSide(
+                    color: Colors.white.withValues(alpha: 0.08),
+                  ),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: InkWell(
+                      onTap: () => setState(() => _mobileCodingTabIndex = 0),
+                      child: Container(
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          border: Border(
+                            bottom: BorderSide(
+                              color: _mobileCodingTabIndex == 0
+                                  ? AppTheme.accent
+                                  : Colors.transparent,
+                              width: 2.5,
+                            ),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.chat_bubble_outline_rounded,
+                              size: 15,
+                              color: _mobileCodingTabIndex == 0
+                                  ? AppTheme.accent
+                                  : Colors.white70,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              'Chat',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: _mobileCodingTabIndex == 0
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                                color: _mobileCodingTabIndex == 0
+                                    ? Colors.white
+                                    : Colors.white70,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: InkWell(
+                      onTap: () {
+                        setState(() => _mobileCodingTabIndex = 1);
+                        unawaited(_gitService.refresh());
+                      },
+                      child: Container(
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          border: Border(
+                            bottom: BorderSide(
+                              color: _mobileCodingTabIndex == 1
+                                  ? const Color(0xFFFB923C)
+                                  : Colors.transparent,
+                              width: 2.5,
+                            ),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.difference_outlined,
+                              size: 15,
+                              color: _mobileCodingTabIndex == 1
+                                  ? const Color(0xFFFB923C)
+                                  : Colors.white70,
+                            ),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                branch.isNotEmpty ? 'Git ($branch)' : 'Git',
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: _mobileCodingTabIndex == 1
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                  color: _mobileCodingTabIndex == 1
+                                      ? const Color(0xFFFB923C)
+                                      : Colors.white70,
+                                ),
+                              ),
+                            ),
+                            if (changedCount > 0) ...[
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 1,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFFB923C)
+                                      .withValues(alpha: 0.22),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Text(
+                                  '$changedCount',
+                                  style: const TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.bold,
+                                    color: Color(0xFFFB923C),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      );
+    }
 
     final mcpPlayground = McpPlayground(
         controller: _controller,
@@ -3395,6 +3551,7 @@ class _PlaygroundScreenState extends ConsumerState<PlaygroundScreen> {
           final isCompactHeader = width < 600;
           return AppBar(
             titleSpacing: isCompactHeader ? 4 : null,
+            bottom: buildMobileCodingTabBar(),
             // Reconnected leading hamburger button to toggle TealKit's sidebar
             leading: Builder(
               builder: (navCtx) {
@@ -3575,7 +3732,66 @@ class _PlaygroundScreenState extends ConsumerState<PlaygroundScreen> {
       );
 
     if (!useCodingSidePanel) {
-      return Theme(data: tealKitTheme, child: mcpPlayground);
+      if (!useMobileGitTab) {
+        return Theme(data: tealKitTheme, child: mcpPlayground);
+      }
+      return Theme(
+        data: tealKitTheme,
+        child: IndexedStack(
+          index: _mobileCodingTabIndex == 1 ? 1 : 0,
+          children: [
+            mcpPlayground,
+            Scaffold(
+              appBar: AppBar(
+                titleSpacing: 4,
+                leading: Consumer(
+                  builder: (context, ref, _) {
+                    final isOpen = ref.watch(sidebarOpenProvider);
+                    return IconButton(
+                      icon: const Icon(Icons.menu),
+                      tooltip: L.of(context).toggleTealKitMenu,
+                      onPressed: () {
+                        ref.read(sidebarOpenProvider.notifier).state = !isOpen;
+                      },
+                    );
+                  },
+                ),
+                title: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      L.of(context).playground,
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(width: 8),
+                    _buildAssistantModeDropdown(
+                      context,
+                      _controller,
+                      canUseCodingMode: canUseCodingMode,
+                      isCompact: true,
+                    ),
+                  ],
+                ),
+                actions: [
+                  IconButton(
+                    icon: const Icon(Icons.refresh_rounded),
+                    tooltip: 'Refresh Git Status',
+                    onPressed: () => unawaited(_gitService.refresh(force: true)),
+                  ),
+                ],
+                bottom: buildMobileCodingTabBar(),
+              ),
+              body: GitDiffPanel(
+                gitService: _gitService,
+                onShowDiffDialog: () => GitDiffDialog.show(
+                  context,
+                  gitService: _gitService,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
     }
 
     return Theme(

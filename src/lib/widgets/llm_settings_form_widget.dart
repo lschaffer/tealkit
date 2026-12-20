@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_ui_mcp_core/flutter_ui_mcp_core.dart'
+    show ClaudeCodeConfigPanel, PlaygroundController;
 import 'package:http/http.dart' as http;
 import '../l10n/app_localizations.dart';
 import '../config/app_theme.dart';
@@ -29,6 +31,13 @@ class LlmSettingsFormWidget extends StatefulWidget {
   final TextEditingController? timeoutSecondsController;
   final String? reasoningEffort;
   final ValueChanged<String?>? onReasoningEffortChanged;
+  final TextEditingController? claudeCliPathController;
+  final TextEditingController? claudeAdditionalDirsController;
+  final String claudePermissionMode;
+  final ValueChanged<String>? onClaudePermissionModeChanged;
+  final bool shareTealKitMcp;
+  final ValueChanged<bool>? onShareTealKitMcpChanged;
+  final PlaygroundController? playgroundController;
 
   final bool isSlm;
   final bool isMultiModal;
@@ -58,6 +67,7 @@ class LlmSettingsFormWidget extends StatefulWidget {
   final bool showLlm2Option;
   final bool showNoneOption;
   final bool showEmbeddedOption;
+  final bool showClaudeCodeOption;
 
   const LlmSettingsFormWidget({
     super.key,
@@ -77,6 +87,13 @@ class LlmSettingsFormWidget extends StatefulWidget {
     this.timeoutSecondsController,
     this.reasoningEffort,
     this.onReasoningEffortChanged,
+    this.claudeCliPathController,
+    this.claudeAdditionalDirsController,
+    this.claudePermissionMode = 'default',
+    this.onClaudePermissionModeChanged,
+    this.shareTealKitMcp = false,
+    this.onShareTealKitMcpChanged,
+    this.playgroundController,
     required this.isSlm,
     required this.isMultiModal,
     required this.thinking,
@@ -99,6 +116,7 @@ class LlmSettingsFormWidget extends StatefulWidget {
     this.onAiDataSharingConsentChanged,
     this.showLlm2Option = false,
     this.showEmbeddedOption = true,
+    this.showClaudeCodeOption = true,
     this.showNoneOption = true,
   });
 
@@ -112,6 +130,57 @@ class _LlmSettingsFormWidgetState extends State<LlmSettingsFormWidget> {
   bool _obscureKey = true;
   bool _showAdvanced = false;
   List<String> _fetchedModels = [];
+  late final TextEditingController _claudeEffortCtrl = TextEditingController(
+    text: widget.reasoningEffort ?? '',
+  );
+  TextEditingController? _localClaudeCliPathCtrl;
+  TextEditingController? _localClaudeAdditionalDirsCtrl;
+  PlaygroundController? _localClaudePlaygroundCtrl;
+
+  TextEditingController get _effectiveClaudeCliPathCtrl =>
+      widget.claudeCliPathController ??
+      (_localClaudeCliPathCtrl ??= TextEditingController());
+  TextEditingController get _effectiveClaudeAdditionalDirsCtrl =>
+      widget.claudeAdditionalDirsController ??
+      (_localClaudeAdditionalDirsCtrl ??= TextEditingController());
+  PlaygroundController get _effectiveClaudePlaygroundCtrl =>
+      widget.playgroundController ??
+      (_localClaudePlaygroundCtrl ??= PlaygroundController());
+
+  @override
+  void initState() {
+    super.initState();
+    _claudeEffortCtrl.addListener(_onClaudeEffortTextChanged);
+  }
+
+  void _onClaudeEffortTextChanged() {
+    final trimmed = _claudeEffortCtrl.text.trim();
+    final nextVal = trimmed.isEmpty ? null : trimmed;
+    if (nextVal != widget.reasoningEffort) {
+      widget.onReasoningEffortChanged?.call(nextVal);
+    }
+  }
+
+  @override
+  void didUpdateWidget(LlmSettingsFormWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.reasoningEffort != oldWidget.reasoningEffort) {
+      final expected = widget.reasoningEffort ?? '';
+      if (_claudeEffortCtrl.text != expected) {
+        _claudeEffortCtrl.text = expected;
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _claudeEffortCtrl.removeListener(_onClaudeEffortTextChanged);
+    _claudeEffortCtrl.dispose();
+    _localClaudeCliPathCtrl?.dispose();
+    _localClaudeAdditionalDirsCtrl?.dispose();
+    _localClaudePlaygroundCtrl?.dispose();
+    super.dispose();
+  }
 
   LlmProvider get _currentProvider {
     if (widget.providerKey == 'llm2') return LlmProvider.none;
@@ -136,6 +205,8 @@ class _LlmSettingsFormWidgetState extends State<LlmSettingsFormWidget> {
         return Icons.api;
       case LlmProvider.embedded:
         return Icons.memory;
+      case LlmProvider.claudeCode:
+        return Icons.auto_awesome_mosaic_outlined;
     }
   }
 
@@ -542,6 +613,7 @@ class _LlmSettingsFormWidgetState extends State<LlmSettingsFormWidget> {
           }
           break;
         case LlmProvider.embedded:
+        case LlmProvider.claudeCode:
           success = true;
           break;
         case LlmProvider.none:
@@ -585,12 +657,17 @@ class _LlmSettingsFormWidgetState extends State<LlmSettingsFormWidget> {
     final isDark = theme.brightness == Brightness.dark;
     final provider = _currentProvider;
     final isEmbedded = provider == LlmProvider.embedded;
+    final isClaudeCode = provider == LlmProvider.claudeCode;
 
     final requiresBaseUrl =
-        provider != LlmProvider.none && provider != LlmProvider.embedded;
+        provider != LlmProvider.none &&
+        provider != LlmProvider.embedded &&
+        provider != LlmProvider.claudeCode;
 
     final hasDedicatedApiKeyField =
-        provider != LlmProvider.none && provider != LlmProvider.embedded;
+        provider != LlmProvider.none &&
+        provider != LlmProvider.embedded &&
+        provider != LlmProvider.claudeCode;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -643,6 +720,8 @@ class _LlmSettingsFormWidgetState extends State<LlmSettingsFormWidget> {
           builder: (context) {
             final effectiveShowEmbedded =
                 widget.showEmbeddedOption && BuildFlavor.supportsEmbeddedLlm;
+            final effectiveShowClaudeCode =
+                widget.showClaudeCodeOption && LlmProvider.isClaudeCodeSupported;
             final rawInitial = widget.providerKey.isNotEmpty
                 ? widget.providerKey
                 : (widget.showNoneOption ? '' : null);
@@ -650,7 +729,9 @@ class _LlmSettingsFormWidgetState extends State<LlmSettingsFormWidget> {
                 .trim()
                 .toLowerCase();
             String? resolvedInitial =
-                (!effectiveShowEmbedded && rawInitial == 'embedded')
+                ((!effectiveShowEmbedded && rawInitial == 'embedded') ||
+                        (!effectiveShowClaudeCode &&
+                            rawInitial == 'claude_code'))
                 ? (widget.showNoneOption ? '' : 'hetzner')
                 : rawInitial;
             if (resolvedInitial == 'openai_compatible') {
@@ -724,6 +805,11 @@ class _LlmSettingsFormWidgetState extends State<LlmSettingsFormWidget> {
                   value: 'claude',
                   child: Text('Anthropic Claude'),
                 ),
+                if (effectiveShowClaudeCode)
+                  const DropdownMenuItem(
+                    value: 'claude_code',
+                    child: Text('Claude Code (Local CLI)'),
+                  ),
                 const DropdownMenuItem(
                   value: 'ollama',
                   child: Text('Ollama (local)'),
@@ -793,6 +879,16 @@ class _LlmSettingsFormWidgetState extends State<LlmSettingsFormWidget> {
                   return;
                 }
 
+                if (newProvider == LlmProvider.claudeCode) {
+                  widget.apiKeyController.clear();
+                  widget.baseUrlController.clear();
+                  if (widget.modelController.text.trim().isEmpty) {
+                    widget.modelController.text = 'default';
+                  }
+                  widget.onModelChanged?.call(widget.modelController.text);
+                  return;
+                }
+
                 if (newProvider == LlmProvider.none) {
                   widget.modelController.clear();
                   widget.apiKeyController.clear();
@@ -853,7 +949,20 @@ class _LlmSettingsFormWidgetState extends State<LlmSettingsFormWidget> {
           ),
         ],
 
-        if (provider != LlmProvider.none) ...[
+        if (provider != LlmProvider.none && isClaudeCode) ...[
+          const SizedBox(height: 16),
+          ClaudeCodeConfigPanel(
+            modelCtrl: widget.modelController,
+            reasoningEffortCtrl: _claudeEffortCtrl,
+            claudeCliPathCtrl: _effectiveClaudeCliPathCtrl,
+            claudeAdditionalDirsCtrl: _effectiveClaudeAdditionalDirsCtrl,
+            claudePermissionMode: widget.claudePermissionMode,
+            onClaudePermissionModeChanged: widget.onClaudePermissionModeChanged,
+            shareTealKitMcp: widget.shareTealKitMcp,
+            onShareTealKitMcpChanged: widget.onShareTealKitMcpChanged,
+            controller: _effectiveClaudePlaygroundCtrl,
+          ),
+        ] else if (provider != LlmProvider.none) ...[
           const SizedBox(height: 16),
 
           // ── Model picker or name field ─────────────────────────────
@@ -1280,6 +1389,7 @@ class _LlmSettingsFormWidgetState extends State<LlmSettingsFormWidget> {
       case LlmProvider.ollama:
       case LlmProvider.openaiCompatible:
       case LlmProvider.embedded:
+      case LlmProvider.claudeCode:
       case LlmProvider.none:
         return '';
     }

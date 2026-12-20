@@ -26,6 +26,10 @@ class NamedLlmProfile {
   final int? seed;
   final int timeoutSeconds;
   final String? reasoningEffort;
+  final String claudeCliPath;
+  final String claudePermissionMode;
+  final List<String> claudeAdditionalDirs;
+  final bool shareTealKitMcp;
 
   const NamedLlmProfile({
     required this.id,
@@ -49,9 +53,15 @@ class NamedLlmProfile {
     this.seed,
     this.timeoutSeconds = 180,
     this.reasoningEffort,
+    this.claudeCliPath = '',
+    this.claudePermissionMode = 'default',
+    this.claudeAdditionalDirs = const [],
+    this.shareTealKitMcp = false,
   });
 
-  bool get isConfigured => provider != LlmProvider.none && model.trim().isNotEmpty;
+  bool get isConfigured =>
+      provider == LlmProvider.claudeCode ||
+      (provider != LlmProvider.none && model.trim().isNotEmpty);
 
   NamedLlmProfile copyWith({
     String? id,
@@ -76,6 +86,10 @@ class NamedLlmProfile {
     int? timeoutSeconds,
     String? reasoningEffort,
     bool clearReasoningEffort = false,
+    String? claudeCliPath,
+    String? claudePermissionMode,
+    List<String>? claudeAdditionalDirs,
+    bool? shareTealKitMcp,
   }) {
     return NamedLlmProfile(
       id: id ?? this.id,
@@ -101,6 +115,10 @@ class NamedLlmProfile {
       reasoningEffort: clearReasoningEffort
           ? null
           : (reasoningEffort ?? this.reasoningEffort),
+      claudeCliPath: claudeCliPath ?? this.claudeCliPath,
+      claudePermissionMode: claudePermissionMode ?? this.claudePermissionMode,
+      claudeAdditionalDirs: claudeAdditionalDirs ?? this.claudeAdditionalDirs,
+      shareTealKitMcp: shareTealKitMcp ?? this.shareTealKitMcp,
     );
   }
 
@@ -135,6 +153,12 @@ class NamedLlmProfile {
     'timeout_seconds': timeoutSeconds,
     if (reasoningEffort != null && reasoningEffort!.trim().isNotEmpty)
       'reasoning_effort': reasoningEffort!.trim(),
+    if (claudeCliPath.trim().isNotEmpty) 'claude_cli_path': claudeCliPath.trim(),
+    if (claudePermissionMode != 'default')
+      'claude_permission_mode': claudePermissionMode,
+    if (claudeAdditionalDirs.isNotEmpty)
+      'claude_additional_dirs': claudeAdditionalDirs,
+    if (shareTealKitMcp) 'share_tealkit_mcp': true,
   };
 
   factory NamedLlmProfile.fromJson(Map<String, dynamic> json) {
@@ -149,6 +173,13 @@ class NamedLlmProfile {
             ?.trim();
     final rawTimeout =
         (json['timeout_seconds'] ?? json['timeoutSeconds']) as num?;
+    final rawDirs = json['claude_additional_dirs'] ?? json['claudeAdditionalDirs'];
+    final parsedDirs = rawDirs is List
+        ? rawDirs
+            .map((e) => e.toString().trim())
+            .where((e) => e.isNotEmpty)
+            .toList(growable: false)
+        : const <String>[];
 
     return NamedLlmProfile(
       id: id,
@@ -176,6 +207,18 @@ class NamedLlmProfile {
       reasoningEffort: (rawEffort != null && rawEffort.isNotEmpty)
           ? rawEffort
           : null,
+      claudeCliPath:
+          ((json['claude_cli_path'] ?? json['claudeCliPath']) as String?)
+              ?.trim() ??
+          '',
+      claudePermissionMode:
+          ((json['claude_permission_mode'] ?? json['claudePermissionMode'])
+                  as String?)
+              ?.trim() ??
+          'default',
+      claudeAdditionalDirs: parsedDirs,
+      shareTealKitMcp:
+          (json['share_tealkit_mcp'] ?? json['shareTealKitMcp']) == true,
     );
   }
 }

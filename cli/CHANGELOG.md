@@ -2,6 +2,11 @@
 
 All notable changes to the TealKit CLI package will be documented in this file.
 
+## 1.4.29
+
+- **Core Engine Upgrade (`dart_mcp_core: ^1.5.31`)**:
+  - Upgraded to `dart_mcp_core: ^1.5.31`, bringing deterministic tool/schema/skill ordering for Hypura / `llama.cpp` Disk KV prefix caching, SSE keep-alive & cold-prefill stall-timeout resilience, live `[Hypura]` prefill progress streaming, and core Claude Code CLI protocol support.
+
 ## 1.4.28
 
 - **Allowed Workspace Folders & Discovery Scoping (`allowed_folders`, `outside_workspace_access`)**:

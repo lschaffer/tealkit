@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
+import 'package:tealkit_api/tealkit_api.dart' show ServerApiClient;
 
 import '../models/git_diff_models.dart';
 
@@ -27,6 +28,7 @@ class GitService extends ChangeNotifier {
   static const int _maxDiffFileBytes = 1500 * 1024; // 1.5 MB cap
 
   final String Function() workspaceDirProvider;
+  final ServerApiClient? Function()? serverClientProvider;
 
   bool _isGitRepo = false;
   bool _isLoading = false;
@@ -45,7 +47,12 @@ class GitService extends ChangeNotifier {
   Timer? _debounceTimer;
   bool _disposed = false;
 
-  GitService({required this.workspaceDirProvider});
+  GitService({
+    required this.workspaceDirProvider,
+    this.serverClientProvider,
+  });
+
+  bool get isRemoteMode => serverClientProvider?.call() != null;
 
   bool get isGitRepo => _isGitRepo;
   bool get isLoading => _isLoading;
@@ -84,11 +91,73 @@ class GitService extends ChangeNotifier {
     });
   }
 
+  static String _shellQuote(String arg) {
+    if (arg.isEmpty) return "''";
+    if (RegExp(r'^[a-zA-Z0-9_./:@=+-]+$').hasMatch(arg)) {
+      return arg;
+    }
+    return "'${arg.replaceAll("'", "'\\''")}'";
+  }
+
+  static _GitCmdResult _parseRemoteTerminalResponse(Map<String, dynamic> resp) {
+    final raw = (resp['content'] as String?) ?? '';
+    final isError = resp['isError'] == true;
+    var exitCode = isError ? 1 : 0;
+    var body = raw;
+
+    final exitMatch = RegExp(
+      r'(?:^|\r?\n)Exit code:\s*(-?\d+)\s*$',
+    ).firstMatch(body);
+    if (exitMatch != null) {
+      exitCode = int.tryParse(exitMatch.group(1) ?? '') ?? exitCode;
+      body = body.substring(0, exitMatch.start);
+    }
+
+    var stdoutStr = body;
+    var stderrStr = '';
+    final stderrMarker = RegExp(r'(?:^|\r?\n)\[stderr\]\r?\n').firstMatch(body);
+    if (stderrMarker != null) {
+      stdoutStr = body.substring(0, stderrMarker.start);
+      stderrStr = body.substring(stderrMarker.end);
+    } else if (isError && exitMatch == null) {
+      stdoutStr = '';
+      stderrStr = body;
+    }
+
+    return _GitCmdResult(
+      exitCode: exitCode,
+      stdout: stdoutStr,
+      stderr: stderrStr,
+      stdoutBytes: utf8.encode(stdoutStr),
+    );
+  }
+
   Future<_GitCmdResult> _runGit(
     List<String> args, {
     String? workingDirectory,
   }) async {
     final cwd = workingDirectory ?? workspaceDirProvider();
+    final serverClient = serverClientProvider?.call();
+    if (serverClient != null) {
+      try {
+        final cmd =
+            'git -c core.quotepath=false ${args.map(_shellQuote).join(' ')}';
+        final resp = await serverClient.executeServerCodingTool(
+          'terminal_exec',
+          workspace: cwd,
+          arguments: {'command': cmd},
+        );
+        return _parseRemoteTerminalResponse(resp);
+      } catch (e) {
+        return _GitCmdResult(
+          exitCode: -1,
+          stdout: '',
+          stderr: e.toString(),
+          stdoutBytes: const [],
+        );
+      }
+    }
+
     try {
       final result = await Process.run(
         'git',
@@ -143,7 +212,8 @@ class GitService extends ChangeNotifier {
     final token = ++_refreshToken;
 
     final workspace = workspaceDirProvider();
-    if (workspace.trim().isEmpty || !Directory(workspace).existsSync()) {
+    final isRemote = serverClientProvider?.call() != null;
+    if (workspace.trim().isEmpty || (!isRemote && !Directory(workspace).existsSync())) {
       _clearRepoState();
       return;
     }
@@ -364,6 +434,8 @@ class GitService extends ChangeNotifier {
     String absPath;
     if (p.isAbsolute(cleanInput)) {
       absPath = p.normalize(cleanInput);
+    } else if (isRemoteMode) {
+      return cleanInput.replaceAll('\\', '/');
     } else {
       final wsCandidate = p.normalize(p.join(workspaceDirProvider(), cleanInput));
       if (File(wsCandidate).existsSync()) {
@@ -432,37 +504,74 @@ class GitService extends ChangeNotifier {
       );
     }
 
-    final diskPath = p.join(_repoRoot, file.path.replaceAll('/', p.separator));
-    final diskFile = File(diskPath);
-
     // Read current working tree file if it exists
     var currentContent = '';
     var isBinary = false;
     var isTooLarge = false;
 
-    if (diskFile.existsSync()) {
-      try {
-        final stat = await diskFile.stat();
-        if (stat.size > _maxDiffFileBytes) {
-          isTooLarge = true;
-        } else {
-          final bytes = await diskFile.readAsBytes();
-          isBinary = _looksBinary(bytes);
-          if (!isBinary) {
-            currentContent = utf8.decode(bytes, allowMalformed: true);
+    final serverClient = serverClientProvider?.call();
+    if (serverClient != null) {
+      if (file.primaryStatus != GitFileStatus.deleted) {
+        try {
+          final resp = await serverClient.executeServerCodingTool(
+            'fs_read_file',
+            workspace: _repoRoot,
+            arguments: {'path': file.path, 'start_line': 1, 'end_line': 5000},
+          );
+          if (resp['isError'] != true) {
+            final raw = (resp['content'] as String?) ?? '';
+            if (raw.trim() != '(empty file)') {
+              final strippedLines = raw
+                  .split('\n')
+                  .map((line) => line.replaceFirst(RegExp(r'^\d+: '), ''))
+                  .toList();
+              currentContent = strippedLines.join('\n');
+              if (currentContent.length > _maxDiffFileBytes) {
+                isTooLarge = true;
+              }
+            }
           }
+        } catch (e) {
+          return GitFileDiffData(
+            file: file,
+            rawUnifiedDiff: '',
+            unifiedLines: const [],
+            sideBySideRows: const [],
+            sourceDisplayRows: const [],
+            originalContent: '',
+            currentContent: '',
+            errorMessage: 'Could not read remote file: $e',
+          );
         }
-      } catch (e) {
-        return GitFileDiffData(
-          file: file,
-          rawUnifiedDiff: '',
-          unifiedLines: const [],
-          sideBySideRows: const [],
-          sourceDisplayRows: const [],
-          originalContent: '',
-          currentContent: '',
-          errorMessage: 'Could not read working tree file: $e',
-        );
+      }
+    } else {
+      final diskPath = p.join(_repoRoot, file.path.replaceAll('/', p.separator));
+      final diskFile = File(diskPath);
+
+      if (diskFile.existsSync()) {
+        try {
+          final stat = await diskFile.stat();
+          if (stat.size > _maxDiffFileBytes) {
+            isTooLarge = true;
+          } else {
+            final bytes = await diskFile.readAsBytes();
+            isBinary = _looksBinary(bytes);
+            if (!isBinary) {
+              currentContent = utf8.decode(bytes, allowMalformed: true);
+            }
+          }
+        } catch (e) {
+          return GitFileDiffData(
+            file: file,
+            rawUnifiedDiff: '',
+            unifiedLines: const [],
+            sideBySideRows: const [],
+            sourceDisplayRows: const [],
+            originalContent: '',
+            currentContent: '',
+            errorMessage: 'Could not read working tree file: $e',
+          );
+        }
       }
     }
 
@@ -687,6 +796,28 @@ class GitService extends ChangeNotifier {
     if (!_isGitRepo || _repoRoot.isEmpty) return false;
 
     if (file.isUntracked) {
+      final serverClient = serverClientProvider?.call();
+      if (serverClient != null) {
+        try {
+          final resp = await serverClient.executeServerCodingTool(
+            'fs_delete',
+            workspace: _repoRoot,
+            arguments: {'path': file.path},
+          );
+          if (resp['isError'] == true) {
+            _errorMessage = (resp['content'] as String?) ??
+                'Could not delete remote untracked file';
+            _safeNotify();
+            return false;
+          }
+        } catch (e) {
+          _errorMessage = 'Could not delete remote untracked file: $e';
+          _safeNotify();
+          return false;
+        }
+        await refresh();
+        return true;
+      }
       final f = File(p.join(_repoRoot, file.path.replaceAll('/', p.separator)));
       try {
         if (f.existsSync()) {

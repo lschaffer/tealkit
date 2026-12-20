@@ -126,6 +126,10 @@ class TealKitDatabaseStorageDelegate implements McpPlaygroundStorageDelegate {
       useSafeToolCall: profile.useSafeToolCall,
       maxToolOutputSize: profile.maxToolOutputSize,
       tokenWarningThreshold: profile.tokenWarningThreshold,
+      claudeCliPath: profile.claudeCliPath,
+      claudePermissionMode: profile.claudePermissionMode,
+      claudeAdditionalDirs: profile.claudeAdditionalDirs,
+      shareTealKitMcp: profile.shareTealKitMcp,
     );
   }
 
@@ -473,6 +477,8 @@ class TealKitDatabaseStorageDelegate implements McpPlaygroundStorageDelegate {
         return tk_llm.LlmProvider.openaiCompatible;
       case LlmProvider.embedded:
         return tk_llm.LlmProvider.embedded;
+      case LlmProvider.claudeCode:
+        return tk_llm.LlmProvider.claudeCode;
       default:
         return tk_llm.LlmProvider.none;
     }
@@ -494,6 +500,8 @@ class TealKitDatabaseStorageDelegate implements McpPlaygroundStorageDelegate {
         return LlmProvider.openaiCompatible;
       case tk_llm.LlmProvider.embedded:
         return LlmProvider.embedded;
+      case tk_llm.LlmProvider.claudeCode:
+        return LlmProvider.claudeCode;
       default:
         return LlmProvider.none;
     }

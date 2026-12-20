@@ -94,6 +94,8 @@ class _TealKitAssistantSettingsDialogState
   final _seedCtrl = TextEditingController();
   final _timeoutSecondsCtrl = TextEditingController(text: '180');
   final _reasoningEffortCtrl = TextEditingController();
+  final _claudeCliPathCtrl = TextEditingController();
+  final _claudeAdditionalDirsCtrl = TextEditingController();
 
   bool _isSlm = false;
   bool _isMultiModal = true;
@@ -101,6 +103,8 @@ class _TealKitAssistantSettingsDialogState
   bool _useNativeToolCall = true;
   bool _useSafeToolCall = false;
   bool _useStreaming = false;
+  String _claudePermissionMode = 'default';
+  bool _shareTealKitMcp = false;
 
   final Map<LlmProvider, _FieldCache> _providerCache = {};
   final Set<String> _expandedToolGroups = {};
@@ -305,6 +309,8 @@ class _TealKitAssistantSettingsDialogState
     _seedCtrl.dispose();
     _timeoutSecondsCtrl.dispose();
     _reasoningEffortCtrl.dispose();
+    _claudeCliPathCtrl.dispose();
+    _claudeAdditionalDirsCtrl.dispose();
     super.dispose();
   }
 
@@ -376,6 +382,10 @@ class _TealKitAssistantSettingsDialogState
       _seedCtrl.text = activeConfig.seed?.toString() ?? '';
       _timeoutSecondsCtrl.text = activeConfig.timeoutSeconds.toString();
       _reasoningEffortCtrl.text = activeConfig.reasoningEffort ?? '';
+      _claudeCliPathCtrl.text = activeConfig.claudeCliPath;
+      _claudeAdditionalDirsCtrl.text = activeConfig.claudeAdditionalDirs.join('\n');
+      _claudePermissionMode = activeConfig.claudePermissionMode;
+      _shareTealKitMcp = activeConfig.shareTealKitMcp;
       _isSlm = activeConfig.isSlm;
       _isMultiModal = activeConfig.isMultiModal;
       _thinking = activeConfig.thinking;
@@ -418,6 +428,10 @@ class _TealKitAssistantSettingsDialogState
       seed: profile.seed,
       timeoutSeconds: profile.timeoutSeconds,
       reasoningEffort: profile.reasoningEffort,
+      claudeCliPath: profile.claudeCliPath,
+      claudePermissionMode: profile.claudePermissionMode,
+      claudeAdditionalDirs: profile.claudeAdditionalDirs,
+      shareTealKitMcp: profile.shareTealKitMcp,
     );
   }
 
@@ -439,6 +453,8 @@ class _TealKitAssistantSettingsDialogState
         return LlmProvider.openaiCompatible;
       case tk_llm.LlmProvider.embedded:
         return LlmProvider.embedded;
+      case tk_llm.LlmProvider.claudeCode:
+        return LlmProvider.claudeCode;
     }
   }
 
@@ -460,6 +476,8 @@ class _TealKitAssistantSettingsDialogState
         return tk_llm.LlmProvider.openaiCompatible;
       case LlmProvider.embedded:
         return tk_llm.LlmProvider.embedded;
+      case LlmProvider.claudeCode:
+        return tk_llm.LlmProvider.claudeCode;
     }
   }
 
@@ -471,6 +489,8 @@ class _TealKitAssistantSettingsDialogState
         return LlmProvider.openai;
       case 'claude':
         return LlmProvider.claude;
+      case 'claude_code':
+        return LlmProvider.claudeCode;
       case 'mistral':
         return LlmProvider.mistral;
       case 'ollama':
@@ -588,6 +608,14 @@ class _TealKitAssistantSettingsDialogState
       useNativeToolCall: _useNativeToolCall,
       useSafeToolCall: _useSafeToolCall,
       useStreaming: _useStreaming,
+      claudeCliPath: _claudeCliPathCtrl.text.trim(),
+      claudePermissionMode: _claudePermissionMode,
+      claudeAdditionalDirs: _claudeAdditionalDirsCtrl.text
+          .split(RegExp(r'\r?\n'))
+          .map((e) => e.trim())
+          .where((e) => e.isNotEmpty)
+          .toList(growable: false),
+      shareTealKitMcp: _shareTealKitMcp,
     );
   }
 
@@ -812,8 +840,19 @@ class _TealKitAssistantSettingsDialogState
                           modelCtrl: _modelCtrl,
                           apiKeyCtrl: _apiKeyCtrl,
                           baseUrlCtrl: _baseUrlCtrl,
+                          reasoningEffortCtrl: _reasoningEffortCtrl,
+                          claudeCliPathCtrl: _claudeCliPathCtrl,
+                          claudeAdditionalDirsCtrl: _claudeAdditionalDirsCtrl,
+                          claudePermissionMode: _claudePermissionMode,
+                          onClaudePermissionModeChanged: (v) =>
+                              setState(() => _claudePermissionMode = v),
+                          shareTealKitMcp: _shareTealKitMcp,
+                          onShareTealKitMcpChanged: (v) =>
+                              setState(() => _shareTealKitMcp = v),
+                          controller: widget.controller,
                         ),
                         if (_customProvider != LlmProvider.none) ...[
+                          if (_customProvider != LlmProvider.claudeCode) ...[
                           const SizedBox(height: 12),
                           ExpansionTile(
                             title: const Text(
@@ -855,6 +894,7 @@ class _TealKitAssistantSettingsDialogState
                               ),
                             ],
                           ),
+                          ],
                           const SizedBox(height: 16),
                           FilledButton.icon(
                             onPressed: _saveCustomLlmSettings,

@@ -2,6 +2,24 @@
 
 This file tracks release changes by version.
 
+## v3.0.11+223 - Local Claude Code CLI Provider, Deterministic Disk KV Prefix Caching, Live Hypura Prefill Status & Mobile Server Mode Git Diff Tab (`dart_mcp_core: ^1.5.31`, `flutter_ui_mcp*: ^1.5.37`)
+
+### Highlights & New Features
+- **Local Claude Code CLI Provider & Inspector (`dart_mcp_core: ^1.5.31`, `flutter_ui_mcp_core: ^1.5.37`)**:
+  - Added **`Claude Code (Local CLI)`** (`LlmProvider.claudeCode`, desktop-only — hidden on Web, Android, and iOS) to TealKit's **Settings → LLM Profiles**, **Assistant Settings**, and **Agent LLM Selector**.
+  - Embeds the dedicated `ClaudeCodeConfigPanel` (hiding incompatible API/hyperparameter fields) with CLI auto-detection, live `initialize` model & reasoning effort (`--effort`) discovery, `--permission-mode`, `--add-dir`, optional `--mcp-config` forwarding, and `.claude/settings.local.json` permission rules editor.
+  - Both normal Assistant and Coding Mode use `AgentInspector`, which automatically switches to **Claude Usage Limits (Pro / Max)** (5-hour & 7-day quota bars + compact session telemetry) whenever Claude Code is active.
+- **Deterministic Disk KV Prefix Caching & Live Hypura Prefill Progress (`dart_mcp_core: ^1.5.31`, `flutter_ui_mcp_core: ^1.5.37`)**:
+  - Deterministically sorts MCP tool definitions, nested JSON Schema keys, and skills, and moves volatile per-turn context onto the trailing `user` message so local Hypura / `llama.cpp` Disk KV prefix caches hit reliably across restarts and days.
+  - Streams `[Hypura] Prefill: ...` and prefix-cache restoration progress into chat typing indicators and `AgentInspector`, and resets stream inactivity timeouts on SSE keep-alive / prefill ticks during long cold prefills.
+- **Git Diff Tab in Server Mode (Assistant Mobile View & Desktop Server Mode) & Overflow Fix**:
+  - Extended `GitService` to execute `git` status, diffs, staging/unstaging, and remote file reads/deletes over TealKit Server's sandboxed coding endpoints (`executeServerCodingTool`) when connected in Server Mode.
+  - Added a live **`Chat` | `Git (<branch>)`** tab bar right inside Assistant Mobile View (with changed-file badge), enabled the right-side Git Diff panel for Desktop Server Mode, and wrapped `GitDiffViewer` / `GitDiffPanel` empty & binary-file notices in `SingleChildScrollView` to prevent `RenderFlex` overflows in tight layouts.
+- **Synchronized Suite Builds**:
+  - Shipped **`tealkit_cli` `1.4.29`**, **`tealkit-vscode` `0.1.36`**, **`TealKit.VisualStudio` `0.1.16`**, and Windows MSIX `3.0.11+223`.
+
+---
+
 ## v3.0.10+221 - Workspace Scoping, Scratch Dir, Windows Git Bash, Granular Rules, Hooks, `ask_user_question`, Rewind Checkpoints & Dual-Engine IDE Extensions
 
 ### Highlights & New Features
