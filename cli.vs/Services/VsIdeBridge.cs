@@ -32,6 +32,33 @@ namespace TealKit.VisualStudio.Services
             }
         }
 
+        public async Task<bool> ShowWarningConfirmAsync(string title, string message)
+        {
+            await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
+            try
+            {
+                var res = System.Windows.MessageBox.Show(message, title, MessageBoxButton.YesNo, MessageBoxImage.Warning);
+                return res == MessageBoxResult.Yes;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        public async Task ShowWarningMessageAsync(string title, string message)
+        {
+            await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
+            try
+            {
+                System.Windows.MessageBox.Show(message, title, MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            catch
+            {
+                // Ignore dialog errors
+            }
+        }
+
         public async Task<string> GetWorkspaceDirectoryAsync()
         {
             await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();

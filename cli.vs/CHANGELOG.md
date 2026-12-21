@@ -2,6 +2,17 @@
 
 All notable changes to the Visual Studio 2022 & 2026 extension will be documented in this file.
 
+## 0.1.17
+
+- **Windows Claude Code CLI Path Resolution & `.cmd` Quoting Hardening**:
+  - Updated `ResolveClaudePath()` to strip outer quotes, automatically resolve `claude.exe` / `claude.cmd` / `claude.bat` when a directory path (e.g. `C:\Program Files\nodejs` or an NVM version folder) is configured, prefer native `claude.exe` when present, and auto-detect `%NVM_SYMLINK%` & `%ProgramFiles%\nodejs`.
+  - Updated `BuildProcessStartInfo` to invoke `ComSpec` with `/d /s /c` quoting for `.cmd`/`.bat` scripts.
+- **Interactive Missing-CLI Install Prompt & `AskUserQuestion` Safeguard**:
+  - Added `FindNpmPath()` detection and a native Visual Studio warning confirmation dialog + **`⬇ Install Claude CLI`** action button on `CLAUDE_NOT_FOUND`: offers to run `npm install -g @anthropic-ai/claude-code` in PowerShell when `npm` is detected, or displays clear native/Node.js setup instructions when `npm` is absent.
+  - Guarded `RespondPermission()` so Claude Code's `AskUserQuestion` tool never receives `updatedPermissions` auto-allow rules even if `always` is passed.
+- **Bundled `tealkit_cli` `1.4.30` (`dart_mcp_core: ^1.5.33`)**:
+  - Refreshed the bundled native `tealkit.exe` engine to `1.4.30`.
+
 ## 0.1.16
 
 - **Bundled `tealkit_cli` `1.4.29` (`dart_mcp_core: ^1.5.31`)**:

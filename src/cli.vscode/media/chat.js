@@ -1446,6 +1446,7 @@
       claudeBannerEl.innerHTML = `
         <div><strong>⚠️ Claude Code CLI not found</strong> — Install with <code>npm install -g @anthropic-ai/claude-code</code>, run <code>claude auth login</code>, or set the executable path in Settings.</div>
         <div class="claude-banner-actions">
+          <button type="button" class="primary-btn-sm" onclick="window.claudeInstallCli()">⬇ Install Claude CLI</button>
           <button type="button" class="mini-btn" onclick="window.switchTab('settings')">⚙ Claude Settings</button>
           <button type="button" class="mini-btn" onclick="vscodeRestartAgent()">🔄 Retry</button>
           <button type="button" class="mini-btn" onclick="window.switchEngineFromBanner('tealkit')">← Switch to TealKit</button>
@@ -1473,6 +1474,10 @@
 
   window.claudeAuthLogin = function () {
     vscode.postMessage({ type: 'claude_auth_login' });
+  };
+
+  window.claudeInstallCli = function () {
+    vscode.postMessage({ type: 'claude_install_cli' });
   };
 
   window.switchEngineFromBanner = function (target) {
@@ -3902,6 +3907,7 @@ system_prompt: |
         } else if (isClaudeMissing) {
           actionButtonsHtml = `
             <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;">
+              <button class="error-action-btn" onclick="window.claudeInstallCli()">⬇ Install Claude CLI</button>
               <button class="error-action-btn" onclick="window.switchTab('settings')">⚙ Claude Settings</button>
               <button class="error-action-btn" onclick="vscodeRestartAgent()">🔄 Retry</button>
               <button class="error-action-btn" onclick="window.switchEngineFromBanner('tealkit')">← Switch to TealKit</button>

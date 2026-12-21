@@ -5,6 +5,7 @@ import * as vscode from 'vscode';
 import * as path from 'path';
 import { RpcEvent } from './agentProcess';
 import { AgentBackendManager } from './agentBackend';
+import { findNpmCliPath } from './claudeCodeBackend';
 import { TealKitDiffManager } from './diffManager';
 import {
   TealKitYamlConfigManager,
@@ -19,6 +20,7 @@ export class TealKitChatViewProvider implements vscode.WebviewViewProvider {
   public static readonly viewType = 'tealkit.chatView';
   private _view?: vscode.WebviewView;
   private _activeSkills: string[] = [];
+  private _claudeMissingPromptShown = false;
 
   constructor(
     private readonly _extensionUri: vscode.Uri,
@@ -135,6 +137,9 @@ export class TealKitChatViewProvider implements vscode.WebviewViewProvider {
         }
         case 'switch_engine': {
           const targetEngine = message.engine === 'claude' ? 'claude' : 'tealkit';
+          if (targetEngine === 'claude') {
+            this._claudeMissingPromptShown = false;
+          }
           this._agent.switchEngine(targetEngine);
           await vscode.workspace.getConfiguration('tealkit').update(
             'defaultEngine',
@@ -146,6 +151,7 @@ export class TealKitChatViewProvider implements vscode.WebviewViewProvider {
           break;
         }
         case 'save_claude_settings': {
+          this._claudeMissingPromptShown = false;
           const cfg = vscode.workspace.getConfiguration('tealkit');
           const cliPath = String(message.cliPath ?? '').trim();
           const permissionMode = String(message.permissionMode || 'default');
@@ -222,6 +228,10 @@ export class TealKitChatViewProvider implements vscode.WebviewViewProvider {
           } catch (e: any) {
             vscode.window.showErrorMessage(`Could not open ~/.claude/settings.json: ${e.message}`);
           }
+          break;
+        }
+        case 'claude_install_cli': {
+          await this.promptOrInstallClaudeCli(true);
           break;
         }
         case 'claude_auth_login': {
@@ -380,6 +390,7 @@ export class TealKitChatViewProvider implements vscode.WebviewViewProvider {
           vscode.commands.executeCommand('workbench.action.openSettings', 'tealkit');
           break;
         case 'restart_agent':
+          this._claudeMissingPromptShown = false;
           vscode.commands.executeCommand('tealkit.restart');
           break;
         case 'get_cli_config': {
@@ -941,6 +952,12 @@ export class TealKitChatViewProvider implements vscode.WebviewViewProvider {
         });
       }
 
+      // Prompt to install Claude Code CLI when missing (once per engine switch / retry)
+      if (event.event === 'error' && event.code === 'CLAUDE_NOT_FOUND' && !this._claudeMissingPromptShown) {
+        this._claudeMissingPromptShown = true;
+        void this.promptOrInstallClaudeCli(false);
+      }
+
       // Host notification when a Claude background agent/command finishes
       if (event.event === 'background_task_done') {
         const status = String(event.status || 'completed');
@@ -975,6 +992,90 @@ export class TealKitChatViewProvider implements vscode.WebviewViewProvider {
 
   public postMessage(msg: any): void {
     this._view?.webview.postMessage(msg);
+  }
+
+  private async promptOrInstallClaudeCli(fromUserClick: boolean): Promise<void> {
+    const npmPath = findNpmCliPath();
+    if (npmPath) {
+      const choice = fromUserClick
+        ? await vscode.window.showWarningMessage(
+            `Claude Code CLI was not found on PATH.\n\nNode.js / npm was detected (${npmPath}).\nDo you want TealKit Coder to install @anthropic-ai/claude-code globally now?\n\nCommand: npm install -g @anthropic-ai/claude-code`,
+            { modal: true },
+            'Install with npm',
+            'Open Settings'
+          )
+        : await vscode.window.showWarningMessage(
+            'Claude Code CLI was not found. Node.js/npm is installed — would you like to install @anthropic-ai/claude-code globally now?',
+            'Install with npm',
+            'Open Settings',
+            'Switch to TealKit'
+          );
+
+      if (choice === 'Install with npm') {
+        if (process.platform === 'win32') {
+          const escapedNpm = npmPath.replace(/'/g, "''");
+          const psCmd = `& '${escapedNpm}' install -g @anthropic-ai/claude-code; Write-Host ''; Write-Host 'Next step: run claude auth login, then click Retry in TealKit Coder.' -ForegroundColor Green`;
+          const term = vscode.window.createTerminal({
+            name: 'Install Claude Code CLI',
+            shellPath: 'powershell.exe',
+            shellArgs: ['-NoExit', '-Command', psCmd],
+          });
+          term.show(true);
+        } else {
+          const term = vscode.window.createTerminal({ name: 'Install Claude Code CLI' });
+          term.show(true);
+          term.sendText(`"${npmPath}" install -g @anthropic-ai/claude-code`, true);
+        }
+        void vscode.window.showInformationMessage(
+          'Installing @anthropic-ai/claude-code in the terminal. Once finished, run `claude auth login` and click 🔄 Retry in TealKit Coder.'
+        );
+      } else if (choice === 'Open Settings') {
+        void vscode.commands.executeCommand('workbench.action.openSettings', 'tealkit.claudeCliPath');
+      } else if (choice === 'Switch to TealKit') {
+        this._agent.switchEngine('tealkit');
+        await vscode.workspace.getConfiguration('tealkit').update(
+          'defaultEngine',
+          'tealkit',
+          vscode.ConfigurationTarget.Global
+        );
+        const state = await this._agent.getEngineStatePayload();
+        this._view?.webview.postMessage({ type: 'engine_state', ...state });
+      }
+      return;
+    }
+
+    const nativeCmd = process.platform === 'win32'
+      ? 'irm https://claude.ai/install.ps1 | iex'
+      : 'curl -fsSL https://claude.ai/install.sh | bash';
+    const guideMsg =
+      `Claude Code CLI and Node.js (npm) were not found on this machine.\n\n` +
+      `To install Claude Code, use either:\n` +
+      `• Native installer: ${nativeCmd}\n` +
+      `• Or install Node.js (https://nodejs.org) and run: npm install -g @anthropic-ai/claude-code\n\n` +
+      `After installing, run "claude auth login" and click Retry in TealKit Coder.`;
+
+    const choice = await vscode.window.showWarningMessage(
+      guideMsg,
+      { modal: fromUserClick },
+      'Copy Install Command',
+      'Open Install Guide',
+      'Switch to TealKit'
+    );
+    if (choice === 'Copy Install Command') {
+      await vscode.env.clipboard.writeText(nativeCmd);
+      void vscode.window.showInformationMessage(`Copied to clipboard: ${nativeCmd}`);
+    } else if (choice === 'Open Install Guide') {
+      void vscode.env.openExternal(vscode.Uri.parse('https://docs.anthropic.com/en/docs/claude-code/setup'));
+    } else if (choice === 'Switch to TealKit') {
+      this._agent.switchEngine('tealkit');
+      await vscode.workspace.getConfiguration('tealkit').update(
+        'defaultEngine',
+        'tealkit',
+        vscode.ConfigurationTarget.Global
+      );
+      const state = await this._agent.getEngineStatePayload();
+      this._view?.webview.postMessage({ type: 'engine_state', ...state });
+    }
   }
 
   private getImageMime(ext: string): string | null {

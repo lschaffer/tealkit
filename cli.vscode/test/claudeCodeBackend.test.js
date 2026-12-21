@@ -2,10 +2,17 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const cp = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const {
+  ClaudeCodeBackend,
   normalizeClaudeModels,
   createClaudeParserState,
   translateClaudeStreamObject,
+  buildClaudeSpawnSpec,
+  resolveClaudeExecutableCandidate,
   FALLBACK_CLAUDE_MODELS,
 } = require('../out/claudeCodeBackend');
 
@@ -532,4 +539,122 @@ test('translateClaudeStreamObject tracks system task_started, task_progress, tas
   assert.equal(xmlEvs[0].status, 'failed');
   assert.equal(xmlEvs[0].summary, 'go test failed');
   assert.equal(xmlEvs[0].outputFile, '/tmp/bg-99.out');
+});
+
+test('buildClaudeSpawnSpec quotes Windows .cmd paths with spaces and passes .exe / POSIX directly', () => {
+  const winCmd = buildClaudeSpawnSpec(
+    'C:\\Program Files\\nodejs\\claude.cmd',
+    ['-p', '--add-dir', 'C:\\My Projects\\app'],
+    'win32',
+    'C:\\Windows\\System32\\cmd.exe'
+  );
+  assert.equal(winCmd.command, 'C:\\Windows\\System32\\cmd.exe');
+  assert.equal(winCmd.windowsVerbatimArguments, true);
+  assert.deepEqual(winCmd.args, [
+    '/d',
+    '/s',
+    '/c',
+    '""C:\\Program Files\\nodejs\\claude.cmd" -p --add-dir "C:\\My Projects\\app""',
+  ]);
+
+  const winExe = buildClaudeSpawnSpec(
+    'C:\\Program Files\\Claude\\claude.exe',
+    ['-p'],
+    'win32'
+  );
+  assert.equal(winExe.command, 'C:\\Program Files\\Claude\\claude.exe');
+  assert.equal(winExe.windowsVerbatimArguments, undefined);
+  assert.deepEqual(winExe.args, ['-p']);
+
+  const posix = buildClaudeSpawnSpec('/usr/local/bin/claude', ['-p'], 'linux');
+  assert.equal(posix.command, '/usr/local/bin/claude');
+  assert.deepEqual(posix.args, ['-p']);
+});
+
+test('resolveClaudeExecutableCandidate resolves directories to binaries and never returns a directory', () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'tealkit claude dir test '));
+  try {
+    const emptyDir = path.join(tmpRoot, 'empty folder');
+    fs.mkdirSync(emptyDir, { recursive: true });
+    const emptyRes = resolveClaudeExecutableCandidate(emptyDir, 'win32');
+    assert.equal(emptyRes.executable, null);
+    assert.equal(emptyRes.isDirectoryWithoutBinary, true);
+
+    const nvmDir = path.join(tmpRoot, 'nvm v26.12.1');
+    fs.mkdirSync(nvmDir, { recursive: true });
+    const cmdFile = path.join(nvmDir, 'claude.cmd');
+    fs.writeFileSync(cmdFile, '@echo off\r\necho claude-test-ok %*\r\n', 'utf8');
+
+    // Directory path resolves cleanly to claude.cmd
+    const dirRes = resolveClaudeExecutableCandidate(nvmDir, 'win32');
+    assert.equal(dirRes.executable, cmdFile);
+    assert.equal(dirRes.isDirectoryWithoutBinary, false);
+
+    // Quoted path strips quotes and resolves cleanly
+    const quotedRes = resolveClaudeExecutableCandidate(`"${cmdFile}"`, 'win32');
+    assert.equal(quotedRes.executable, cmdFile);
+
+    // When claude.exe also exists in the same folder, it takes priority over claude.cmd
+    const exeFile = path.join(nvmDir, 'claude.exe');
+    fs.writeFileSync(exeFile, 'stub', 'utf8');
+    const exeRes = resolveClaudeExecutableCandidate(nvmDir, 'win32');
+    assert.equal(exeRes.executable, exeFile);
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test('buildClaudeSpawnSpec actually executes a .cmd file inside a directory with spaces on Windows', async () => {
+  if (process.platform !== 'win32') return;
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'tealkit Program Files test '));
+  try {
+    const cmdFile = path.join(tmpRoot, 'claude.cmd');
+    fs.writeFileSync(cmdFile, '@echo off\r\necho CLAUDE_SPACE_OK %*\r\n', 'utf8');
+
+    const spec = buildClaudeSpawnSpec(cmdFile, ['--version', '--add-dir', 'C:\\My Folder\\sub']);
+    const output = await new Promise((resolve, reject) => {
+      const child = cp.spawn(spec.command, spec.args, {
+        shell: false,
+        windowsVerbatimArguments: spec.windowsVerbatimArguments,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+      let out = '';
+      let err = '';
+      child.stdout.on('data', (d) => { out += d.toString(); });
+      child.stderr.on('data', (d) => { err += d.toString(); });
+      child.on('error', reject);
+      child.on('close', (code) => {
+        if (code !== 0) reject(new Error(`exit ${code}: ${err}`));
+        else resolve(out.trim());
+      });
+    });
+
+    assert.match(output, /CLAUDE_SPACE_OK/);
+    assert.match(output, /--version/);
+    assert.match(output, /C:\\My Folder\\sub/);
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test('respondPermission never emits updatedPermissions for AskUserQuestion even with always=true', () => {
+  const backend = new ClaudeCodeBackend({}, () => {});
+  const written = [];
+  backend.writeStdin = (payload) => written.push(payload);
+  backend.state.pendingControlRequests.set('ask_99', {
+    toolName: 'AskUserQuestion',
+    input: { questions: [{ question: 'Pick one?' }] },
+    permissionSuggestions: [{ type: 'addRules', rules: [{ toolName: 'AskUserQuestion' }] }],
+  });
+
+  backend.respondPermission('ask_99', true, true, {
+    questions: [{ question: 'Pick one?' }],
+    answers: { 'Pick one?': 'Option A' },
+  });
+
+  assert.equal(written.length, 1);
+  const body = written[0].response.response;
+  assert.equal(body.behavior, 'allow');
+  assert.deepEqual(body.updatedInput.answers, { 'Pick one?': 'Option A' });
+  assert.equal(body.updatedPermissions, undefined);
 });

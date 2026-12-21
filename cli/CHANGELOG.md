@@ -2,6 +2,11 @@
 
 All notable changes to the TealKit CLI package will be documented in this file.
 
+## 1.4.30
+
+- **Core Engine Upgrade (`dart_mcp_core: ^1.5.33`)**:
+  - Upgraded to `dart_mcp_core: ^1.5.33`, fixing Windows `.cmd`/`.bat` Claude Code CLI launching for paths containing spaces (e.g. `C:\Program Files\nodejs\claude.cmd`), adding directory & quote-safe `findClaudeCliPath()` resolution + `findNpmCliPath()`, and guarding `AskUserQuestion` against `updatedPermissions` auto-allow rules.
+
 ## 1.4.29
 
 - **Core Engine Upgrade (`dart_mcp_core: ^1.5.31`)**:

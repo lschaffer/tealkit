@@ -677,6 +677,171 @@ function inferClaudeToolRisk(toolName: string): string {
   return 'read';
 }
 
+export function quoteWindowsCmdArg(arg: string): string {
+  if (arg === '') return '""';
+  if (!/[\s"&|<>^()%!]/.test(arg)) return arg;
+  return `"${arg.replace(/"/g, '\\"')}"`;
+}
+
+export interface ClaudeSpawnSpec {
+  command: string;
+  args: string[];
+  windowsVerbatimArguments?: boolean;
+}
+
+/**
+ * Builds spawn arguments that safely execute Windows `.cmd`/`.bat` wrappers even
+ * when `cliPath` or arguments contain spaces (e.g. `C:\Program Files\nodejs\claude.cmd`).
+ * Node's `{ shell: true }` passes `cliPath` unquoted to `cmd.exe`, causing
+ * `C:\Program Files\...` to split at the space (`"C:\Program" is not recognized`).
+ */
+export function buildClaudeSpawnSpec(
+  cliPath: string,
+  args: string[],
+  platform: NodeJS.Platform = process.platform,
+  comSpec: string = process.env.ComSpec || 'cmd.exe'
+): ClaudeSpawnSpec {
+  const isWinScript = platform === 'win32' && /\.(cmd|bat)$/i.test(cliPath);
+  if (!isWinScript) {
+    return { command: cliPath, args };
+  }
+  const cmdLine = [quoteWindowsCmdArg(cliPath), ...args.map(quoteWindowsCmdArg)].join(' ');
+  return {
+    command: comSpec,
+    args: ['/d', '/s', '/c', `"${cmdLine}"`],
+    windowsVerbatimArguments: true,
+  };
+}
+
+function stripOuterQuotes(raw: string): string {
+  const trimmed = (raw || '').trim();
+  if (trimmed.length >= 2) {
+    if ((trimmed.startsWith('"') && trimmed.endsWith('"')) || (trimmed.startsWith("'") && trimmed.endsWith("'"))) {
+      return trimmed.slice(1, -1).trim();
+    }
+  }
+  return trimmed;
+}
+
+function isExistingFile(p: string): boolean {
+  try {
+    return fs.existsSync(p) && fs.statSync(p).isFile();
+  } catch (_) {
+    return false;
+  }
+}
+
+function isExistingDirectory(p: string): boolean {
+  try {
+    return fs.existsSync(p) && fs.statSync(p).isDirectory();
+  } catch (_) {
+    return false;
+  }
+}
+
+export function preferNativeWindowsClaudeBinary(filePath: string, platform: NodeJS.Platform = process.platform): string {
+  if (platform !== 'win32') return filePath;
+  if (!/\.(cmd|bat)$/i.test(filePath)) return filePath;
+  const dir = path.dirname(filePath);
+  const nativeExe = path.join(dir, 'node_modules', '@anthropic-ai', 'claude-code', 'bin', 'claude.exe');
+  if (isExistingFile(nativeExe)) {
+    return nativeExe;
+  }
+  return filePath;
+}
+
+/**
+ * Resolves a user-configured path (file OR directory) into an executable file path.
+ * Never returns a directory path (which would cause `spawn ... ENOENT`).
+ */
+export function resolveClaudeExecutableCandidate(
+  rawPath: string,
+  platform: NodeJS.Platform = process.platform
+): { executable: string | null; isDirectoryWithoutBinary: boolean } {
+  const cleaned = stripOuterQuotes(rawPath);
+  if (!cleaned) return { executable: null, isDirectoryWithoutBinary: false };
+
+  if (isExistingFile(cleaned)) {
+    return {
+      executable: preferNativeWindowsClaudeBinary(cleaned, platform),
+      isDirectoryWithoutBinary: false,
+    };
+  }
+
+  if (isExistingDirectory(cleaned)) {
+    const isWin = platform === 'win32';
+    const relCandidates = isWin
+      ? [
+          'claude.exe',
+          'claude.cmd',
+          'claude.bat',
+          path.join('bin', 'claude.exe'),
+          path.join('bin', 'claude.cmd'),
+          path.join('node_modules', '@anthropic-ai', 'claude-code', 'bin', 'claude.exe'),
+        ]
+      : ['claude', path.join('bin', 'claude')];
+
+    for (const rel of relCandidates) {
+      const candidate = path.join(cleaned, rel);
+      if (isExistingFile(candidate)) {
+        return {
+          executable: preferNativeWindowsClaudeBinary(candidate, platform),
+          isDirectoryWithoutBinary: false,
+        };
+      }
+    }
+    return { executable: null, isDirectoryWithoutBinary: true };
+  }
+
+  return { executable: null, isDirectoryWithoutBinary: false };
+}
+
+/**
+ * Detects whether `npm` is installed on the machine so the IDE can offer a one-click
+ * global install of `@anthropic-ai/claude-code` when Claude CLI is missing.
+ */
+export function findNpmCliPath(
+  platform: NodeJS.Platform = process.platform,
+  env: NodeJS.ProcessEnv = process.env
+): string | null {
+  const isWin = platform === 'win32';
+  const pathEnv = env.PATH || env.Path || '';
+  const sep = isWin ? ';' : ':';
+  const exts = isWin ? ['.cmd', '.exe', '.bat'] : [''];
+
+  for (const rawDir of pathEnv.split(sep)) {
+    const dir = stripOuterQuotes(rawDir);
+    if (!dir) continue;
+    for (const ext of exts) {
+      const candidate = path.join(dir, `npm${ext}`);
+      if (isExistingFile(candidate)) return candidate;
+    }
+  }
+
+  if (isWin) {
+    const pf = env.ProgramFiles || 'C:\\Program Files';
+    const pf86 = env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)';
+    const nvmSymlink = stripOuterQuotes(env.NVM_SYMLINK || '');
+    const appData = env.APPDATA || '';
+    const candidates = [
+      ...(nvmSymlink ? [path.join(nvmSymlink, 'npm.cmd'), path.join(nvmSymlink, 'npm.exe')] : []),
+      path.join(pf, 'nodejs', 'npm.cmd'),
+      path.join(pf, 'nodejs', 'npm.exe'),
+      path.join(pf86, 'nodejs', 'npm.cmd'),
+      ...(appData ? [path.join(appData, 'npm', 'npm.cmd')] : []),
+    ];
+    for (const c of candidates) {
+      if (isExistingFile(c)) return c;
+    }
+  } else {
+    for (const c of ['/usr/local/bin/npm', '/opt/homebrew/bin/npm', '/usr/bin/npm']) {
+      if (isExistingFile(c)) return c;
+    }
+  }
+
+  return null;
+}
+
 export class ClaudeCodeBackend extends EventEmitter {
   private proc: cp.ChildProcessWithoutNullStreams | null = null;
   private rl: readline.Interface | null = null;
@@ -876,14 +1041,19 @@ export class ClaudeCodeBackend extends EventEmitter {
     version: string | null;
     loggedIn: boolean | null;
     rateLimit: ClaudeRateLimitInfo | null;
+    npmAvailable: boolean;
+    npmPath: string | null;
   } {
     const resolved = this.findClaudeCliPath();
+    const npmPath = findNpmCliPath();
     return {
       available: !!resolved,
       path: resolved,
       version: this.detectedVersion,
       loggedIn: this.state.loggedIn,
       rateLimit: this.state.rateLimit,
+      npmAvailable: !!npmPath,
+      npmPath,
     };
   }
 
@@ -907,16 +1077,30 @@ export class ClaudeCodeBackend extends EventEmitter {
   }
 
   public findClaudeCliPath(): string | null {
-    const configured = (this.config.cliPath || '').trim();
-    if (configured && fs.existsSync(configured)) {
-      this.detectedPath = configured;
-      return configured;
+    const configured = stripOuterQuotes(this.config.cliPath || '');
+    if (configured) {
+      const resolved = resolveClaudeExecutableCandidate(configured);
+      if (resolved.executable) {
+        this.detectedPath = resolved.executable;
+        return resolved.executable;
+      }
+      if (resolved.isDirectoryWithoutBinary) {
+        this.logFn(
+          `[ClaudeCode] Configured path "${configured}" is a directory that does not contain claude.exe / claude.cmd — falling back to auto-detection.`
+        );
+      } else {
+        this.logFn(
+          `[ClaudeCode] Configured path "${configured}" was not found — falling back to auto-detection.`
+        );
+      }
     }
 
     const isWin = process.platform === 'win32';
     const home = os.homedir();
     const appData = process.env.APPDATA || path.join(home, 'AppData', 'Roaming');
     const localAppData = process.env.LOCALAPPDATA || path.join(home, 'AppData', 'Local');
+    const pf = process.env.ProgramFiles || 'C:\\Program Files';
+    const nvmSymlink = stripOuterQuotes(process.env.NVM_SYMLINK || '');
 
     const candidates = isWin
       ? [
@@ -925,6 +1109,9 @@ export class ClaudeCodeBackend extends EventEmitter {
           path.join(appData, 'npm', 'claude.exe'),
           path.join(localAppData, 'Programs', 'claude', 'claude.exe'),
           path.join(home, '.claude', 'local', 'claude.exe'),
+          ...(nvmSymlink ? [path.join(nvmSymlink, 'claude.exe'), path.join(nvmSymlink, 'claude.cmd')] : []),
+          path.join(pf, 'nodejs', 'claude.exe'),
+          path.join(pf, 'nodejs', 'claude.cmd'),
         ]
       : [
           path.join(home, '.local', 'bin', 'claude'),
@@ -934,22 +1121,26 @@ export class ClaudeCodeBackend extends EventEmitter {
         ];
 
     for (const c of candidates) {
-      if (fs.existsSync(c)) {
-        this.detectedPath = c;
-        return c;
+      if (isExistingFile(c)) {
+        const finalPath = preferNativeWindowsClaudeBinary(c);
+        this.detectedPath = finalPath;
+        return finalPath;
       }
     }
 
-    // Fallback: search PATH
-    const pathEnv = process.env.PATH || '';
+    // Fallback: search PATH (stripping quotes around entries)
+    const pathEnv = process.env.PATH || process.env.Path || '';
     const sep = isWin ? ';' : ':';
     const exts = isWin ? ['.exe', '.cmd', '.bat'] : [''];
-    for (const dir of pathEnv.split(sep).filter(Boolean)) {
+    for (const rawDir of pathEnv.split(sep)) {
+      const dir = stripOuterQuotes(rawDir);
+      if (!dir) continue;
       for (const ext of exts) {
         const candidate = path.join(dir, `claude${ext}`);
-        if (fs.existsSync(candidate)) {
-          this.detectedPath = candidate;
-          return candidate;
+        if (isExistingFile(candidate)) {
+          const finalPath = preferNativeWindowsClaudeBinary(candidate);
+          this.detectedPath = finalPath;
+          return finalPath;
         }
       }
     }
@@ -964,15 +1155,30 @@ export class ClaudeCodeBackend extends EventEmitter {
       return null;
     }
     return new Promise((resolve) => {
-      const useShell = process.platform === 'win32' && /\.(cmd|bat)$/i.test(bin);
-      cp.execFile(bin, ['--version'], { timeout: 5000, shell: useShell }, (err, stdout) => {
-        if (!err && stdout) {
-          this.detectedVersion = stdout.trim().split(/\r?\n/)[0].trim();
-          resolve(this.detectedVersion);
-        } else {
-          resolve(this.detectedVersion);
-        }
+      const spec = buildClaudeSpawnSpec(bin, ['--version']);
+      const child = cp.spawn(spec.command, spec.args, {
+        shell: false,
+        windowsVerbatimArguments: spec.windowsVerbatimArguments,
+        stdio: ['ignore', 'pipe', 'ignore'],
       });
+      let stdout = '';
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (stdout.trim()) {
+          this.detectedVersion = stdout.trim().split(/\r?\n/)[0].trim();
+        }
+        resolve(this.detectedVersion);
+      };
+      const timer = setTimeout(() => {
+        try { child.kill(); } catch (_) {}
+        finish();
+      }, 5000);
+      child.stdout?.on('data', (d: Buffer) => { stdout += d.toString(); });
+      child.on('error', finish);
+      child.on('close', finish);
     });
   }
 
@@ -991,14 +1197,22 @@ export class ClaudeCodeBackend extends EventEmitter {
     const cliPath = this.findClaudeCliPath();
     if (!cliPath) {
       this.isRunning = false;
-      const msg =
-        'Claude Code CLI (`claude`) was not found on PATH. Install it with `npm install -g @anthropic-ai/claude-code`, run `claude login`, or set the binary path in Settings.';
+      const npmPath = findNpmCliPath();
+      const configured = stripOuterQuotes(this.config.cliPath || '');
+      const configuredHint = configured
+        ? ` (configured path "${configured}" did not contain a claude executable)`
+        : '';
+      const msg = npmPath
+        ? `Claude Code CLI (\`claude\`) was not found on PATH${configuredHint}. Node.js/npm was detected — click "Install Claude CLI" or run \`npm install -g @anthropic-ai/claude-code\`, then run \`claude auth login\`.`
+        : `Claude Code CLI (\`claude\`) was not found on PATH${configuredHint}. Install Node.js (https://nodejs.org) and run \`npm install -g @anthropic-ai/claude-code\`, or install via Anthropic's native installer, then run \`claude auth login\`.`;
       this.logFn(`[ClaudeCode ERROR] ${msg}`);
       this.emitEvent({
         event: 'error',
         engine: 'claude',
         code: 'CLAUDE_NOT_FOUND',
         message: msg,
+        npmAvailable: !!npmPath,
+        npmPath: npmPath || '',
       });
       this.emitEvent({
         event: 'models',
@@ -1065,14 +1279,15 @@ export class ClaudeCodeBackend extends EventEmitter {
       }
     }
 
-    const useShell = process.platform === 'win32' && /\.(cmd|bat)$/i.test(cliPath);
+    const spec = buildClaudeSpawnSpec(cliPath, args);
     this.logFn(`[ClaudeCode] Launching: ${cliPath} ${args.join(' ')}`);
 
     try {
-      const child = cp.spawn(cliPath, args, {
+      const child = cp.spawn(spec.command, spec.args, {
         cwd: this.workspaceDir,
         env,
-        shell: useShell,
+        shell: false,
+        windowsVerbatimArguments: spec.windowsVerbatimArguments,
         stdio: ['pipe', 'pipe', 'pipe'],
       });
 
@@ -1256,8 +1471,14 @@ export class ClaudeCodeBackend extends EventEmitter {
     const pending = this.state.pendingControlRequests.get(id);
     this.state.pendingControlRequests.delete(id);
 
+    // Never auto-allow AskUserQuestion via updatedPermissions — Claude Code CLI requires
+    // interactive answers in updatedInput.answers for every AskUserQuestion turn.
+    const isAskUserQuestion =
+      (pending?.toolName || '').toLowerCase() === 'askuserquestion';
+    const allowAlways = always && !isAskUserQuestion;
+
     const updatedPerms =
-      always && pending
+      allowAlways && pending
         ? (pending.permissionSuggestions && pending.permissionSuggestions.length > 0
             ? pending.permissionSuggestions
             : pending.toolName

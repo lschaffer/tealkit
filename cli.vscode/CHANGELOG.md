@@ -2,6 +2,17 @@
 
 All notable changes to the TealKit Coder extension will be documented in this file.
 
+## 0.1.37
+
+- **Windows Claude Code CLI Path & `.cmd` Quoting Fixes**:
+  - Fixed launching Windows `.cmd`/`.bat` wrappers located in paths containing spaces (such as `C:\Program Files\nodejs\claude.cmd`) via explicit `ComSpec` `/d /s /c` quoting (`windowsVerbatimArguments: true`) instead of Node's unquoted `shell: true`, eliminating `"C:\Program" is not recognized` startup failures.
+  - Fixed `ENOENT` errors when a folder path (e.g. `C:\Program Files\nodejs` or `...\nvm\v26.12.1`) is configured as `Claude CLI Executable Path`: automatically resolves `claude.exe` / `claude.cmd` / `claude.bat` inside configured directories, strips surrounding quotes, prefers native `claude.exe` when available, and checks `%NVM_SYMLINK%` & `%ProgramFiles%\nodejs`.
+- **Interactive Missing-CLI Install Prompt & `AskUserQuestion` Safeguard**:
+  - Added `findNpmCliPath()` detection and an interactive VS Code warning popup + **`⬇ Install Claude CLI`** action button on `CLAUDE_NOT_FOUND`: offers one-click `npm install -g @anthropic-ai/claude-code` in an integrated terminal when `npm` is detected, or clear native/Node.js setup instructions when `npm` is absent.
+  - Guarded `respondPermission()` so Claude Code's `AskUserQuestion` tool never receives `updatedPermissions` auto-allow rules even if `always` is passed.
+- **Bundled `tealkit_cli` `1.4.30` (`dart_mcp_core: ^1.5.33`)**:
+  - Refreshed the bundled native `tealkit.exe` engine to `1.4.30`.
+
 ## 0.1.36
 
 - **Bundled `tealkit_cli` `1.4.29` (`dart_mcp_core: ^1.5.31`)**:

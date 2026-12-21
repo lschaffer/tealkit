@@ -2,7 +2,7 @@
   "name": "tealkit-vscode",
   "displayName": "TealKit Coder",
   "description": "Dual-engine autonomous AI Coding Agent for VS Code — switch seamlessly between TealKit CLI (BYOK, EU sovereign & local LLMs, MCP, Skills, RAG) and your local Claude Code CLI.",
-  "version": "0.1.36",
+  "version": "0.1.37",
   "publisher": "tealkit",
   "license": "MIT",
   "icon": "media/icon.png",

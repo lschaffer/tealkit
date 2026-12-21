@@ -108,7 +108,15 @@ export class AgentBackendManager extends EventEmitter {
     return this.tealkit.findCliPath();
   }
 
-  public getClaudeInfo(): { available: boolean; path: string | null; version: string | null; loggedIn: boolean | null; rateLimit: any } {
+  public getClaudeInfo(): {
+    available: boolean;
+    path: string | null;
+    version: string | null;
+    loggedIn: boolean | null;
+    rateLimit: any;
+    npmAvailable: boolean;
+    npmPath: string | null;
+  } {
     return this.claude.getDetectedInfo();
   }
 
@@ -124,6 +132,8 @@ export class AgentBackendManager extends EventEmitter {
       claudeAvailable: info.available,
       claudePath: info.path || '',
       claudeVersion: version || info.version || '',
+      claudeNpmAvailable: info.npmAvailable,
+      claudeNpmPath: info.npmPath || '',
       ...(typeof info.loggedIn === 'boolean' ? { claudeLoggedIn: info.loggedIn } : {}),
       ...(info.rateLimit ? { claudeRateLimit: info.rateLimit } : {}),
       claudeConfig: this.claude.getConfig(),

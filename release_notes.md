@@ -2,6 +2,21 @@
 
 This file tracks release changes by version.
 
+## v3.0.11+225 - Claude Code Interactive `AskUserQuestion`, Windows `.cmd` Space-Quoting & Missing-CLI Install Prompt (`dart_mcp_core: ^1.5.33`, `flutter_ui_mcp*: ^1.5.39`)
+
+### Highlights & Fixes
+- **Interactive Claude Code `AskUserQuestion` Support (`dart_mcp_core: ^1.5.33`, `flutter_ui_mcp_core: ^1.5.39`, `flutter_ui_mcp: ^1.5.39`)**:
+  - Wired `PlaygroundController.onAskUserQuestion` to TealKit's modal question dialog in `PlaygroundScreen` (alongside the built-in inline `_AskUserQuestionCard` fallback), returning user selections in `updatedInput.answers` and guarding `AskUserQuestion` against `updatedPermissions` auto-allow rules across the Flutter app, VS Code, and Visual Studio extensions.
+- **Windows Claude Code CLI Path Resolution & `.cmd` Quoting Fixes**:
+  - Fixed launching Windows `.cmd`/`.bat` shims in paths containing spaces (such as `C:\Program Files\nodejs\claude.cmd`) across `dart_mcp_core`, `cli.vscode`, and `cli.vs`, eliminating `"C:\Program" is not recognized` errors.
+  - Automatically resolves `claude.exe` / `claude.cmd` / `claude.bat` when a folder path (e.g. `C:\Program Files\nodejs` or an NVM version folder) is entered as the CLI path, strips surrounding quotes, and checks `%NVM_SYMLINK%` & `%ProgramFiles%\nodejs`.
+- **Missing Claude Code CLI Install Prompt (`CLAUDE_NOT_FOUND`)**:
+  - Detects `npm` automatically and displays a warning confirmation popup offering one-click `npm install -g @anthropic-ai/claude-code` (or clear native installer / Node.js setup instructions when `npm` is missing) in TealKit Desktop (`showClaudeCliInstallDialog`), VS Code, and Visual Studio.
+- **Synchronized Suite Builds**:
+  - Upgraded `flutter_ui_mcp_embedded: ^1.5.42` (`llamadart: ^0.35.0`) and shipped **`tealkit_cli` `1.4.30`**, **`tealkit-vscode` `0.1.37`**, **`TealKit.VisualStudio` `0.1.17`**, and Windows MSIX `3.0.11+225`.
+
+---
+
 ## v3.0.11+223 - Local Claude Code CLI Provider, Deterministic Disk KV Prefix Caching, Live Hypura Prefill Status & Mobile Server Mode Git Diff Tab (`dart_mcp_core: ^1.5.31`, `flutter_ui_mcp*: ^1.5.37`)
 
 ### Highlights & New Features

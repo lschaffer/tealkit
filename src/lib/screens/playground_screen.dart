@@ -117,6 +117,7 @@ class _PlaygroundScreenState extends ConsumerState<PlaygroundScreen> {
   bool _hasSessionLlmOverride = false;
   bool _pendingInitialTaskApply = false;
   bool _wasGenerating = false;
+  bool _showingClaudeInstallDialog = false;
 
   @override
   void initState() {
@@ -141,6 +142,7 @@ class _PlaygroundScreenState extends ConsumerState<PlaygroundScreen> {
       customLocalTools: _localTools,
     );
     _controller.attachmentTextExtractor = _extractAttachmentText;
+    _controller.onAskUserQuestion = _handleAskUserQuestion;
     _controller.workspaceDirectory = _workspaceDirectory;
     _controller.codingSubMode = _codingSubMode;
     _controller.permissions.reload();
@@ -844,6 +846,24 @@ class _PlaygroundScreenState extends ConsumerState<PlaygroundScreen> {
 
   void _onControllerChanged() {
     if (_isDisposed || !mounted) return;
+    if (!_showingClaudeInstallDialog &&
+        _controller.consumeClaudeCliMissingPrompt()) {
+      _showingClaudeInstallDialog = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (!mounted || _isDisposed) {
+          _showingClaudeInstallDialog = false;
+          return;
+        }
+        try {
+          final installed = await showClaudeCliInstallDialog(context);
+          if (installed && mounted && !_isDisposed) {
+            unawaited(_controller.probeClaudeCode());
+          }
+        } finally {
+          _showingClaudeInstallDialog = false;
+        }
+      });
+    }
     if (!_controller.isLoading && !_hasSessionLlmOverride) {
       final active = _controller.activeLlmConfig;
       final defaultProfileId = tk_llm.LlmSettingsService.instance.selectedProfile?.id;

@@ -24,6 +24,7 @@ namespace TealKit.VisualStudio.Services
         private readonly VsIdeBridge _ide;
         private readonly YamlConfigService _yaml;
         private readonly Action<object> _postToWebView;
+        private bool _claudeMissingPromptShown;
 
         public WebViewMessageRouter(
             AgentBackendManager agent,
@@ -97,6 +98,53 @@ namespace TealKit.VisualStudio.Services
                 if (summary.Length > 120) summary = summary.Substring(0, 120) + "...";
                 _ = _ide.ShowStatusMessageAsync($"Claude Code: background task {status} — {summary}");
             }
+            else if (string.Equals(eventName, "error", StringComparison.OrdinalIgnoreCase) &&
+                     string.Equals(ev.Value<string>("code"), "CLAUDE_NOT_FOUND", StringComparison.OrdinalIgnoreCase) &&
+                     !_claudeMissingPromptShown)
+            {
+                _claudeMissingPromptShown = true;
+                _ = PromptOrInstallClaudeCliAsync();
+            }
+        }
+
+        private async Task PromptOrInstallClaudeCliAsync()
+        {
+            try
+            {
+                var npmPath = ClaudeCodeBackend.FindNpmPath();
+                if (!string.IsNullOrEmpty(npmPath))
+                {
+                    var confirmed = await _ide.ShowWarningConfirmAsync(
+                        "TealKit Coder — Claude Code CLI Not Found",
+                        $"Claude Code CLI (claude) was not found on PATH.\n\n" +
+                        $"Node.js / npm was detected at:\n{npmPath}\n\n" +
+                        $"Do you want TealKit Coder to install @anthropic-ai/claude-code globally now?\n\n" +
+                        $"Command: npm install -g @anthropic-ai/claude-code");
+                    if (confirmed)
+                    {
+                        var cmdText = $"& '{npmPath!.Replace("'", "''")}' install -g @anthropic-ai/claude-code; Write-Host ''; Write-Host 'Next step: run claude auth login, then click Retry in TealKit Coder.' -ForegroundColor Green";
+                        Process.Start(new ProcessStartInfo
+                        {
+                            FileName = "powershell.exe",
+                            Arguments = $"-NoExit -Command \"{cmdText.Replace("\"", "\\\"")}\"",
+                            UseShellExecute = true
+                        });
+                    }
+                    return;
+                }
+
+                await _ide.ShowWarningMessageAsync(
+                    "TealKit Coder — Claude Code CLI Not Found",
+                    "Claude Code CLI and Node.js (npm) were not found on this machine.\n\n" +
+                    "Install Claude Code using either:\n" +
+                    "1. Native Windows installer (PowerShell):\n   irm https://claude.ai/install.ps1 | iex\n\n" +
+                    "2. Or install Node.js (https://nodejs.org) and run:\n   npm install -g @anthropic-ai/claude-code\n\n" +
+                    "After installing, run `claude auth login` and click Retry in TealKit Coder (or set the executable path in Claude Settings).");
+            }
+            catch
+            {
+                // Ignore popup errors
+            }
         }
 
         private void PushAllConfigs()
@@ -162,6 +210,10 @@ namespace TealKit.VisualStudio.Services
                 case "switch_engine":
                 {
                     var target = message.Value<string>("engine") ?? "tealkit";
+                    if (string.Equals(target, "claude", StringComparison.OrdinalIgnoreCase))
+                    {
+                        _claudeMissingPromptShown = false;
+                    }
                     var ws = await _ide.GetWorkspaceDirectoryAsync();
                     var state = await _agent.SwitchEngineAsync(target, ws);
                     state["type"] = "engine_state";
@@ -175,6 +227,7 @@ namespace TealKit.VisualStudio.Services
 
                 case "save_claude_settings":
                 {
+                    _claudeMissingPromptShown = false;
                     var dirs = (message["additionalDirs"] as JArray)?
                         .Select(t => (t.Value<string>() ?? string.Empty).Trim())
                         .Where(s => !string.IsNullOrEmpty(s))
@@ -250,6 +303,12 @@ namespace TealKit.VisualStudio.Services
                     Directory.CreateDirectory(claudeDir);
                     if (!File.Exists(settingsFile)) File.WriteAllText(settingsFile, "{}\n");
                     await _ide.OpenFileAsync(settingsFile);
+                    break;
+                }
+
+                case "claude_install_cli":
+                {
+                    await PromptOrInstallClaudeCliAsync();
                     break;
                 }
 
@@ -347,6 +406,7 @@ namespace TealKit.VisualStudio.Services
 
                 case "restart_agent":
                 {
+                    _claudeMissingPromptShown = false;
                     var ws = await _ide.GetWorkspaceDirectoryAsync();
                     await Task.Run(() => _agent.Restart(ws));
                     PushAllConfigs();

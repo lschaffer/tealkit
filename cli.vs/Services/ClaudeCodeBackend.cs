@@ -124,19 +124,137 @@ namespace TealKit.VisualStudio.Services
             };
         }
 
+        private static string StripOuterQuotes(string? raw)
+        {
+            var trimmed = (raw ?? string.Empty).Trim();
+            if (trimmed.Length >= 2 &&
+                ((trimmed.StartsWith("\"") && trimmed.EndsWith("\"")) ||
+                 (trimmed.StartsWith("'") && trimmed.EndsWith("'"))))
+            {
+                return trimmed.Substring(1, trimmed.Length - 2).Trim();
+            }
+            return trimmed;
+        }
+
+        private static string PreferNativeWindowsBinary(string filePath)
+        {
+            if (filePath.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase) ||
+                filePath.EndsWith(".bat", StringComparison.OrdinalIgnoreCase))
+            {
+                var dir = Path.GetDirectoryName(filePath);
+                if (!string.IsNullOrEmpty(dir))
+                {
+                    var nativeExe = Path.Combine(dir!, "node_modules", "@anthropic-ai", "claude-code", "bin", "claude.exe");
+                    if (File.Exists(nativeExe)) return nativeExe;
+                }
+            }
+            return filePath;
+        }
+
+        private static string? ResolveCandidatePath(string rawPath)
+        {
+            var cleaned = StripOuterQuotes(rawPath);
+            if (string.IsNullOrEmpty(cleaned)) return null;
+
+            if (File.Exists(cleaned))
+            {
+                return PreferNativeWindowsBinary(cleaned);
+            }
+
+            if (Directory.Exists(cleaned))
+            {
+                var relCandidates = new[]
+                {
+                    "claude.exe",
+                    "claude.cmd",
+                    "claude.bat",
+                    Path.Combine("bin", "claude.exe"),
+                    Path.Combine("bin", "claude.cmd"),
+                    Path.Combine("node_modules", "@anthropic-ai", "claude-code", "bin", "claude.exe")
+                };
+                foreach (var rel in relCandidates)
+                {
+                    try
+                    {
+                        var candidate = Path.Combine(cleaned, rel);
+                        if (File.Exists(candidate)) return PreferNativeWindowsBinary(candidate);
+                    }
+                    catch { }
+                }
+            }
+
+            return null;
+        }
+
+        public static string? FindNpmPath()
+        {
+            var pathEnv = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
+            var exts = new[] { ".cmd", ".exe", ".bat" };
+            foreach (var dir in pathEnv.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                var trimmed = StripOuterQuotes(dir);
+                if (string.IsNullOrEmpty(trimmed)) continue;
+                foreach (var ext in exts)
+                {
+                    try
+                    {
+                        var full = Path.Combine(trimmed, "npm" + ext);
+                        if (File.Exists(full)) return full;
+                    }
+                    catch { }
+                }
+            }
+
+            var pf = Environment.GetEnvironmentVariable("ProgramFiles") ?? @"C:\Program Files";
+            var pf86 = Environment.GetEnvironmentVariable("ProgramFiles(x86)") ?? @"C:\Program Files (x86)";
+            var nvmSymlink = StripOuterQuotes(Environment.GetEnvironmentVariable("NVM_SYMLINK"));
+            var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+
+            var candidates = new List<string>();
+            if (!string.IsNullOrEmpty(nvmSymlink))
+            {
+                candidates.Add(Path.Combine(nvmSymlink, "npm.cmd"));
+                candidates.Add(Path.Combine(nvmSymlink, "npm.exe"));
+            }
+            candidates.Add(Path.Combine(pf, "nodejs", "npm.cmd"));
+            candidates.Add(Path.Combine(pf, "nodejs", "npm.exe"));
+            candidates.Add(Path.Combine(pf86, "nodejs", "npm.cmd"));
+            if (!string.IsNullOrEmpty(appData))
+            {
+                candidates.Add(Path.Combine(appData, "npm", "npm.cmd"));
+            }
+
+            foreach (var c in candidates)
+            {
+                try
+                {
+                    if (File.Exists(c)) return c;
+                }
+                catch { }
+            }
+
+            return null;
+        }
+
         public string? ResolveClaudePath()
         {
-            var configured = (Settings.CliPath ?? string.Empty).Trim();
-            if (!string.IsNullOrEmpty(configured) && File.Exists(configured))
+            var configured = StripOuterQuotes(Settings.CliPath);
+            if (!string.IsNullOrEmpty(configured))
             {
-                return configured;
+                var resolved = ResolveCandidatePath(configured);
+                if (!string.IsNullOrEmpty(resolved))
+                {
+                    return resolved;
+                }
             }
 
             var userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
             var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            var pf = Environment.GetEnvironmentVariable("ProgramFiles") ?? @"C:\Program Files";
+            var nvmSymlink = StripOuterQuotes(Environment.GetEnvironmentVariable("NVM_SYMLINK"));
 
-            var candidates = new[]
+            var candidates = new List<string>
             {
                 Path.Combine(userProfile, ".local", "bin", "claude.exe"),
                 Path.Combine(appData, "npm", "claude.cmd"),
@@ -144,24 +262,35 @@ namespace TealKit.VisualStudio.Services
                 Path.Combine(localAppData, "Programs", "claude", "claude.exe"),
                 Path.Combine(userProfile, ".claude", "local", "claude.exe")
             };
+            if (!string.IsNullOrEmpty(nvmSymlink))
+            {
+                candidates.Add(Path.Combine(nvmSymlink, "claude.exe"));
+                candidates.Add(Path.Combine(nvmSymlink, "claude.cmd"));
+            }
+            candidates.Add(Path.Combine(pf, "nodejs", "claude.exe"));
+            candidates.Add(Path.Combine(pf, "nodejs", "claude.cmd"));
 
             foreach (var c in candidates)
             {
-                if (File.Exists(c)) return c;
+                try
+                {
+                    if (File.Exists(c)) return PreferNativeWindowsBinary(c);
+                }
+                catch { }
             }
 
             var pathEnv = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
             var exts = new[] { ".exe", ".cmd", ".bat" };
             foreach (var dir in pathEnv.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
             {
-                var trimmed = dir.Trim().Trim('"');
+                var trimmed = StripOuterQuotes(dir);
                 if (string.IsNullOrEmpty(trimmed)) continue;
                 foreach (var ext in exts)
                 {
                     try
                     {
                         var full = Path.Combine(trimmed, "claude" + ext);
-                        if (File.Exists(full)) return full;
+                        if (File.Exists(full)) return PreferNativeWindowsBinary(full);
                     }
                     catch { }
                 }
@@ -209,11 +338,14 @@ namespace TealKit.VisualStudio.Services
         public JObject GetDetectedInfoPayload()
         {
             var path = ResolveClaudePath();
+            var npmPath = FindNpmPath();
             var payload = new JObject
             {
                 ["claudeAvailable"] = !string.IsNullOrEmpty(path),
                 ["claudePath"] = path ?? string.Empty,
                 ["claudeVersion"] = _detectedVersion ?? string.Empty,
+                ["claudeNpmAvailable"] = !string.IsNullOrEmpty(npmPath),
+                ["claudeNpmPath"] = npmPath ?? string.Empty,
                 ["claudeConfig"] = new JObject
                 {
                     ["cliPath"] = Settings.CliPath ?? string.Empty,
@@ -381,11 +513,13 @@ namespace TealKit.VisualStudio.Services
         {
             var isScript = binPath.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase) ||
                            binPath.EndsWith(".bat", StringComparison.OrdinalIgnoreCase);
+            var comSpec = Environment.GetEnvironmentVariable("ComSpec");
+            if (string.IsNullOrWhiteSpace(comSpec)) comSpec = "cmd.exe";
 
             var psi = new ProcessStartInfo
             {
-                FileName = isScript ? "cmd.exe" : binPath,
-                Arguments = isScript ? $"/c \"\"{binPath}\" {args}\"" : args,
+                FileName = isScript ? comSpec! : binPath,
+                Arguments = isScript ? $"/d /s /c \"\"{binPath}\" {args}\"" : args,
                 WorkingDirectory = Directory.Exists(workingDir) ? workingDir : Environment.CurrentDirectory,
                 UseShellExecute = false,
                 RedirectStandardInput = true,
@@ -415,14 +549,23 @@ namespace TealKit.VisualStudio.Services
                 if (string.IsNullOrEmpty(bin))
                 {
                     OnStatusChanged?.Invoke("error");
-                    var msg = "Claude Code CLI (`claude`) was not found on PATH. Install it with `npm install -g @anthropic-ai/claude-code`, run `claude login`, or configure the executable path in Settings.";
+                    var npmPath = FindNpmPath();
+                    var configured = StripOuterQuotes(Settings.CliPath);
+                    var configuredHint = !string.IsNullOrEmpty(configured)
+                        ? $" (configured path \"{configured}\" did not contain a claude executable)"
+                        : string.Empty;
+                    var msg = !string.IsNullOrEmpty(npmPath)
+                        ? $"Claude Code CLI (`claude`) was not found on PATH{configuredHint}. Node.js/npm was detected — click \"Install Claude CLI\" or run `npm install -g @anthropic-ai/claude-code`, then run `claude auth login`."
+                        : $"Claude Code CLI (`claude`) was not found on PATH{configuredHint}. Install Node.js (https://nodejs.org) and run `npm install -g @anthropic-ai/claude-code`, or use `irm https://claude.ai/install.ps1 | iex`, then run `claude auth login`.";
                     OnLog?.Invoke($"[ClaudeCode] {msg}");
                     OnEvent?.Invoke(new JObject
                     {
                         ["event"] = "error",
                         ["engine"] = "claude",
                         ["code"] = "CLAUDE_NOT_FOUND",
-                        ["message"] = msg
+                        ["message"] = msg,
+                        ["npmAvailable"] = !string.IsNullOrEmpty(npmPath),
+                        ["npmPath"] = npmPath ?? string.Empty
                     });
                     OnEvent?.Invoke(new JObject
                     {
@@ -703,7 +846,10 @@ namespace TealKit.VisualStudio.Services
                         ["behavior"] = "allow",
                         ["updatedInput"] = updatedInput ?? pending.Input ?? new JObject()
                     };
-                    if (always)
+                    // Never auto-allow AskUserQuestion — Claude Code CLI requires interactive answers
+                    // in updatedInput.answers for every AskUserQuestion turn.
+                    var isAskUserQuestion = string.Equals(pending.ToolName, "AskUserQuestion", StringComparison.OrdinalIgnoreCase);
+                    if (always && !isAskUserQuestion)
                     {
                         if (pending.Suggestions != null && pending.Suggestions.Count > 0)
                         {
