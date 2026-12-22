@@ -1411,15 +1411,10 @@ export class ClaudeCodeBackend extends EventEmitter {
     }
   }
 
-  public sendPrompt(
+  private buildUserContentBlocks(
     text: string,
     options: { images?: any[]; attachments?: any[]; contextFiles?: string[] } = {}
-  ): void {
-    if (!this.proc || !this.isRunning) {
-      this.start(this.workspaceDir, this.mode);
-      if (!this.proc || !this.isRunning) return;
-    }
-
+  ): any[] {
     const contentBlocks: any[] = [];
     let fullText = text || '';
 
@@ -1449,7 +1444,19 @@ export class ClaudeCodeBackend extends EventEmitter {
         source: { type: 'base64', media_type: mediaType, data: cleaned },
       });
     }
+    return contentBlocks;
+  }
 
+  public sendPrompt(
+    text: string,
+    options: { images?: any[]; attachments?: any[]; contextFiles?: string[] } = {}
+  ): void {
+    if (!this.proc || !this.isRunning) {
+      this.start(this.workspaceDir, this.mode);
+      if (!this.proc || !this.isRunning) return;
+    }
+
+    const contentBlocks = this.buildUserContentBlocks(text, options);
     if (contentBlocks.length === 0) return;
 
     this.cancelAutoContinueTimer();
@@ -1465,6 +1472,39 @@ export class ClaudeCodeBackend extends EventEmitter {
         content: contentBlocks,
       },
     });
+  }
+
+  /**
+   * Injects an immediate follow-up user message into an actively running Claude Code
+   * `stream-json` turn without resetting turn state or emitting a duplicate `start` event.
+   * Falls back to `sendPrompt()` if Claude is currently idle.
+   */
+  public steerPrompt(
+    text: string,
+    options: { images?: any[]; attachments?: any[]; contextFiles?: string[] } = {}
+  ): boolean {
+    if (!this.proc || !this.isRunning || !this.state.isTurnActive) {
+      this.sendPrompt(text, options);
+      return false;
+    }
+
+    const contentBlocks = this.buildUserContentBlocks(text, options);
+    if (contentBlocks.length === 0) return false;
+
+    this.cancelAutoContinueTimer();
+    this.writeStdin({
+      type: 'user',
+      message: {
+        role: 'user',
+        content: contentBlocks,
+      },
+    });
+    this.emitEvent({
+      event: 'steer_injected',
+      engine: 'claude',
+      message: text,
+    });
+    return true;
   }
 
   public respondPermission(id: string, approved: boolean, always: boolean = false, updatedInput?: any): void {

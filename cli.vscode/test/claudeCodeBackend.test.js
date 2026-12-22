@@ -658,3 +658,26 @@ test('respondPermission never emits updatedPermissions for AskUserQuestion even 
   assert.deepEqual(body.updatedInput.answers, { 'Pick one?': 'Option A' });
   assert.equal(body.updatedPermissions, undefined);
 });
+
+test('steerPrompt injects mid-turn user message without resetting turn state or emitting duplicate start', () => {
+  const backend = new ClaudeCodeBackend({}, () => {});
+  const written = [];
+  const events = [];
+  backend.proc = {};
+  backend.isRunning = true;
+  backend.state.isTurnActive = true;
+  backend.writeStdin = (payload) => written.push(payload);
+  backend.on('rpc_event', (ev) => events.push(ev));
+
+  const steered = backend.steerPrompt('Actually skip tests and run lint first', {
+    contextFiles: ['src/app.ts'],
+  });
+
+  assert.equal(steered, true);
+  assert.equal(written.length, 1);
+  assert.equal(written[0].type, 'user');
+  assert.match(written[0].message.content[0].text, /@src\/app\.ts/);
+  assert.match(written[0].message.content[0].text, /Actually skip tests/);
+  assert.equal(events.some((e) => e.event === 'start'), false);
+  assert.equal(events.some((e) => e.event === 'steer_injected'), true);
+});

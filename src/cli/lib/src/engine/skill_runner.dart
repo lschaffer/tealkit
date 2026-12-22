@@ -563,6 +563,8 @@ class SkillRunner {
             break;
           case AgentWorkflowMemoryEvent():
             break;
+          case AgentSteerInjectedEvent():
+            break;
           case AgentTextChunkEvent():
             spinner.clear();
             break;

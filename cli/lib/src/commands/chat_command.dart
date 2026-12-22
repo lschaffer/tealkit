@@ -1564,6 +1564,10 @@ Commands:
                   '🧠 [Episodic Memory] Recalled $recalledTurnCount historical turns (Archive: $archiveId${query != null && query.isNotEmpty ? ', Query: "$query"' : ''})',
                 ));
                 spinner.start('Thinking...');
+              case AgentSteerInjectedEvent(:final message):
+                spinner.clear();
+                stdout.writeln(TerminalPrinter.cyan('↪ [Steer] $message'));
+                spinner.start('Thinking...');
               case AgentSubAgentStartedEvent(:final subAgentKey, :final task):
                 spinner.clear();
                 stdout.writeln(TerminalPrinter.cyan('🤖 [Delegation] Spawning sub-agent "$subAgentKey"...'));

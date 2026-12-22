@@ -85,6 +85,13 @@ export class TealKitChatViewProvider implements vscode.WebviewViewProvider {
             contextFiles: Array.isArray(message.contextFiles) ? message.contextFiles : [],
           });
           break;
+        case 'steer_prompt':
+          this._agent.steerPrompt(message.text, {
+            images: Array.isArray(message.images) ? message.images : [],
+            attachments: Array.isArray(message.attachments) ? message.attachments : [],
+            contextFiles: Array.isArray(message.contextFiles) ? message.contextFiles : [],
+          });
+          break;
         case 'pick_attachments': {
           const picked = await this.pickAttachmentFiles();
           if (picked.length > 0) {
@@ -1851,6 +1858,9 @@ export class TealKitChatViewProvider implements vscode.WebviewViewProvider {
         <button id="cancel-btn" class="cancel-btn" title="Cancel operation">✕ Cancel</button>
       </div>
 
+      <!-- Antigravity-Style Queued Prompts Tray -->
+      <div id="prompt-queue-tray" class="prompt-queue-tray hidden"></div>
+
       <!-- Input Footer -->
       <div class="input-area">
         <div id="at-mention-popup" class="at-mention-popup hidden"></div>
@@ -1867,7 +1877,10 @@ export class TealKitChatViewProvider implements vscode.WebviewViewProvider {
             <button id="clear-btn" class="icon-btn" title="Clear Session">🧹</button>
             <button id="tasks-btn" class="icon-btn" title="Open tasks.md">📋</button>
           </div>
-          <button id="send-btn" class="send-btn">Send ↵</button>
+          <div class="input-right">
+            <button id="queue-btn" class="queue-btn hidden" title="Add prompt to queue while agent is working (Ctrl+Enter)">+ Queue</button>
+            <button id="send-btn" class="send-btn">Send ↵</button>
+          </div>
         </div>
       </div>
     </div>

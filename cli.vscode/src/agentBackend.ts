@@ -241,6 +241,18 @@ export class AgentBackendManager extends EventEmitter {
     }
   }
 
+  public steerPrompt(
+    text: string,
+    imagesOrOptions: any[] | { images?: any[]; attachments?: any[]; contextFiles?: string[] } = []
+  ): void {
+    if (this._activeEngine === 'claude') {
+      const opts = Array.isArray(imagesOrOptions) ? { images: imagesOrOptions } : imagesOrOptions;
+      this.claude.steerPrompt(text, opts);
+    } else {
+      this.tealkit.steerPrompt(text, imagesOrOptions);
+    }
+  }
+
   public cancel(): void {
     if (this._activeEngine === 'claude') {
       this.claude.cancel();

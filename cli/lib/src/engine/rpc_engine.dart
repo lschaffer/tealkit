@@ -1212,6 +1212,39 @@ class TealKitRpcEngine {
               _sendEvent('cancelled', {'id': ?requestId});
             }
 
+          case 'steer':
+            final steerText =
+                (request['text'] as String? ?? request['prompt'] as String? ?? '')
+                    .trim();
+            final steerContextFiles =
+                (request['contextFiles'] as List?)
+                    ?.map((e) => e.toString())
+                    .where((e) => e.trim().isNotEmpty)
+                    .toList() ??
+                const <String>[];
+            final fullSteerText = steerContextFiles.isNotEmpty
+                ? '${steerContextFiles.map((f) => '@$f').join(' ')}\n\n$steerText'
+                : steerText;
+            if (fullSteerText.isEmpty) break;
+            if (_isTurnActive && _activeEngine != null) {
+              final accepted = _activeEngine!.injectUserMessage(
+                'code_agent',
+                fullSteerText,
+              );
+              if (accepted) {
+                _log('Queued mid-turn steer message (${fullSteerText.length} chars)');
+                _sendEvent('log', {
+                  'id': ?requestId,
+                  'message': '↪ Queued immediate follow-up for next agent step...',
+                });
+              }
+            } else {
+              _sendEvent('log', {
+                'id': ?requestId,
+                'message': 'Agent is idle — send as normal prompt.',
+              });
+            }
+
           case 'clear_session':
           case 'new_session':
             history.clear();
@@ -2262,6 +2295,16 @@ class TealKitRpcEngine {
                   'archiveId': archiveId,
                   'recalledTurnCount': recalledTurnCount,
                   'query': query,
+                });
+
+              case AgentSteerInjectedEvent(:final message):
+                _sendEvent('steer_injected', {
+                  'id': turnId,
+                  'message': message,
+                });
+                _sendEvent('log', {
+                  'id': turnId,
+                  'message': '↪ Injected follow-up prompt into active turn',
                 });
 
               case AgentSkillsChangedEvent(:final activeSkills):

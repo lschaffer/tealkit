@@ -351,6 +351,14 @@ namespace TealKit.VisualStudio.Services
                         message["contextFiles"]);
                     break;
 
+                case "steer_prompt":
+                    _agent.SteerPrompt(
+                        message.Value<string>("text") ?? string.Empty,
+                        message["images"],
+                        message["attachments"],
+                        message["contextFiles"]);
+                    break;
+
                 case "cancel":
                     _agent.Cancel();
                     break;

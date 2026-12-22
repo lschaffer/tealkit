@@ -141,10 +141,10 @@ packages:
     dependency: "direct main"
     description:
       name: dartssh2
-      sha256: "39359aceafcf5940b868249e3c9c6d86e4e0f989eec7417d033c943157c84c51"
+      sha256: a38dc02ab063ebfb07332a59b9be89f0c2611b8559b4d64d2b51ac944f775407
       url: "https://pub.dev"
     source: hosted
-    version: "4.1.0"
+    version: "4.5.0"
   dinja:
     dependency: transitive
     description:
@@ -317,10 +317,10 @@ packages:
     dependency: "direct main"
     description:
       name: llamadart
-      sha256: "1e582f30a981c5692167a27663ebbe3498db720eb273cafe65b9b88db5fe46d3"
+      sha256: da8414d030805bd3419c5df5848c0975650d45f0ae8b2dfb8505899505eb5e8b
       url: "https://pub.dev"
     source: hosted
-    version: "0.28.0"
+    version: "0.35.0"
   logging:
     dependency: transitive
     description:

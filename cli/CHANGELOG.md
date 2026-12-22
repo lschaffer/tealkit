@@ -2,6 +2,12 @@
 
 All notable changes to the TealKit CLI package will be documented in this file.
 
+## 1.4.31
+
+- **Mid-Turn Steering RPC (`action: 'steer'`) & Core Engine Upgrade (`dart_mcp_core: ^1.5.34`)**:
+  - Upgraded to `dart_mcp_core: ^1.5.34`, adding `McpAgentEngine.injectUserMessage(...)` mid-turn user steering, `AgentSteerInjectedEvent`, `ClaudeCodeService.steerPrompt(...)`, and Claude Code background task tracking (`task_started` / `task_progress` / `task_notification` + 2.5s idle auto-continue).
+  - Wired `action: 'steer'` and `steer_injected` events into `TealKitRpcEngine` so IDE extensions can immediately inject follow-up prompts into a running tool-call loop without cancelling completed work.
+
 ## 1.4.30
 
 - **Core Engine Upgrade (`dart_mcp_core: ^1.5.33`)**:

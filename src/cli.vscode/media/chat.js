@@ -31,6 +31,8 @@
   // Chat Elements
   const messagesContainer = document.getElementById('messages');
   const promptInput = document.getElementById('prompt-input');
+  const queueBtn = document.getElementById('queue-btn');
+  const promptQueueTray = document.getElementById('prompt-queue-tray');
   const sendBtn = document.getElementById('send-btn');
   const clearBtn = document.getElementById('clear-btn');
   const tasksBtn = document.getElementById('tasks-btn');
@@ -987,14 +989,27 @@
   }
 
   // --- Chat Event Listeners ---
+  if (queueBtn) {
+    queueBtn.addEventListener('click', () => {
+      submitPrompt();
+    });
+  }
+
   sendBtn.addEventListener('click', () => {
-    if (isGenerating && !promptInput.value.trim() && stagedAttachments.length === 0) {
+    if (isGenerating) {
+      cancelledActiveTurn = true;
       vscode.postMessage({ type: 'cancel' });
       setActivity(false);
       return;
     }
     submitPrompt();
   });
+
+  if (promptInput) {
+    promptInput.addEventListener('input', () => {
+      updateQueueButtonEnabled();
+    });
+  }
 
   function addStagedAttachments(newItems) {
     if (!Array.isArray(newItems) || newItems.length === 0) return;
@@ -1023,10 +1038,12 @@
     if (stagedAttachments.length === 0) {
       attachmentsBar.innerHTML = '';
       attachmentsBar.classList.add('hidden');
+      updateQueueButtonEnabled();
       return;
     }
     attachmentsBar.classList.remove('hidden');
     attachmentsBar.innerHTML = '';
+    updateQueueButtonEnabled();
     stagedAttachments.forEach((att, idx) => {
       const chip = document.createElement('div');
       chip.className = 'att-chip';
@@ -1233,12 +1250,16 @@
   });
 
   clearBtn.addEventListener('click', () => {
+    promptQueue = [];
+    renderPromptQueueTray();
     vscode.postMessage({ type: 'clear' });
     messagesContainer.innerHTML = '';
     currentAssistantBubble = null;
   });
 
   function startNewChatSession() {
+    promptQueue = [];
+    renderPromptQueueTray();
     vscode.postMessage({ type: 'new_session' });
     messagesContainer.innerHTML = '';
     currentAssistantBubble = null;
@@ -1394,6 +1415,7 @@
   });
 
   cancelBtn.addEventListener('click', () => {
+    cancelledActiveTurn = true;
     vscode.postMessage({ type: 'cancel' });
     setActivity(false);
   });
@@ -1844,19 +1866,175 @@
     vscode.postMessage({ type: 'open_tasks' });
   };
 
+  // ── Antigravity-Style Prompt Queue ──────────────────────────
+  let promptQueue = [];
+  let cancelledActiveTurn = false;
+
+  function updateQueueButtonEnabled() {
+    if (!queueBtn) return;
+    const hasContent = !!(promptInput && promptInput.value.trim()) || stagedAttachments.length > 0;
+    queueBtn.disabled = !hasContent;
+  }
+
+  function renderPromptQueueTray() {
+    if (!promptQueueTray) return;
+    if (promptQueue.length === 0) {
+      promptQueueTray.innerHTML = '';
+      promptQueueTray.classList.add('hidden');
+      return;
+    }
+    promptQueueTray.classList.remove('hidden');
+    promptQueueTray.innerHTML = '';
+
+    const header = document.createElement('div');
+    header.className = 'pq-header';
+    const title = document.createElement('span');
+    title.className = 'pq-title';
+    title.textContent = `⏳ Queued (${promptQueue.length})`;
+    const clearAllBtn = document.createElement('button');
+    clearAllBtn.type = 'button';
+    clearAllBtn.className = 'pq-clear-btn';
+    clearAllBtn.textContent = 'Clear';
+    clearAllBtn.title = 'Clear all queued prompts';
+    clearAllBtn.addEventListener('click', () => {
+      promptQueue = [];
+      renderPromptQueueTray();
+    });
+    header.appendChild(title);
+    header.appendChild(clearAllBtn);
+    promptQueueTray.appendChild(header);
+
+    const list = document.createElement('div');
+    list.className = 'pq-list';
+
+    promptQueue.forEach((item, idx) => {
+      const row = document.createElement('div');
+      row.className = 'pq-item';
+
+      const num = document.createElement('span');
+      num.className = 'pq-index';
+      num.textContent = String(idx + 1);
+
+      const preview = document.createElement('span');
+      preview.className = 'pq-text';
+      preview.textContent = item.text.replace(/\s+/g, ' ').trim();
+      preview.title = item.text;
+
+      row.appendChild(num);
+      row.appendChild(preview);
+
+      if (item.sentAttachments && item.sentAttachments.length > 0) {
+        const attBadge = document.createElement('span');
+        attBadge.className = 'pq-att-badge';
+        attBadge.textContent = `📎${item.sentAttachments.length}`;
+        attBadge.title = `${item.sentAttachments.length} attachment(s)`;
+        row.appendChild(attBadge);
+      }
+
+      const actions = document.createElement('div');
+      actions.className = 'pq-actions';
+
+      const steerBtn = document.createElement('button');
+      steerBtn.type = 'button';
+      steerBtn.className = 'pq-btn pq-steer-btn';
+      steerBtn.textContent = '→';
+      steerBtn.title = isGenerating
+        ? 'Send immediately to working engine'
+        : 'Send now';
+      steerBtn.addEventListener('click', () => {
+        const [picked] = promptQueue.splice(idx, 1);
+        renderPromptQueueTray();
+        if (picked) {
+          dispatchPromptPayload(picked, isGenerating);
+        }
+      });
+
+      const upBtn = document.createElement('button');
+      upBtn.type = 'button';
+      upBtn.className = 'pq-btn';
+      upBtn.textContent = '↑';
+      upBtn.title = 'Move up';
+      upBtn.disabled = idx === 0;
+      upBtn.addEventListener('click', () => {
+        if (idx <= 0) return;
+        const tmp = promptQueue[idx - 1];
+        promptQueue[idx - 1] = promptQueue[idx];
+        promptQueue[idx] = tmp;
+        renderPromptQueueTray();
+      });
+
+      const downBtn = document.createElement('button');
+      downBtn.type = 'button';
+      downBtn.className = 'pq-btn';
+      downBtn.textContent = '↓';
+      downBtn.title = 'Move down';
+      downBtn.disabled = idx === promptQueue.length - 1;
+      downBtn.addEventListener('click', () => {
+        if (idx >= promptQueue.length - 1) return;
+        const tmp = promptQueue[idx + 1];
+        promptQueue[idx + 1] = promptQueue[idx];
+        promptQueue[idx] = tmp;
+        renderPromptQueueTray();
+      });
+
+      const removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.className = 'pq-btn pq-remove-btn';
+      removeBtn.textContent = '✕';
+      removeBtn.title = 'Remove from queue';
+      removeBtn.addEventListener('click', () => {
+        promptQueue.splice(idx, 1);
+        renderPromptQueueTray();
+      });
+
+      actions.appendChild(steerBtn);
+      actions.appendChild(upBtn);
+      actions.appendChild(downBtn);
+      actions.appendChild(removeBtn);
+      row.appendChild(actions);
+      list.appendChild(row);
+    });
+
+    promptQueueTray.appendChild(list);
+  }
+
+  function dispatchPromptPayload(item, isSteer) {
+    if (!item) return;
+    if (isSteer && isGenerating) {
+      appendUserMessage(`↪ ${item.text}`, item.sentAttachments || []);
+      vscode.postMessage({
+        type: 'steer_prompt',
+        text: item.text,
+        images: item.images || [],
+        attachments: item.attachments || [],
+        contextFiles: item.contextFiles || [],
+      });
+      updateActivityStep('↪ Sending immediate follow-up to agent...');
+      return;
+    }
+
+    cancelledActiveTurn = false;
+    appendUserMessage(item.text, item.sentAttachments || []);
+    activeTurnTodoCard = null;
+    vscode.postMessage({
+      type: 'prompt',
+      text: item.text,
+      images: item.images || [],
+      attachments: item.attachments || [],
+      contextFiles: item.contextFiles || [],
+    });
+    setActivity(true, 'Agent thinking...');
+  }
+
   function submitPrompt() {
     const raw = promptInput.value.trim();
     if (!raw && stagedAttachments.length === 0) return;
     hideAtMentionPopup();
 
-    if (isGenerating) {
-      vscode.postMessage({ type: 'cancel' });
-      setActivity(false);
-    }
-
     // Handle slash commands in input
     if (raw === '/archive') {
       promptInput.value = '';
+      updateQueueButtonEnabled();
       vscode.postMessage({ type: 'archive_memory' });
       appendUserMessage('/archive');
       return;
@@ -1865,6 +2043,7 @@
     if (raw.startsWith('/skill attach ')) {
       const sName = raw.substring(14).trim();
       promptInput.value = '';
+      updateQueueButtonEnabled();
       vscode.postMessage({ type: 'attach_skill', name: sName });
       appendUserMessage(raw);
       return;
@@ -1873,6 +2052,7 @@
     if (raw.startsWith('/skill detach ')) {
       const sName = raw.substring(14).trim();
       promptInput.value = '';
+      updateQueueButtonEnabled();
       vscode.postMessage({ type: 'detach_skill', name: sName });
       appendUserMessage(raw);
       return;
@@ -1880,6 +2060,7 @@
 
     if (raw === '/skills') {
       promptInput.value = '';
+      updateQueueButtonEnabled();
       window.switchTab('skills');
       return;
     }
@@ -1922,19 +2103,27 @@
       if (m[1]) contextFilesSet.add(m[1]);
     }
 
-    appendUserMessage(promptText, sentAttachments);
-    promptInput.value = '';
-    stagedAttachments = [];
-    renderAttachmentsBar();
-    activeTurnTodoCard = null;
-    vscode.postMessage({
-      type: 'prompt',
+    const payloadItem = {
+      id: 'pq_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
       text: promptText,
+      sentAttachments,
       images,
       attachments: attachmentsPayload,
       contextFiles: Array.from(contextFilesSet),
-    });
-    setActivity(true, 'Agent thinking...');
+    };
+
+    promptInput.value = '';
+    stagedAttachments = [];
+    renderAttachmentsBar();
+    updateQueueButtonEnabled();
+
+    if (isGenerating) {
+      promptQueue.push(payloadItem);
+      renderPromptQueueTray();
+      return;
+    }
+
+    dispatchPromptPayload(payloadItem, false);
   }
 
   let activityTimer = null;
@@ -1978,11 +2167,29 @@
     if (running) {
       sendBtn.textContent = '⏹ Stop';
       sendBtn.classList.add('stop-mode');
-      sendBtn.title = 'Stop current agent run';
+      sendBtn.title = 'Stop current agent run (keeps queued prompts)';
+      if (queueBtn) {
+        queueBtn.classList.remove('hidden');
+        updateQueueButtonEnabled();
+      }
+      if (promptInput) {
+        promptInput.placeholder = 'Add a follow-up to the queue while agent is working... (Ctrl+Enter to queue)';
+      }
     } else {
       sendBtn.textContent = 'Send ↵';
       sendBtn.classList.remove('stop-mode');
       sendBtn.title = 'Send prompt (Ctrl+Enter)';
+      if (queueBtn) {
+        queueBtn.classList.add('hidden');
+      }
+      if (promptInput) {
+        promptInput.placeholder = activeEngine === 'claude'
+          ? 'Ask Claude Code, type @ for files, /compact, or Ctrl+V to paste image... (Ctrl+Enter to send)'
+          : 'Ask TealKit, type @ for files, Ctrl+V to paste image, or /plan... (Ctrl+Enter to send)';
+      }
+    }
+    if (promptQueue.length > 0) {
+      renderPromptQueueTray();
     }
   }
 
@@ -3773,6 +3980,16 @@ system_prompt: |
         bubble.innerHTML = `<div style="font-size: 11.5px; color: #34d399;">↩ Rewound to checkpoint: ${escapeHtml(note)}.</div>`;
         currentAssistantBubble = null;
         scrollToBottom();
+        if (!cancelledActiveTurn && promptQueue.length > 0) {
+          const nextQueued = promptQueue.shift();
+          renderPromptQueueTray();
+          setTimeout(() => {
+            if (!isGenerating && nextQueued) {
+              dispatchPromptPayload(nextQueued, false);
+            }
+          }, 60);
+        }
+        cancelledActiveTurn = false;
         break;
       }
 
@@ -3952,6 +4169,16 @@ system_prompt: |
         }
         currentAssistantBubble = null;
         scrollToBottom();
+        if (!cancelledActiveTurn && promptQueue.length > 0) {
+          const nextQueued = promptQueue.shift();
+          renderPromptQueueTray();
+          setTimeout(() => {
+            if (!isGenerating && nextQueued) {
+              dispatchPromptPayload(nextQueued, false);
+            }
+          }, 60);
+        }
+        cancelledActiveTurn = false;
         break;
       }
 
@@ -3981,11 +4208,17 @@ system_prompt: |
         break;
 
       case 'session_cleared':
+        promptQueue = [];
+        renderPromptQueueTray();
         messagesContainer.innerHTML = '';
         currentAssistantBubble = null;
         updateActiveBackgroundTasks([]);
         setActivity(false);
         resetSessionUsage();
+        break;
+
+      case 'steer_injected':
+        updateActivityStep('↪ Steer injected into active turn...');
         break;
 
       case 'done': {
@@ -4052,6 +4285,16 @@ system_prompt: |
         }
         currentAssistantBubble = null;
         scrollToBottom();
+        if (!cancelledActiveTurn && promptQueue.length > 0) {
+          const nextQueued = promptQueue.shift();
+          renderPromptQueueTray();
+          setTimeout(() => {
+            if (!isGenerating && nextQueued) {
+              dispatchPromptPayload(nextQueued, false);
+            }
+          }, 60);
+        }
+        cancelledActiveTurn = false;
         break;
       }
     }

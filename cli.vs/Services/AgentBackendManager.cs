@@ -274,6 +274,26 @@ namespace TealKit.VisualStudio.Services
             }
         }
 
+        public void SteerPrompt(string text, JToken? images, JToken? attachments, JToken? contextFiles)
+        {
+            if (_activeEngine == "claude")
+            {
+                _claude.SteerPrompt(text, images, attachments, contextFiles);
+            }
+            else
+            {
+                _tealkit.SendCommand(new
+                {
+                    action = "steer",
+                    text = text ?? string.Empty,
+                    prompt = text ?? string.Empty,
+                    images = images,
+                    attachments = attachments,
+                    contextFiles = contextFiles
+                });
+            }
+        }
+
         public void RespondPermission(string id, bool approved, bool always, string? tool, string? risk, JToken? updatedInput = null)
         {
             if (_activeEngine == "claude")

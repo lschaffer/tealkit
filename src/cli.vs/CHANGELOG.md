@@ -2,6 +2,15 @@
 
 All notable changes to the Visual Studio 2022 & 2026 extension will be documented in this file.
 
+## 0.1.18
+
+- **Antigravity-Style Prompt Queue & Mid-Turn Steering (Both TealKit & Claude Code Engines)**:
+  - Chat composer and attachments stay active while an agent turn is running; shows **`+ Queue`** next to **`⏹ Stop`** so `Ctrl+Enter` or clicking `+ Queue` appends follow-up prompts to the queue without cancelling the active run.
+  - Added a compact **Prompt Queue Tray** above the input box with per-item controls: **`→` Send Now (Steer)** to inject immediately into the working engine (`SteerPrompt` mid-turn stdin injection for Claude Code; `action: 'steer'` for TealKit CLI), **`↑` / `↓` Reorder**, **`✕` Remove**, and **`Clear`**.
+  - Automatically drains the next queued prompt when a turn finishes normally while preserving remaining queued prompts if you click **Stop**.
+- **Bundled `tealkit_cli` `1.4.31` (`dart_mcp_core: ^1.5.34`)**:
+  - Refreshed the bundled native `tealkit.exe` engine to `1.4.31` with mid-turn steering (`action: 'steer'`).
+
 ## 0.1.17
 
 - **Windows Claude Code CLI Path Resolution & `.cmd` Quoting Hardening**:

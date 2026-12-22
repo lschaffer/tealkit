@@ -254,6 +254,23 @@ export class TealKitAgentProcess extends EventEmitter {
     }
   }
 
+  public steerPrompt(
+    text: string,
+    imagesOrOptions: any[] | { images?: any[]; attachments?: any[]; contextFiles?: string[] } = []
+  ): void {
+    if (Array.isArray(imagesOrOptions)) {
+      this.sendCommand('steer', { text, prompt: text, images: imagesOrOptions });
+    } else {
+      this.sendCommand('steer', {
+        text,
+        prompt: text,
+        images: imagesOrOptions.images || [],
+        attachments: imagesOrOptions.attachments || [],
+        contextFiles: imagesOrOptions.contextFiles || [],
+      });
+    }
+  }
+
   public cancel(): void {
     this.sendCommand('cancel');
   }

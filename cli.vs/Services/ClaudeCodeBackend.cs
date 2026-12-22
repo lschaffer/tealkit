@@ -751,14 +751,8 @@ namespace TealKit.VisualStudio.Services
             Start(dir, _mode);
         }
 
-        public void SendPrompt(string text, JToken? images, JToken? attachments, JToken? contextFiles)
+        private static JArray BuildUserContentBlocks(string text, JToken? images, JToken? attachments, JToken? contextFiles)
         {
-            if (!IsRunning)
-            {
-                Start(_workspaceDir, _mode);
-                if (!IsRunning) return;
-            }
-
             var contentBlocks = new JArray();
             var fullText = text ?? string.Empty;
 
@@ -805,7 +799,18 @@ namespace TealKit.VisualStudio.Services
 
             AppendImages(images);
             AppendImages(attachments);
+            return contentBlocks;
+        }
 
+        public void SendPrompt(string text, JToken? images, JToken? attachments, JToken? contextFiles)
+        {
+            if (!IsRunning)
+            {
+                Start(_workspaceDir, _mode);
+                if (!IsRunning) return;
+            }
+
+            var contentBlocks = BuildUserContentBlocks(text, images, attachments, contextFiles);
             if (contentBlocks.Count == 0) return;
 
             lock (_sync)
@@ -825,6 +830,39 @@ namespace TealKit.VisualStudio.Services
                     }
                 });
             }
+        }
+
+        public bool SteerPrompt(string text, JToken? images, JToken? attachments, JToken? contextFiles)
+        {
+            if (!IsRunning || !_isTurnActive)
+            {
+                SendPrompt(text, images, attachments, contextFiles);
+                return false;
+            }
+
+            var contentBlocks = BuildUserContentBlocks(text, images, attachments, contextFiles);
+            if (contentBlocks.Count == 0) return false;
+
+            lock (_sync)
+            {
+                CancelAutoContinueLocked();
+                WriteStdinLocked(new JObject
+                {
+                    ["type"] = "user",
+                    ["message"] = new JObject
+                    {
+                        ["role"] = "user",
+                        ["content"] = contentBlocks
+                    }
+                });
+                OnEvent?.Invoke(new JObject
+                {
+                    ["event"] = "steer_injected",
+                    ["engine"] = "claude",
+                    ["message"] = text ?? string.Empty
+                });
+            }
+            return true;
         }
 
         public void RespondPermission(string id, bool approved, bool always, JToken? updatedInput = null)

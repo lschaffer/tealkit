@@ -2,6 +2,22 @@
 
 This file tracks release changes by version.
 
+## v3.0.11+226 - Antigravity-Style Prompt Queue, Mid-Turn Steering, Compact Intermediate Cards & Claude Code Background-Task Auto-Continue (`dart_mcp_core: ^1.5.34`, `flutter_ui_mcp*: ^1.5.40`)
+
+### Highlights & New Features
+- **Antigravity-Style Prompt Queue & Mid-Turn Steering (App, CLI, VS Code & Visual Studio)**:
+  - Keep composing follow-up prompts (with attachments) while the agent is actively running (`isGenerating == true`) — submitting queues items into a compact **Prompt Queue Tray** above the input box instead of blocking or cancelling the active turn.
+  - Per-item controls let you **`→` Send Immediately (Steer)** straight into the running TealKit (`McpAgentEngine.injectUserMessage` / `action: 'steer'`) or Claude Code (`stream-json` mid-turn stdin injection) loop, **`↑` / `↓` Reorder**, **`✕` Remove**, or **`Clear`**.
+  - Automatically drains the next queued prompt on normal turn completion while keeping queued items intact if you click **Stop**.
+- **Clean Intermediate Step Cards & Claude Code Narration Fix (`flutter_ui_mcp_core: ^1.5.40`)**:
+  - Fixed Claude Code multi-tool turns concatenating and re-displaying prior narrations below every tool approval/execution: each intermediate narration is now flushed above its tool call as a compact **2–3 line card** (`isIntermediate: true`) with inline expand/collapse and the existing fullscreen magnifier (`Icons.zoom_in`), keeping only the final answer full-size.
+- **Claude Code Background Task Auto-Continue in Desktop App (`dart_mcp_core: ^1.5.34`, `flutter_ui_mcp_core: ^1.5.40`)**:
+  - Added `task_started`, `task_progress`, `task_notification`, and `<task-notification>` XML tracking plus 2.5s idle auto-continue in `ClaudeCodeService` so Desktop Coder Mode automatically resumes when Claude Code background builds/tests complete instead of stalling at Idle.
+- **Synchronized Suite Builds**:
+  - Upgraded `flutter_ui_mcp_embedded: ^1.5.43` and shipped **`tealkit_cli` `1.4.31`**, **`tealkit-vscode` `0.1.38`**, **`TealKit.VisualStudio` `0.1.18`**, and Windows MSIX `3.0.11+226`.
+
+---
+
 ## v3.0.11+225 - Claude Code Interactive `AskUserQuestion`, Windows `.cmd` Space-Quoting & Missing-CLI Install Prompt (`dart_mcp_core: ^1.5.33`, `flutter_ui_mcp*: ^1.5.39`)
 
 ### Highlights & Fixes

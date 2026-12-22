@@ -2408,6 +2408,10 @@ Commands:
                   ),
                 );
                 spinner.start('Thinking...');
+              case AgentSteerInjectedEvent(:final message):
+                spinner.clear();
+                stdout.writeln(TerminalPrinter.cyan('↪ [Steer] $message'));
+                spinner.start('Thinking...');
               case AgentSubAgentStartedEvent(:final subAgentKey, :final task):
                 spinner.clear();
                 stdout.writeln(

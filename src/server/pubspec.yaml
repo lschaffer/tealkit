@@ -42,7 +42,7 @@ dependencies:
 
   
   # SSH / SFTP
-  dartssh2: ^4.1.0
+  dartssh2: ^4.5.0
     #path: ../third_party/dartssh2
 
   # IMAP email (pure Dart — used by ServerImapMcp)
@@ -52,7 +52,7 @@ dependencies:
   archive: ^4.0.0
 
   # Embedded GGUF inference via llama.cpp
-  llamadart: ^0.28.0
+  llamadart: ^0.35.0
 
 dev_dependencies:
   lints: ^6.1.0
