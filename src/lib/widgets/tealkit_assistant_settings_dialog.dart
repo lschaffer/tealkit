@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -15,6 +16,7 @@ import '../l10n/app_localizations.dart';
 import '../database/duckdb_service.dart';
 import '../mcp/internal_mcp_registry.dart';
 import '../mcp/servers/document_mcp_server.dart';
+import '../mcp/servers/ssh_mcp_server.dart';
 import '../mcp/servers/website_search_mcp_server.dart';
 import '../services/github_mcp_library_service.dart';
 import '../services/external_tools_settings_service.dart';
@@ -2815,6 +2817,10 @@ class _TealKitAssistantSettingsDialogState
                                       _buildGithubTokenConfigRow(theme),
                                       const Divider(height: 16),
                                     ],
+                                    if (info.type == 'ssh') ...[
+                                      _buildSshConfigRow(theme),
+                                      const Divider(height: 16),
+                                    ],
                                     for (final toolName in groupToolNames) ...[
                                       Builder(
                                         builder: (ctx) {
@@ -3312,58 +3318,58 @@ class _TealKitAssistantSettingsDialogState
     required ValueChanged<bool> onToggle,
   }) {
     if (isMobile) {
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Top row: Icon + full-width Tool Name (no mid-word breaks) + Switch
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Icon(
-                  icon,
-                  color: isEnabled ? AppTheme.primaryBlue : Colors.grey,
-                  size: 22,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    title,
-                    style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      fontSize: 15,
-                      color: isEnabled ? null : Colors.grey,
+      return InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onExpandToggle,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Top row: Icon + full-width Tool Name + independent Switch
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Icon(
+                    icon,
+                    color: isEnabled ? AppTheme.primaryBlue : Colors.grey,
+                    size: 22,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 15,
+                        color: isEnabled ? null : Colors.grey,
+                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(width: 6),
+                  Switch.adaptive(
+                    value: isEnabled,
+                    activeTrackColor: AppTheme.primaryBlue,
+                    onChanged: onToggle,
+                  ),
+                ],
+              ),
+              if (description.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(
+                  description,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
                   ),
                 ),
-                const SizedBox(width: 6),
-                Switch.adaptive(
-                  value: isEnabled,
-                  activeTrackColor: AppTheme.primaryBlue,
-                  onChanged: onToggle,
-                ),
               ],
-            ),
-            if (description.isNotEmpty) ...[
-              const SizedBox(height: 4),
-              Text(
-                description,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-            if (toolCountLabel != null) ...[
-              const SizedBox(height: 8),
-              InkWell(
-                borderRadius: BorderRadius.circular(14),
-                onTap: onExpandToggle,
-                child: Container(
+              if (toolCountLabel != null) ...[
+                const SizedBox(height: 8),
+                Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 10,
                     vertical: 4,
@@ -3394,64 +3400,89 @@ class _TealKitAssistantSettingsDialogState
                     ],
                   ),
                 ),
-              ),
+              ],
             ],
-          ],
+          ),
         ),
       );
     }
 
-    return SwitchListTile(
-      secondary: Icon(
-        icon,
-        color: isEnabled ? AppTheme.primaryBlue : Colors.grey,
-      ),
-      title: Row(
-        children: [
-          Expanded(
-            child: Text(
-              title,
-              style: TextStyle(
-                fontWeight: FontWeight.w600,
-                color: isEnabled ? null : Colors.grey,
+    // Desktop / tablet: tapping anywhere on the header or tools count chip
+    // expands/collapses the card; only the Switch toggles enable/disable.
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: onExpandToggle,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        child: Row(
+          children: [
+            Icon(
+              icon,
+              color: isEnabled ? AppTheme.primaryBlue : Colors.grey,
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 15,
+                      color: isEnabled ? null : Colors.grey,
+                    ),
+                  ),
+                  if (description.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      description,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
-          ),
-          if (toolCountLabel != null) ...[
-            const SizedBox(width: 4),
-            Chip(
-              label: Text(
-                toolCountLabel,
-                style: const TextStyle(fontSize: 11),
+            if (toolCountLabel != null) ...[
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: AppTheme.primaryBlue.withAlpha(25),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: AppTheme.primaryBlue.withAlpha(70),
+                  ),
+                ),
+                child: Text(
+                  toolCountLabel,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
               ),
-              visualDensity: VisualDensity.compact,
-              backgroundColor: AppTheme.primaryBlue.withAlpha(25),
+            ],
+            const SizedBox(width: 6),
+            Icon(
+              isExpanded ? Icons.expand_less : Icons.expand_more,
+              size: 20,
+              color: Colors.grey,
+            ),
+            const SizedBox(width: 8),
+            Switch.adaptive(
+              value: isEnabled,
+              activeTrackColor: AppTheme.primaryBlue,
+              onChanged: onToggle,
             ),
           ],
-          const SizedBox(width: 4),
-          InkWell(
-            borderRadius: BorderRadius.circular(16),
-            onTap: onExpandToggle,
-            child: Padding(
-              padding: const EdgeInsets.all(4),
-              child: Icon(
-                isExpanded ? Icons.expand_less : Icons.expand_more,
-                size: 20,
-                color: Colors.grey,
-              ),
-            ),
-          ),
-        ],
+        ),
       ),
-      subtitle: Text(
-        description,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-        style: const TextStyle(fontSize: 12),
-      ),
-      value: isEnabled,
-      activeTrackColor: AppTheme.primaryBlue,
-      onChanged: onToggle,
     );
   }
 
@@ -5128,6 +5159,297 @@ class _TealKitAssistantSettingsDialogState
 
     tokenCtrl.dispose();
     ownerCtrl.dispose();
+  }
+
+  Widget _buildSshConfigRow(ThemeData theme) {
+    final ds = DataSourcesSettingsService.instance;
+    final configured = ds.isSshConfigured;
+    return Row(
+      children: [
+        Icon(
+          Icons.terminal,
+          size: 18,
+          color: configured ? AppTheme.success : AppTheme.warning,
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'SSH / SFTP Server Connection',
+                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+              ),
+              Text(
+                configured
+                    ? '${ds.sshUsername}@${ds.sshHost}:${ds.sshPort}'
+                        '${ds.sshPrivateKey.isNotEmpty ? ' • PEM key' : ''}'
+                    : 'Not configured — set host & credentials for SSH/script tools',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+        OutlinedButton.icon(
+          onPressed: _showSshConfigDialog,
+          icon: const Icon(Icons.dns_outlined, size: 15),
+          label: Text(configured ? 'Edit SSH' : 'Configure'),
+          style: OutlinedButton.styleFrom(
+            visualDensity: VisualDensity.compact,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _showSshConfigDialog() async {
+    final ds = DataSourcesSettingsService.instance;
+    if (!ds.isLoaded) await ds.load();
+    if (!mounted) return;
+
+    final hostCtrl = TextEditingController(text: ds.sshHost);
+    final portCtrl = TextEditingController(text: ds.sshPort.toString());
+    final userCtrl = TextEditingController(text: ds.sshUsername);
+    final passCtrl = TextEditingController(text: ds.sshPassword);
+    var privateKeyContent = ds.sshPrivateKey;
+    var obscure = true;
+    var testing = false;
+    String? testMsg;
+    bool? testOk;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Row(
+            children: [
+              Icon(Icons.terminal, size: 22),
+              SizedBox(width: 8),
+              Expanded(child: Text('SSH / SFTP Server')),
+            ],
+          ),
+          content: SizedBox(
+            width: 420,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        flex: 3,
+                        child: TextField(
+                          controller: hostCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'Hostname / IP',
+                            hintText: 'e.g. tealkit.dev',
+                            border: OutlineInputBorder(),
+                            prefixIcon: Icon(Icons.dns_outlined),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        flex: 1,
+                        child: TextField(
+                          controller: portCtrl,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(
+                            labelText: 'Port',
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: userCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Username',
+                      border: OutlineInputBorder(),
+                      prefixIcon: Icon(Icons.person_outline),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: passCtrl,
+                    obscureText: obscure,
+                    decoration: InputDecoration(
+                      labelText: 'Password',
+                      border: const OutlineInputBorder(),
+                      prefixIcon: const Icon(Icons.lock_outline),
+                      suffixIcon: IconButton(
+                        icon: Icon(
+                          obscure ? Icons.visibility_off : Icons.visibility,
+                        ),
+                        onPressed: () =>
+                            setDialogState(() => obscure = !obscure),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () async {
+                            final picked = await FilePicker.pickFiles(
+                              type: FileType.any,
+                            );
+                            if (picked.isNotEmpty) {
+                              try {
+                                final bytes = await picked.first.readAsBytes();
+                                final text = utf8.decode(
+                                  bytes,
+                                  allowMalformed: true,
+                                );
+                                if (text.trim().isNotEmpty) {
+                                  setDialogState(
+                                    () => privateKeyContent = text,
+                                  );
+                                }
+                              } catch (_) {}
+                            }
+                          },
+                          icon: const Icon(Icons.key, size: 16),
+                          label: Text(
+                            privateKeyContent.isNotEmpty
+                                ? 'PEM Key Loaded (Replace)'
+                                : 'Load Private Key (PEM)...',
+                          ),
+                        ),
+                      ),
+                      if (privateKeyContent.isNotEmpty) ...[
+                        const SizedBox(width: 6),
+                        IconButton(
+                          tooltip: 'Clear Private Key',
+                          icon: const Icon(Icons.close, size: 18),
+                          onPressed: () =>
+                              setDialogState(() => privateKeyContent = ''),
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: testing
+                        ? null
+                        : () async {
+                            setDialogState(() {
+                              testing = true;
+                              testMsg = null;
+                              testOk = null;
+                            });
+                            final res = await SshMcpServer.testConnection(
+                              host: hostCtrl.text.trim(),
+                              port: int.tryParse(portCtrl.text.trim()) ?? 22,
+                              username: userCtrl.text.trim(),
+                              password: passCtrl.text,
+                              privateKey: privateKeyContent,
+                            );
+                            if (ctx.mounted) {
+                              setDialogState(() {
+                                testing = false;
+                                testOk = res['success'] == true;
+                                testMsg = res['message']?.toString();
+                              });
+                            }
+                          },
+                    icon: testing
+                        ? const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.wifi_tethering, size: 16),
+                    label: const Text('Test SSH Connection'),
+                  ),
+                  if (testMsg != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      testMsg!,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: testOk == true
+                            ? AppTheme.success
+                            : AppTheme.error,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (confirmed == true && mounted) {
+      final host = hostCtrl.text.trim();
+      final port = int.tryParse(portCtrl.text.trim()) ?? 22;
+      final username = userCtrl.text.trim();
+      final password = passCtrl.text;
+
+      await ds.saveSsh(
+        host: host,
+        port: port,
+        username: username,
+        password: password,
+        privateKey: privateKeyContent,
+      );
+
+      final isRemote = ref.read(serverModeProvider).value?.isRemote == true;
+      if (isRemote) {
+        try {
+          final api = ref.read(serverApiClientProvider);
+          if (api != null) {
+            await api.putDataSourcesSettings({
+              'ssh': {
+                'host': host,
+                'port': port,
+                'username': username,
+                'password': password,
+                'private_key': privateKeyContent,
+              },
+            });
+          }
+        } catch (_) {}
+      }
+
+      if (mounted) {
+        setState(() {});
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              host.isNotEmpty
+                  ? 'SSH server saved ($username@$host:$port).'
+                  : 'SSH server cleared.',
+            ),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    }
+
+    hostCtrl.dispose();
+    portCtrl.dispose();
+    userCtrl.dispose();
+    passCtrl.dispose();
   }
 }
 

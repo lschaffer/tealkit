@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:dart_mcp_core/dart_mcp_core.dart';
@@ -36,9 +37,9 @@ class TealKitToolsBuilder {
       try {
         final server = InternalMcpRegistry().create(serverType);
         if (server != null) {
-          if (initParams != null && initParams.isNotEmpty) {
-            server.initialize(initParams);
-          }
+          // Always initialize internal servers so credential-backed servers
+          // (e.g. ssh, github, web_search, gmail) load global Data Sources settings.
+          unawaited(server.initialize(initParams ?? const {}));
           final serverTools = InternalServerLocalTool.adaptServer(server);
           for (final t in serverTools) {
             addTool(t);

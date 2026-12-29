@@ -25,6 +25,7 @@ class SshMcpServer extends InternalMcpServer {
   String _username = '';
   String _password = '';
   String _privateKey = '';
+  bool _hasExplicitHost = false;
 
   // ── Lazy SSH client ──────────────────────────────────────────
   SSHClient? _client;
@@ -234,6 +235,7 @@ class SshMcpServer extends InternalMcpServer {
     final paramPass = (initParams['password'] as String? ?? '').trim();
     final paramKey = (initParams['privateKey'] as String? ?? '').trim();
 
+    _hasExplicitHost = paramHost.isNotEmpty;
     _host = paramHost.isNotEmpty ? paramHost : svc.sshHost;
     _port = (paramPort > 0) ? paramPort : svc.sshPort;
     _username = paramUser.isNotEmpty ? paramUser : svc.sshUsername;
@@ -738,7 +740,34 @@ class SshMcpServer extends InternalMcpServer {
   // Connection helpers
   // ─────────────────────────────────────────────────────────────
 
+  Future<void> _syncCredentialsFromGlobalIfNeeded() async {
+    if (_hasExplicitHost && _host.isNotEmpty) return;
+    final svc = DataSourcesSettingsService.instance;
+    if (!svc.isLoaded) await svc.load();
+    final nextHost = svc.sshHost.trim();
+    final nextPort = svc.sshPort;
+    final nextUser = svc.sshUsername.trim();
+    final nextPass = svc.sshPassword;
+    final nextKey = svc.sshPrivateKey;
+
+    final changed = nextHost != _host ||
+        nextPort != _port ||
+        nextUser != _username ||
+        nextPass != _password ||
+        nextKey != _privateKey;
+
+    if (changed) {
+      await dispose();
+      _host = nextHost;
+      _port = nextPort;
+      _username = nextUser;
+      _password = nextPass;
+      _privateKey = nextKey;
+    }
+  }
+
   Future<SSHClient> _connect() async {
+    await _syncCredentialsFromGlobalIfNeeded();
     if (_client != null) return _client!;
     if (_host.isEmpty) {
       throw StateError('SSH host is not configured. Set global SSH settings or task-level SSH params.');
@@ -862,13 +891,19 @@ class SshMcpServer extends InternalMcpServer {
     required int port,
     required String username,
     required String password,
+    String privateKey = '',
   }) async {
     if (host.isEmpty || username.isEmpty) {
       return {'success': false, 'message': 'Host and username are required.'};
     }
     try {
       final socket = await SSHSocket.connect(host, port).timeout(const Duration(seconds: 10));
-      final client = SSHClient(socket, username: username, onPasswordRequest: () => password);
+      final client = SSHClient(
+        socket,
+        username: username,
+        identities: privateKey.trim().isNotEmpty ? SSHKeyPair.fromPem(privateKey) : null,
+        onPasswordRequest: () => password,
+      );
       await client.authenticated.timeout(const Duration(seconds: 15));
       client.close();
       return {'success': true, 'message': 'Connected to $host:$port as $username.'};

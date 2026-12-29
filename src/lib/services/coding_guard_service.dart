@@ -587,13 +587,34 @@ class FlutterRewindResult {
   });
 }
 
+class _PreTurnGitFile {
+  final String gitRelPath;
+  final String absPath;
+  final bool existed;
+  final String? preBackupPath;
+  final int length;
+
+  const _PreTurnGitFile({
+    required this.gitRelPath,
+    required this.absPath,
+    required this.existed,
+    this.preBackupPath,
+    this.length = 0,
+  });
+}
+
 /// Manages per-turn file snapshots under `<workspace>/.tealkit/checkpoints/` for
 /// Desktop Coding Mode so users can rewind code edits + chat history cleanly.
+///
+/// Captures both direct Dart tool edits (`snapshotFileBeforeEdit`) and external
+/// edits made by subprocess agents such as Claude Code (`Edit`/`Write`/`Bash`)
+/// or `terminal_exec` via lightweight Git working-tree diff snapshotting.
 class FlutterCheckpointManager {
   static final FlutterCheckpointManager instance = FlutterCheckpointManager._();
   FlutterCheckpointManager._();
 
   static const int _maxCheckpoints = 25;
+  static const int _maxGitSnapshotBytes = 10 * 1024 * 1024; // 10 MB per file
 
   String _workspaceDir = '';
   String? _activeTurnId;
@@ -603,6 +624,12 @@ class FlutterCheckpointManager {
   final Set<String> _activeRecordedKeys = {};
   final List<FlutterCheckpointFile> _activeFiles = [];
   final List<FlutterTurnCheckpoint> _checkpoints = [];
+
+  // Git working-tree state captured at beginTurn() so edits made outside Dart
+  // tools (e.g. Claude Code Edit/Write/Bash or terminal_exec) are snapshotted.
+  String? _turnGitRoot;
+  String? _turnStartHead;
+  final Map<String, _PreTurnGitFile> _turnPreDirtyFiles = {};
 
   Directory get _rootDir =>
       Directory(p.join(_workspaceDir, '.tealkit', 'checkpoints'));
@@ -615,6 +642,9 @@ class FlutterCheckpointManager {
     _activeTurnId = null;
     _activeRecordedKeys.clear();
     _activeFiles.clear();
+    _turnGitRoot = null;
+    _turnStartHead = null;
+    _turnPreDirtyFiles.clear();
     _checkpoints.clear();
     _loadIndex();
   }
@@ -653,6 +683,282 @@ class FlutterCheckpointManager {
     } catch (_) {}
   }
 
+  String _normKey(String absPath) =>
+      Platform.isWindows ? absPath.toLowerCase() : absPath;
+
+  bool _isInternalTealKitPath(String gitRelPath) {
+    final norm = gitRelPath.replaceAll('\\', '/');
+    return norm == '.tealkit' ||
+        norm.startsWith('.tealkit/') ||
+        norm.contains('/.tealkit/') ||
+        norm == '.git' ||
+        norm.startsWith('.git/');
+  }
+
+  String? _runGitText(List<String> args, String cwd) {
+    try {
+      final res = Process.runSync(
+        'git',
+        args,
+        workingDirectory: cwd,
+        stdoutEncoding: utf8,
+        stderrEncoding: utf8,
+      );
+      if (res.exitCode != 0) return null;
+      return (res.stdout as String?)?.trim();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  List<int>? _runGitBytes(List<String> args, String cwd) {
+    try {
+      final res = Process.runSync(
+        'git',
+        args,
+        workingDirectory: cwd,
+        stdoutEncoding: null,
+        stderrEncoding: utf8,
+      );
+      if (res.exitCode != 0) return null;
+      final out = res.stdout;
+      if (out is List<int>) return out;
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Parses `git status --porcelain=v1 -z -uall` into a map of gitRelPath -> XY status.
+  Map<String, String> _readGitStatusPorcelain(String gitRoot) {
+    final out = <String, String>{};
+    try {
+      final res = Process.runSync(
+        'git',
+        const ['status', '--porcelain=v1', '-z', '-uall'],
+        workingDirectory: gitRoot,
+        stdoutEncoding: utf8,
+        stderrEncoding: utf8,
+      );
+      if (res.exitCode != 0) return out;
+      final raw = res.stdout as String? ?? '';
+      if (raw.isEmpty) return out;
+
+      final entries = raw.split('\x00');
+      int i = 0;
+      while (i < entries.length) {
+        final entry = entries[i++];
+        if (entry.length < 4) continue;
+        final xy = entry.substring(0, 2);
+        final path1 = entry.substring(3).replaceAll('\\', '/');
+        if (path1.isNotEmpty && !_isInternalTealKitPath(path1)) {
+          out[path1] = xy;
+        }
+        // Renames/copies emit a second NUL-terminated original path right after.
+        if ((xy[0] == 'R' || xy[0] == 'C' || xy[1] == 'R' || xy[1] == 'C') &&
+            i < entries.length) {
+          final origPath = entries[i++].replaceAll('\\', '/');
+          if (origPath.isNotEmpty && !_isInternalTealKitPath(origPath)) {
+            out.putIfAbsent(origPath, () => ' D');
+          }
+        }
+      }
+    } catch (_) {}
+    return out;
+  }
+
+  bool _filesIdentical(File a, File b) {
+    try {
+      if (a.lengthSync() != b.lengthSync()) return false;
+      final bytesA = a.readAsBytesSync();
+      final bytesB = b.readAsBytesSync();
+      if (bytesA.length != bytesB.length) return false;
+      for (int i = 0; i < bytesA.length; i++) {
+        if (bytesA[i] != bytesB[i]) return false;
+      }
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  void _capturePreTurnGitState(String turnId) {
+    _turnGitRoot = null;
+    _turnStartHead = null;
+    _turnPreDirtyFiles.clear();
+
+    final gitRoot = _runGitText(
+      const ['rev-parse', '--show-toplevel'],
+      _workspaceDir,
+    );
+    if (gitRoot == null || gitRoot.isEmpty || !Directory(gitRoot).existsSync()) {
+      return;
+    }
+    _turnGitRoot = p.normalize(gitRoot);
+    _turnStartHead = _runGitText(const ['rev-parse', '--verify', 'HEAD'], _turnGitRoot!);
+
+    final status = _readGitStatusPorcelain(_turnGitRoot!);
+    if (status.isEmpty) return;
+
+    final preDir = Directory(p.join(_rootDir.path, _safe(turnId), '_pre'));
+    int idx = 0;
+    for (final relPath in status.keys) {
+      final absPath = p.normalize(p.join(_turnGitRoot!, relPath));
+      final key = _normKey(absPath);
+      final file = File(absPath);
+      if (file.existsSync()) {
+        try {
+          final len = file.lengthSync();
+          if (len <= _maxGitSnapshotBytes) {
+            preDir.createSync(recursive: true);
+            final preBakPath = p.join(preDir.path, 'pre_${idx++}.bak');
+            file.copySync(preBakPath);
+            _turnPreDirtyFiles[key] = _PreTurnGitFile(
+              gitRelPath: relPath,
+              absPath: absPath,
+              existed: true,
+              preBackupPath: preBakPath,
+              length: len,
+            );
+          }
+        } catch (_) {}
+      } else {
+        _turnPreDirtyFiles[key] = _PreTurnGitFile(
+          gitRelPath: relPath,
+          absPath: absPath,
+          existed: false,
+        );
+      }
+    }
+  }
+
+  void _capturePostTurnGitDiff(String turnId) {
+    final gitRoot = _turnGitRoot;
+    if (gitRoot == null || gitRoot.isEmpty) return;
+
+    final preDir = Directory(p.join(_rootDir.path, _safe(turnId), '_pre'));
+    try {
+      final postStatus = _readGitStatusPorcelain(gitRoot);
+      final postHead = _runGitText(const ['rev-parse', '--verify', 'HEAD'], gitRoot);
+
+      // Collect all git-relative paths touched during this turn:
+      // post-turn dirty/untracked + pre-turn dirty + committed diffs if HEAD moved.
+      final candidateRelPaths = <String>{
+        ...postStatus.keys,
+        for (final pre in _turnPreDirtyFiles.values) pre.gitRelPath,
+      };
+      if (_turnStartHead != null &&
+          postHead != null &&
+          _turnStartHead != postHead) {
+        final diffOut = _runGitText(
+          ['diff', '--name-only', _turnStartHead!, postHead],
+          gitRoot,
+        );
+        if (diffOut != null && diffOut.isNotEmpty) {
+          for (final line in diffOut.split(RegExp(r'\r?\n'))) {
+            final rel = line.trim().replaceAll('\\', '/');
+            if (rel.isNotEmpty && !_isInternalTealKitPath(rel)) {
+              candidateRelPaths.add(rel);
+            }
+          }
+        }
+      }
+
+      final turnDir = Directory(p.join(_rootDir.path, _safe(turnId)));
+
+      for (final relPath in candidateRelPaths) {
+        final absPath = p.normalize(p.join(gitRoot, relPath));
+        final key = _normKey(absPath);
+        if (_activeRecordedKeys.contains(key)) continue;
+
+        final pre = _turnPreDirtyFiles[key];
+        final currentFile = File(absPath);
+        final existsNow = currentFile.existsSync();
+
+        if (pre != null) {
+          // File was already dirty/untracked before this turn: only snapshot if
+          // its contents or existence actually changed during this turn.
+          bool changed = false;
+          if (pre.existed != existsNow) {
+            changed = true;
+          } else if (pre.existed && pre.preBackupPath != null) {
+            final preBak = File(pre.preBackupPath!);
+            changed = !preBak.existsSync() || !_filesIdentical(preBak, currentFile);
+          }
+          if (!changed) continue;
+
+          _activeRecordedKeys.add(key);
+          if (pre.existed && pre.preBackupPath != null) {
+            final preBak = File(pre.preBackupPath!);
+            if (preBak.existsSync()) {
+              turnDir.createSync(recursive: true);
+              final bakName = 'file_${_activeFiles.length}.bak';
+              preBak.copySync(p.join(turnDir.path, bakName));
+              _activeFiles.add(FlutterCheckpointFile(
+                absPath: absPath,
+                existed: true,
+                backupFileName: bakName,
+              ));
+            }
+          } else {
+            _activeFiles.add(FlutterCheckpointFile(
+              absPath: absPath,
+              existed: false,
+            ));
+          }
+          continue;
+        }
+
+        // File was clean (or non-existent) at turn start.
+        final xy = postStatus[relPath] ?? '';
+        final existedAtStartHead = _turnStartHead != null &&
+            _runGitText(
+                  ['cat-file', '-e', '$_turnStartHead:$relPath'],
+                  gitRoot,
+                ) !=
+                null;
+
+        if (!existedAtStartHead) {
+          // Newly created file during this turn (untracked or newly committed).
+          if (existsNow || xy == '??') {
+            _activeRecordedKeys.add(key);
+            _activeFiles.add(FlutterCheckpointFile(
+              absPath: absPath,
+              existed: false,
+            ));
+          }
+        } else {
+          // Tracked file that was clean at _turnStartHead and modified/deleted
+          // during this turn: restore exact pre-turn bytes from _turnStartHead.
+          final headBytes = _runGitBytes(
+            ['show', '$_turnStartHead:$relPath'],
+            gitRoot,
+          );
+          if (headBytes != null && headBytes.length <= _maxGitSnapshotBytes) {
+            _activeRecordedKeys.add(key);
+            turnDir.createSync(recursive: true);
+            final bakName = 'file_${_activeFiles.length}.bak';
+            File(p.join(turnDir.path, bakName)).writeAsBytesSync(headBytes);
+            _activeFiles.add(FlutterCheckpointFile(
+              absPath: absPath,
+              existed: true,
+              backupFileName: bakName,
+            ));
+          }
+        }
+      }
+    } catch (_) {
+      // Never block turn finalization on git errors
+    } finally {
+      try {
+        if (preDir.existsSync()) preDir.deleteSync(recursive: true);
+      } catch (_) {}
+      _turnGitRoot = null;
+      _turnStartHead = null;
+      _turnPreDirtyFiles.clear();
+    }
+  }
+
   void beginTurn({
     required int messageCountBeforeTurn,
     required String promptPreview,
@@ -666,6 +972,7 @@ class FlutterCheckpointManager {
     _activeTurnStarted = DateTime.now();
     _activeRecordedKeys.clear();
     _activeFiles.clear();
+    _capturePreTurnGitState(_activeTurnId!);
   }
 
   void snapshotFileBeforeEdit(String rawPath) {
@@ -677,7 +984,7 @@ class FlutterCheckpointManager {
           ? rawPath.trim()
           : p.join(_workspaceDir, rawPath.trim()),
     );
-    final key = Platform.isWindows ? absPath.toLowerCase() : absPath;
+    final key = _normKey(absPath);
     if (_activeRecordedKeys.contains(key)) return;
     _activeRecordedKeys.add(key);
 
@@ -708,6 +1015,8 @@ class FlutterCheckpointManager {
     if (tid == null || kIsWeb || _workspaceDir.isEmpty) return;
     _activeTurnId = null;
 
+    _capturePostTurnGitDiff(tid);
+
     final cp = FlutterTurnCheckpoint(
       turnId: tid,
       timestamp: _activeTurnStarted,
@@ -719,6 +1028,10 @@ class FlutterCheckpointManager {
     );
     _activeRecordedKeys.clear();
     _activeFiles.clear();
+
+    if (cp.files.isEmpty) {
+      _deleteDir(tid);
+    }
 
     _checkpoints.removeWhere((c) => c.turnId == tid);
     _checkpoints.add(cp);

@@ -51,6 +51,9 @@ TealKit is built on the open-source [**flutter_mcp_suite**](https://github.com/l
 
 > 📺 **Interactive Video Promo Panel**: Explore all latest demo videos and watch interactive previews directly on [tealkit.dev](https://tealkit.dev).
 
+* **Building a Windows Vulkan LLM Engine (Hypura) with TealKit Coding Mode + Claude Code CLI (Sonnet 5.5)**
+  https://youtu.be/G24LYZXz8p4
+
 * **AI Coding From Mobile: Porting Hypura (macOS) to Linux & Windows (Vulkan) with TealKit + Hetzner AI (Part 1)**
   https://youtu.be/LOJvz0ypmnE
 

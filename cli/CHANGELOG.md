@@ -2,6 +2,11 @@
 
 All notable changes to the TealKit CLI package will be documented in this file.
 
+## 1.4.32
+
+- **Core Engine & Dependency Upgrades (`dart_mcp_core: ^1.5.35`)**:
+  - Upgraded `dart_mcp_core` to `^1.5.35` alongside `archive ^4.8.3`, `dartssh2 ^4.6.0`, `image ^4.15.1`, and `sqlite3 ^3.9.4`.
+
 ## 1.4.31
 
 - **Mid-Turn Steering RPC (`action: 'steer'`) & Core Engine Upgrade (`dart_mcp_core: ^1.5.34`)**:

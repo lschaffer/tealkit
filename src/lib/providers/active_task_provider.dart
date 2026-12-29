@@ -467,6 +467,12 @@ class ActiveTaskNotifier extends Notifier<ActiveTaskState?> {
                         'Provide xAxis labels, series data, optional title, xAxisTitle, yAxisTitle. '
                         'Use statistics_summary for a 4-panel dashboard.',
             );
+          case 'ssh':
+            capabilityHints.add(
+              isCompact
+                  ? 'SSH/SFTP: run_script(scriptName, args), list_scripts, execute_command(command), list_directory, read_file, upload_file.'
+                  : 'SSH / SFTP: use run_script(scriptName, args) to execute saved shell scripts from the script library (NEVER ask where the script is located — call run_script directly or list_scripts first), execute_command for ad-hoc commands, and list_directory / read_file / upload_file for remote files.',
+            );
           case 'coding_tools':
             final isWin = Platform.isWindows;
             final os = Platform.operatingSystem;
@@ -1242,27 +1248,38 @@ class ActiveTaskNotifier extends Notifier<ActiveTaskState?> {
         if (remoteInternalProxyTypes.contains(entry.mcpType)) {
           final modeState = ref.read(serverModeProvider).value;
           if (modeState?.isRemote == true) {
-            final api = ServerApiClient(
-              serverUrl: modeState!.serverUrl,
-              apiKey: modeState.apiKey.isNotEmpty ? modeState.apiKey : null,
-            );
-            final proxyClient = ServerMcpProxyClient(
-              api: api,
-              serverId: entry.mcpType,
-              initParams: entry.initParams,
-            );
-            await proxyClient.connect();
-            manager.registerClient(
-              MCPClientDef(
-                name: 'remote_${entry.mcpType}',
-                client: proxyClient,
-                displayName: entry.label ?? entry.mcpType,
-              ),
-            );
-            log.info(
-              '[ActiveTask] Remote ${entry.mcpType} MCP ready (${proxyClient.availableTools.length} tools)',
-            );
-            continue;
+            try {
+              final api = ServerApiClient(
+                serverUrl: modeState!.serverUrl,
+                apiKey: modeState.apiKey.isNotEmpty ? modeState.apiKey : null,
+              );
+              final proxyClient = ServerMcpProxyClient(
+                api: api,
+                serverId: entry.mcpType,
+                initParams: entry.initParams,
+              );
+              await proxyClient.connect();
+              if (proxyClient.availableTools.isNotEmpty) {
+                manager.registerClient(
+                  MCPClientDef(
+                    name: 'remote_${entry.mcpType}',
+                    client: proxyClient,
+                    displayName: entry.label ?? entry.mcpType,
+                  ),
+                );
+                log.info(
+                  '[ActiveTask] Remote ${entry.mcpType} MCP ready (${proxyClient.availableTools.length} tools)',
+                );
+                continue;
+              }
+              log.warning(
+                '[ActiveTask] Remote ${entry.mcpType} MCP returned 0 tools — falling back to local MCP if available',
+              );
+            } catch (e) {
+              log.warning(
+                '[ActiveTask] Remote ${entry.mcpType} MCP proxy failed ($e) — falling back to local MCP if available',
+              );
+            }
           }
         }
 

@@ -2,6 +2,11 @@
 
 All notable changes to the TealKit Coder extension will be documented in this file.
 
+## 0.1.39
+
+- **Bundled `tealkit_cli` `1.4.32` (`dart_mcp_core: ^1.5.35`)**:
+  - Refreshed the bundled native `tealkit.exe` engine to `1.4.32` with `dart_mcp_core ^1.5.35`, `dartssh2 ^4.6.0`, `archive ^4.8.3`, `image ^4.15.1`, and `sqlite3 ^3.9.4`.
+
 ## 0.1.38
 
 - **Antigravity-Style Prompt Queue & Mid-Turn Steering (Both TealKit & Claude Code Engines)**:

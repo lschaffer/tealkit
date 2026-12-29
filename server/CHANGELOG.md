@@ -2,6 +2,14 @@
 
 All notable changes to the TealKit Server daemon and deployment tooling are documented in this file.
 
+## 1.0.234
+
+- **Live SSH Credential Refresh & Virtual Internal MCP Proxy Re-Initialization (`server_internal_mcp.dart`, `server_runner.dart`)**:
+  - Updated `ServerSshMcp._connect()` to dynamically pick up newly saved global SSH credentials from `ServerDataSourcesService` when no explicit task-level host override is provided (dropping stale connections automatically).
+  - Allowed `/api/v1/mcp/servers/<internal>/start` for virtual internal MCPs (`ssh`, `weather`, `document`, `pdf`, `py_bridge`, `toolbox`) to cleanly re-initialize with fresh `initParams` instead of returning `409 Server already running` with stale settings.
+- **Dependency Upgrades**:
+  - Upgraded `enough_mail ^3.0.6`, `mailer ^7.4.0`, `openai_dart ^14.0.0`, `archive ^4.8.3`, `dartssh2 ^4.6.0`, `http ^1.7.0`, and `uuid ^4.7.0` to align with the TealKit App & CLI suite.
+
 ## 1.0.233
 
 - **Native Linux `systemd` Deployment & Docker-to-Host Migration (`scripts/migrate-server-to-systemd.sh`, `scripts/deploy-server-systemd.ps1`)**:

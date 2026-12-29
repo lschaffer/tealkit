@@ -2,6 +2,23 @@
 
 This file tracks release changes by version.
 
+## v3.0.12+228 - Git-Aware Rewind Checkpoints for Claude Code, Live Queue Button Fix, SSH/SFTP Reliability & Tool Card UX (`dart_mcp_core: ^1.5.35`, `flutter_ui_mcp*: ^1.5.41`)
+
+### Highlights & Fixes
+- **Git-Aware Turn Checkpoints for Claude Code & Shell Edits (`FlutterCheckpointManager`)**:
+  - Upgraded per-turn Rewind snapshotting to capture Git working-tree diffs (`git status --porcelain=v1 -z -uall` + `HEAD` + in-turn commits), so edits, creations, and deletions made outside Dart tools — including **Claude Code (`Edit`/`Write`/`Bash`)** and **`terminal_exec`** — are accurately snapshotted and restored on Rewind (previously showing `0 file(s) snapshotted` for Claude Code turns).
+- **Live Queue `>` Button While Typing During Generation (`flutter_ui_mcp: ^1.5.41`)**:
+  - Upgraded to `dart_mcp_core: ^1.5.35`, `flutter_ui_mcp_core: ^1.5.41`, `flutter_ui_mcp: ^1.5.41`, and `flutter_ui_mcp_embedded: ^1.5.44`, wrapping `McpPlayground._buildInputBar`'s trailing actions in `ValueListenableBuilder<TextEditingValue>` so typing a follow-up prompt while generating immediately enables the Queue `>` button on every keystroke.
+- **SSH / SFTP Initialization, Live Reload, Prompt Execution Test & Assistant Tool Card Fixes**:
+  - Fixed `SshMcpServer` not initializing when registered via `TealKitToolsBuilder` (`Bad state: SSH host is not configured`), added live global SSH credential syncing in both local `SshMcpServer` and `ServerSshMcp`, and synced `DataSourcesSettingsService` immediately after saving in Server Mode.
+  - Added explicit `ssh` capability hints (`run_script`, `list_scripts`, `execute_command`, etc.) to `ActiveTaskProvider`, allowed `/api/v1/mcp/servers/ssh/start` to re-initialize with fresh params, and added local fallback if remote MCP proxy fails.
+  - Restored inline **SSH / SFTP Server Configuration** (Host, Port, Username, Password, Private Key PEM picker, **Test SSH Connection**, and **Save**) inside Assistant Tool Selection, and decoupled card header / **`9 tools`** tap (expand/collapse) from the enable/disable switch on both mobile and desktop.
+- **Dependency & Synchronized Suite Builds**:
+  - Upgraded safe & aligned dependencies across App, CLI, and Server (`archive ^4.8.3`, `dartssh2 ^4.6.0`, `enough_mail ^3.0.6`, `mailer ^7.4.0`, `openai_dart ^14.0.0`, `file_picker ^13.6.3`, `flutter_local_notifications ^23.2.0`, `flutter_markdown_plus ^2.0.2`, `pdf ^3.14.0`, `talker_flutter ^5.4.4`, `sqlite3 ^3.9.4` in CLI, `image ^4.15.1`).
+  - Shipped **`tealkit_cli` `1.4.32`**, **`tealkit-vscode` `0.1.39`**, **`TealKit.VisualStudio` `0.1.19`**, **`tealkit_server` `1.0.234`**, and Windows MSIX `3.0.12+228`.
+
+---
+
 ## v3.0.11+226 - Antigravity-Style Prompt Queue, Mid-Turn Steering, Compact Intermediate Cards & Claude Code Background-Task Auto-Continue (`dart_mcp_core: ^1.5.34`, `flutter_ui_mcp*: ^1.5.40`)
 
 ### Highlights & New Features

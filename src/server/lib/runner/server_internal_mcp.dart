@@ -133,6 +133,7 @@ class ServerSshMcp extends ServerInternalMcp {
   String _username = '';
   String _password = '';
   String _privateKey = '';
+  bool _hasExplicitHost = false;
 
   SSHClient? _client;
   SftpClient? _sftpClient;
@@ -304,6 +305,7 @@ class ServerSshMcp extends ServerInternalMcp {
     final paramPass = (initParams['password'] as String? ?? '').trim();
     final paramKey = (initParams['privateKey'] as String? ?? '').trim();
 
+    _hasExplicitHost = paramHost.isNotEmpty;
     _host = paramHost.isNotEmpty ? paramHost : ds.sshHost;
     _port = (paramPort > 0) ? paramPort : ds.sshPort;
     _username = paramUser.isNotEmpty ? paramUser : ds.sshUsername;
@@ -364,7 +366,33 @@ class ServerSshMcp extends ServerInternalMcp {
     }
   }
 
+  Future<void> _syncCredentialsFromGlobalIfNeeded() async {
+    if (_hasExplicitHost && _host.isNotEmpty) return;
+    final ds = ServerDataSourcesService.instance;
+    final nextHost = ds.sshHost.trim();
+    final nextPort = ds.sshPort;
+    final nextUser = ds.sshUsername.trim();
+    final nextPass = ds.sshPassword;
+    final nextKey = ds.sshPrivateKey;
+
+    final changed = nextHost != _host ||
+        nextPort != _port ||
+        nextUser != _username ||
+        nextPass != _password ||
+        nextKey != _privateKey;
+
+    if (changed) {
+      await dispose();
+      _host = nextHost;
+      _port = nextPort;
+      _username = nextUser;
+      _password = nextPass;
+      _privateKey = nextKey;
+    }
+  }
+
   Future<SSHClient> _connect() async {
+    await _syncCredentialsFromGlobalIfNeeded();
     if (_client != null) return _client!;
     if (_host.isEmpty) {
       throw StateError(

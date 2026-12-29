@@ -3732,18 +3732,14 @@ Future<Response> _handleListMcpServers(Request request) async {
 
 Future<Response> _handleStartMcpServer(Request request, String serverId) async {
   final normServerId = _normalizeServerId(serverId);
-  if (_mcpProxyClients.containsKey(normServerId) ||
-      _mcpProxyProcesses.containsKey(normServerId) ||
-      _mcpProxyInternals.containsKey(normServerId)) {
-    return _jsonError('Server already running', status: 409);
-  }
-
   final body = await _parseJsonBody(request);
   final initParams =
       (body?['initParams'] as Map<String, dynamic>?) ??
       const <String, dynamic>{};
 
   // Virtual internal MCP servers are handled in-process.
+  // Always allow re-initializing virtual internal MCPs (e.g. ssh with updated
+  // task-level initParams or freshly saved global Data Sources settings).
   const internalTypes = <String>{
     'ssh',
     'weather',
@@ -3754,6 +3750,12 @@ Future<Response> _handleStartMcpServer(Request request, String serverId) async {
   };
   if (internalTypes.contains(normServerId)) {
     try {
+      final previous = _mcpProxyInternals.remove(normServerId);
+      if (previous != null) {
+        try {
+          await previous.dispose();
+        } catch (_) {}
+      }
       final effectiveInitParams = <String, dynamic>{...initParams};
       if (normServerId == 'py_bridge') {
         effectiveInitParams.putIfAbsent('allowInactive', () => true);
@@ -3775,6 +3777,11 @@ Future<Response> _handleStartMcpServer(Request request, String serverId) async {
     } catch (e) {
       return _jsonError('Failed to start $normServerId: $e', status: 500);
     }
+  }
+
+  if (_mcpProxyClients.containsKey(normServerId) ||
+      _mcpProxyProcesses.containsKey(normServerId)) {
+    return _jsonError('Server already running', status: 409);
   }
 
   final db = _db;

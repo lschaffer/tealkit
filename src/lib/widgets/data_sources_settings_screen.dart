@@ -1103,7 +1103,7 @@ class _DataSourcesSettingsScreenState
 
       if (_isRemote) {
         // ── Server mode: push all settings via REST ───────────────────────────
-        await widget.serverClient!.putDataSourcesSettings({
+        final remotePayload = <String, dynamic>{
           'email': {
             'provider': _emailProvider.configKey,
             'enabled': _emailEnabled,
@@ -1181,7 +1181,11 @@ class _DataSourcesSettingsScreenState
             'default_recipient': _whatsAppDefaultRecipientCtrl.text,
             'callmebot_api_key': _whatsAppCallMeBotApiKeyCtrl.text,
           },
-        });
+        };
+        await widget.serverClient!.putDataSourcesSettings(remotePayload);
+        // Keep in-memory DataSourcesSettingsService synchronized immediately so
+        // local Assistant tools (e.g. SshMcpServer) see newly saved credentials.
+        widget.service.applyRemoteState(remotePayload);
       } else {
         // ── Local mode: save to secure storage ────────────────────────────────
         await widget.service.saveEmail(
