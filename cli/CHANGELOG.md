@@ -2,6 +2,12 @@
 
 All notable changes to the TealKit CLI package will be documented in this file.
 
+## 1.4.34
+
+- **Reactive `context_length_exceeded` Recovery (`dart_mcp_core: ^2.0.1`)**:
+  - Upgraded `dart_mcp_core` to `^2.0.1`: recognizes HTTP 400 `context_length_exceeded` / context-overflow errors from Hypura, OpenAI, OpenAI-compatible servers, vLLM, `llama.cpp`, Anthropic, Gemini, and Ollama via typed `ContextLengthExceededException`.
+  - Skips redundant non-streaming fallback requests on HTTP 400 overflow, automatically compacts/trims older history (truncating oversized historical tool payloads and dropping oldest turn groups while preserving system prompt, latest user prompt, and `assistant(toolCall)` ↔ `tool` pairing), and retries up to 2 times per turn.
+
 ## 1.4.33
 
 - **Major Core Engine & AI SDK Upgrades (`dart_mcp_core: ^2.0.0`)**:

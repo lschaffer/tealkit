@@ -2,6 +2,19 @@
 
 This file tracks release changes by version.
 
+## v3.0.14+231 - Reactive `context_length_exceeded` Auto-Compaction & Retry Recovery (`dart_mcp_core: ^2.0.1`, `flutter_ui_mcp*: ^2.0.1`)
+
+### Highlights & Fixes
+- **Reactive `context_length_exceeded` Recovery (Hypura, OpenAI, Anthropic, Gemini, Ollama & `llama.cpp`)**:
+  - Upgraded the full Flutter MCP Suite to **`2.0.1`** (`dart_mcp_core ^2.0.1`, `flutter_ui_mcp_core ^2.0.1`, `flutter_ui_mcp ^2.0.1`, `flutter_ui_mcp_embedded ^2.0.1`).
+  - Added typed `ContextLengthExceededException` classification across all providers and eliminated redundant non-streaming fallback retries when a streaming request fails with HTTP 400 `context_length_exceeded`.
+  - Both `McpAgentEngine` (CLI / IDE extensions) and `PlaygroundController` (Desktop / Mobile Assistant & Coding Mode) now automatically catch context-overflow errors (up to 2 recovery passes per turn), truncate oversized historical tool outputs, summarize or deterministically drop oldest turn groups while preserving the system prompt, latest user prompt, and valid `assistant(tool_calls)` ↔ `tool` pair boundaries, and retry seamlessly — even when Episodic Memory is disabled.
+  - Surfaces clear, actionable guidance when a single prompt/attachment alone exceeds the server's context window.
+- **Synchronized Suite Builds**:
+  - Shipped **`tealkit_cli` `1.4.34`**, **`tealkit-vscode` `0.1.41`**, **`TealKit.VisualStudio` `0.1.21`**, **`tealkit_server` `1.0.236`**, Windows Store MSIX `3.0.14+231`, and Full + Light Windows sideload bundles (`3.0.231.0`).
+
+---
+
 ## v3.0.13+230 - Concurrent Tool Approval Queue (Parallel Claude Code Fix) & Major MCP Suite `2.0.0` / AI SDK Upgrades (`dart_mcp_core: ^2.0.0`, `flutter_ui_mcp*: ^2.0.0`)
 
 ### Highlights & Fixes

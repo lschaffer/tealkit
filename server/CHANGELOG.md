@@ -2,6 +2,11 @@
 
 All notable changes to the TealKit Server daemon and deployment tooling are documented in this file.
 
+## 1.0.236
+
+- **Synchronized Suite Release (`v3.0.14+231`)**:
+  - Aligned server build and native Linux `systemd` deployment with TealKit App `3.0.14+231`, `tealkit_cli` `1.4.34`, `tealkit-vscode` `0.1.41`, and `TealKit.VisualStudio` `0.1.21` (`dart_mcp_core` / `flutter_ui_mcp*` `^2.0.1`).
+
 ## 1.0.235
 
 - **Major AI Provider SDK & `llamadart` Upgrades**:

@@ -2,6 +2,11 @@
 
 All notable changes to the Visual Studio 2022 & 2026 extension will be documented in this file.
 
+## 0.1.21
+
+- **Bundled `tealkit_cli` `1.4.34` (`dart_mcp_core: ^2.0.1`)**:
+  - Refreshed the bundled native `tealkit.exe` engine to `1.4.34` with reactive `context_length_exceeded` auto-compaction & retry recovery for Hypura, OpenAI, Anthropic, Gemini, Ollama, and `llama.cpp` servers.
+
 ## 0.1.20
 
 - **Bundled `tealkit_cli` `1.4.33` (`dart_mcp_core: ^2.0.0`)**:
