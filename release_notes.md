@@ -2,6 +2,20 @@
 
 This file tracks release changes by version.
 
+## v3.0.13+230 - Concurrent Tool Approval Queue (Parallel Claude Code Fix) & Major MCP Suite `2.0.0` / AI SDK Upgrades (`dart_mcp_core: ^2.0.0`, `flutter_ui_mcp*: ^2.0.0`)
+
+### Highlights & Fixes
+- **Concurrent Tool Approval Queue — Fixes Parallel Claude Code Tool Hang (`flutter_ui_mcp_core: ^2.0.0`, `flutter_ui_mcp: ^2.0.0`)**:
+  - Replaced `PlaygroundController`'s single `_pendingToolApproval` slot with a FIFO `_pendingToolApprovals` queue so parallel Claude Code `can_use_tool` requests (such as simultaneous `WebSearch` or `WebFetch` calls in a single turn) no longer overwrite each other and hang waiting for an orphaned `control_response`.
+  - Renders all active `PendingToolApprovalCard`s simultaneously with queue badges (`1 of N pending`), per-card `approvalId` resolution, same-tool **Always Allow** sibling auto-approval, and full queue cleanup on **Stop** or process close.
+- **Major AI Provider SDK & `llamadart` Upgrades Across App, CLI & Server**:
+  - Upgraded the full Flutter MCP Suite to **`2.0.0`** (`dart_mcp_core ^2.0.0`, `flutter_ui_mcp_core ^2.0.0`, `flutter_ui_mcp ^2.0.0`, `flutter_ui_mcp_embedded ^2.0.0`).
+  - Upgraded all direct AI provider SDKs: **`openai_dart ^15.0.0+1`** (with `tc.custom == null` tool-call guards across `llm_service.dart` and `server_llm_runner.dart`), **`anthropic_sdk_dart ^12.0.0+1`**, **`googleai_dart ^15.0.0+1`**, **`ollama_dart ^6.0.0+1`**, and **`llamadart ^0.39.0`** (native `llama.cpp v1.2.0-7`, `LlamaGpuDeviceLostException`, faster lazy tool calling).
+- **Synchronized Suite Builds**:
+  - Shipped **`tealkit_cli` `1.4.33`**, **`tealkit-vscode` `0.1.40`**, **`TealKit.VisualStudio` `0.1.20`**, **`tealkit_server` `1.0.235`**, and Windows MSIX `3.0.13+230`.
+
+---
+
 ## v3.0.12+228 - Git-Aware Rewind Checkpoints for Claude Code, Live Queue Button Fix, SSH/SFTP Reliability & Tool Card UX (`dart_mcp_core: ^1.5.35`, `flutter_ui_mcp*: ^1.5.41`)
 
 ### Highlights & Fixes

@@ -28,10 +28,10 @@ packages:
     dependency: "direct main"
     description:
       name: anthropic_sdk_dart
-      sha256: "969f031b52b884ad8a257f86c79689354a1ce61ae6d70cf9f4ddf493a3bb6c6b"
+      sha256: deeb624bffd003f4a9695bbee74327560891b3155adf216f7bfb98260fe30f34
       url: "https://pub.dev"
     source: hosted
-    version: "11.0.0"
+    version: "12.0.0+1"
   archive:
     dependency: "direct main"
     description:
@@ -270,7 +270,7 @@ packages:
       path: "../mcp_playground/dart_mcp_core"
       relative: true
     source: path
-    version: "1.5.35"
+    version: "2.0.0"
   dartssh2:
     dependency: "direct main"
     description:
@@ -684,21 +684,21 @@ packages:
       path: "../mcp_playground/flutter_ui_mcp"
       relative: true
     source: path
-    version: "1.5.42"
+    version: "2.0.0"
   flutter_ui_mcp_core:
     dependency: "direct main"
     description:
       path: "../mcp_playground/flutter_ui_mcp_core"
       relative: true
     source: path
-    version: "1.5.42"
+    version: "2.0.0"
   flutter_ui_mcp_embedded:
     dependency: "direct main"
     description:
       path: "../mcp_playground/flutter_ui_mcp_embedded"
       relative: true
     source: path
-    version: "1.5.45"
+    version: "2.0.0"
   flutter_web_auth_2:
     dependency: "direct main"
     description:
@@ -924,10 +924,10 @@ packages:
     dependency: "direct main"
     description:
       name: googleai_dart
-      sha256: "3127b8723486f9dff681c27ccffb8f2b6a1dd08c8af480875a3e5f81a0479e4b"
+      sha256: ff7f3db7996807fd2aff54228ff1bc43fb2f81fa4336031e66d65193276d6f4a
       url: "https://pub.dev"
     source: hosted
-    version: "14.0.0"
+    version: "15.0.0+1"
   gsettings:
     dependency: transitive
     description:
@@ -1179,10 +1179,10 @@ packages:
     dependency: "direct main"
     description:
       name: llamadart
-      sha256: ce4d052eeea87036b4e9fd2784fedd2988d0506630151b2e6ce8c5ae60c86034
+      sha256: c63916c4d88c61c2458768444716e084d5342326b026dbf80c94419b9b450644
       url: "https://pub.dev"
     source: hosted
-    version: "0.38.0"
+    version: "0.39.0"
   logging:
     dependency: "direct main"
     description:
@@ -1307,10 +1307,10 @@ packages:
     dependency: "direct main"
     description:
       name: ollama_dart
-      sha256: "55605625bb172718790dcf599753fa60767b9c9086dc3a44f72d8e3bbb44173a"
+      sha256: "534ff2b84eba54025075f4e12dd6d454e23550d676d539c76d7e50183a84901f"
       url: "https://pub.dev"
     source: hosted
-    version: "5.0.0"
+    version: "6.0.0+1"
   open_file:
     dependency: "direct main"
     description:
@@ -1379,10 +1379,10 @@ packages:
     dependency: "direct main"
     description:
       name: openai_dart
-      sha256: dad7c1e82696ecdb875c57266da7eb2670df85c46048491efd6cb3f2ba76a13c
+      sha256: "79ea5dd54f02316a4a29bdcee689e5b52783642497aa996e7bb0e2eb544f158b"
       url: "https://pub.dev"
     source: hosted
-    version: "14.0.0"
+    version: "15.0.0+1"
   package_config:
     dependency: transitive
     description:

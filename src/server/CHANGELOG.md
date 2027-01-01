@@ -2,6 +2,11 @@
 
 All notable changes to the TealKit Server daemon and deployment tooling are documented in this file.
 
+## 1.0.235
+
+- **Major AI Provider SDK & `llamadart` Upgrades**:
+  - Upgraded `openai_dart` (`^15.0.0+1`, with custom Chat tool-call `tc.custom == null` guard in `server_llm_runner.dart`), `anthropic_sdk_dart` (`^12.0.0+1`), `googleai_dart` (`^15.0.0+1`), `ollama_dart` (`^6.0.0+1`), and `llamadart` (`^0.39.0`, native `llama.cpp v1.2.0-7`, `LlamaGpuDeviceLostException`, faster lazy tool calling).
+
 ## 1.0.234
 
 - **Live SSH Credential Refresh & Virtual Internal MCP Proxy Re-Initialization (`server_internal_mcp.dart`, `server_runner.dart`)**:

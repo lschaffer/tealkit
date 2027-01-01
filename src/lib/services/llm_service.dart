@@ -3135,6 +3135,7 @@ class LLMService extends ChangeNotifier with ServiceLogging {
           '✅ Received ${choice.message.toolCalls!.length} native tool calls from OpenAI API',
         );
         for (final toolCall in choice.message.toolCalls!) {
+          if (toolCall.custom != null) continue;
           try {
             toolCalls.add(
               LLMToolCall(
@@ -3345,6 +3346,7 @@ class LLMService extends ChangeNotifier with ServiceLogging {
               '✅ Received ${fallbackChoice.message.toolCalls!.length} native tool calls from fallback non-stream response',
             );
             for (final toolCall in fallbackChoice.message.toolCalls!) {
+              if (toolCall.custom != null) continue;
               try {
                 fallbackToolCalls.add(
                   LLMToolCall(
@@ -3389,6 +3391,7 @@ class LLMService extends ChangeNotifier with ServiceLogging {
           '✅ Received ${choice.message.toolCalls!.length} native tool calls from OpenAI-compatible API',
         );
         for (final toolCall in choice.message.toolCalls!) {
+          if (toolCall.custom != null) continue;
           try {
             toolCalls.add(
               LLMToolCall(

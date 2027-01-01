@@ -2,6 +2,11 @@
 
 All notable changes to the TealKit Coder extension will be documented in this file.
 
+## 0.1.40
+
+- **Bundled `tealkit_cli` `1.4.33` (`dart_mcp_core: ^2.0.0`)**:
+  - Refreshed the bundled native `tealkit.exe` engine to `1.4.33` with `dart_mcp_core ^2.0.0` and major AI provider SDK upgrades (`openai_dart ^15.0.0+1`, `anthropic_sdk_dart ^12.0.0+1`, `googleai_dart ^15.0.0+1`, `ollama_dart ^6.0.0+1`).
+
 ## 0.1.39
 
 - **Bundled `tealkit_cli` `1.4.32` (`dart_mcp_core: ^1.5.35`)**:

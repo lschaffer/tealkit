@@ -2038,7 +2038,7 @@ class ServerLlmRunner {
 
       if (choice.message.toolCalls != null) {
         for (final tc in choice.message.toolCalls!) {
-          if (tc.type == 'function') {
+          if (tc.type == 'function' && tc.custom == null) {
             Map<String, dynamic> args = {};
             try {
               args = jsonDecode(tc.function.arguments) as Map<String, dynamic>;

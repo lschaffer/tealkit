@@ -2,6 +2,11 @@
 
 All notable changes to the TealKit CLI package will be documented in this file.
 
+## 1.4.33
+
+- **Major Core Engine & AI SDK Upgrades (`dart_mcp_core: ^2.0.0`)**:
+  - Upgraded `dart_mcp_core` to `^2.0.0` with major LLM client SDK upgrades (`openai_dart ^15.0.0+1`, `anthropic_sdk_dart ^12.0.0+1`, `googleai_dart ^15.0.0+1`, and `ollama_dart ^6.0.0+1`), including `openai_dart 15` custom tool-call guards.
+
 ## 1.4.32
 
 - **Core Engine & Dependency Upgrades (`dart_mcp_core: ^1.5.35`)**:
